@@ -335,7 +335,6 @@ struct CarteColisView: View {
                                             selectionId = c.id
                                         }
                                     }
-                                }
     }
 
     private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {
