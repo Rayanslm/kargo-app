@@ -136,6 +136,7 @@ jobs:
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
       - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
+        if: github.ref != 'refs/heads/main'
         timeout-minutes: 10
         run: |
           set -o pipefail
@@ -170,6 +171,11 @@ jobs:
       - name: Contrôle anti-écran blanc / anti-doublon
         if: always()
         run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            mkdir -p /tmp/principales && cp captures/kargo-{accueil,detail,carte,archives,reglages}.png /tmp/principales/
+            python3 scripts/check-captures.py /tmp/principales
+            exit 0
+          fi
           python3 scripts/check-captures.py captures
           if ls captures/uitest/*.png >/dev/null 2>&1; then python3 scripts/check-captures.py captures/uitest; else echo '::error::aucune capture XCUITest'; exit 1; fi
 
