@@ -32,7 +32,7 @@ jobs:
       - name: Générer le projet Xcode (XcodeGen)
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
-            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
             unzip -qo /tmp/xcodegen.zip -d /tmp
             (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
           fi
@@ -111,7 +111,7 @@ jobs:
       - name: Générer le projet Xcode (XcodeGen)
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
-            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
             unzip -qo /tmp/xcodegen.zip -d /tmp
             (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
           fi
