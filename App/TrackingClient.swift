@@ -411,6 +411,42 @@ actor TrackingClient {
         return (res.value, res.usedBaseURL)
     }
 
+    // --- Prédiction IA (Gemini côté minipc) ---
+
+    func predireArrivee(baseURL: String, colis c: Colis, force: Bool = false) async throws -> (prediction: PredictionIA, usedBaseURL: String) {
+        let iso = ISO8601DateFormatter()
+        var payload: [String: Any] = [
+            "nom": c.nom,
+            "transporteur": c.transporteur.nom,
+            "statut": c.statut.libelle,
+            "numeroSuivi": c.numeroSuivi,
+            "dateCommande": iso.string(from: c.dateAjout),
+            "lieuActuel": c.lieuActuel,
+            "adresseRelais": c.noteRelais ?? "",
+            "marchand": c.marchand,
+            "estRetour": c.estRetour,
+            "force": force,
+            "evenements": c.etapes.sorted { $0.date > $1.date }.prefix(25).map { e in
+                ["date": iso.string(from: e.date), "lieu": e.lieu, "description": e.detail.isEmpty ? e.titre : "\(e.titre) — \(e.detail)"]
+            }
+        ]
+        if let d = c.dateLivraisonEstimee { payload["dateLivraisonEstimee"] = iso.string(from: d) }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/ai/predict", method: "POST", timeout: 60)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Prédiction IA indisponible."))
+            }
+            return try JSONDecoder().decode(PredictionIA.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
     // --- Preuves photo de dépôt chiffrées ---
 
     private func proofPath(_ nomFichier: String) -> String {

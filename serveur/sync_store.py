@@ -75,6 +75,10 @@ def save_sync_state(parcels: list[dict], deleted_ids: dict[str, str]) -> dict:
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         _save_unlocked(state)
+        try:
+            purge_orphan_proofs(final_parcels)
+        except Exception:
+            pass
         return state
 
 
@@ -201,3 +205,36 @@ def delete_proof(filename: str) -> bool:
             return False
         os.remove(path)
         return True
+
+
+ORPHAN_GRACE_SECONDS = 24 * 3600
+
+
+def purge_orphan_proofs(parcels: list[dict]) -> list[str]:
+    """Supprime les preuves .enc non référencées par aucun colis depuis plus de 24h."""
+    import time as _time
+    referenced = {
+        str(p.get("preuveDepotFichier"))
+        for p in (parcels or [])
+        if isinstance(p, dict) and p.get("preuveDepotFichier")
+    }
+    removed: list[str] = []
+    if not os.path.isdir(PROOFS_DIR):
+        return removed
+    now = _time.time()
+    with _proofs_lock:
+        for name in os.listdir(PROOFS_DIR):
+            if not name.endswith(".enc"):
+                continue
+            base = name[:-4]
+            if base in referenced:
+                continue
+            path = os.path.join(PROOFS_DIR, name)
+            try:
+                if now - os.path.getmtime(path) < ORPHAN_GRACE_SECONDS:
+                    continue
+                os.remove(path)
+                removed.append(base)
+            except OSError:
+                pass
+    return removed

@@ -75,3 +75,40 @@ enum PreuveDepotStorage {
         }
     }
 }
+
+
+struct OperationPreuveEnAttente: Codable, Hashable {
+    enum Nature: String, Codable { case upload, suppression }
+    let nature: Nature
+    let nomFichier: String
+}
+
+/// File persistante des opérations de preuves à rejouer quand le minipc répond.
+enum FileAttentePreuves {
+    private static let cle = "kargo_preuves_en_attente_v1"
+
+    static func charger() -> [OperationPreuveEnAttente] {
+        guard let data = UserDefaults.standard.data(forKey: cle),
+              let ops = try? JSONDecoder().decode([OperationPreuveEnAttente].self, from: data) else { return [] }
+        return ops
+    }
+
+    private static func sauver(_ ops: [OperationPreuveEnAttente]) {
+        if let data = try? JSONEncoder().encode(ops) {
+            UserDefaults.standard.set(data, forKey: cle)
+        }
+    }
+
+    static func ajouter(_ op: OperationPreuveEnAttente) {
+        var ops = charger()
+        ops.removeAll { $0.nomFichier == op.nomFichier }
+        ops.append(op)
+        sauver(ops)
+    }
+
+    static func retirer(_ op: OperationPreuveEnAttente) {
+        var ops = charger()
+        ops.removeAll { $0 == op }
+        sauver(ops)
+    }
+}

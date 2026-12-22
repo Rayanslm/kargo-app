@@ -148,15 +148,22 @@ final class KargoStore {
                 progression: c.progression,
                 lieu: c.lieuExactAffiche,
                 eta: c.etaTexte ?? "",
-                codeRetrait: c.codeRetrait
+                codeRetrait: c.codeRetrait,
+                relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
+                relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude
             )
         }
+        let urgentRetract = colis
+            .filter { !$0.archive && $0.estDansFenetreRetractation && ($0.joursRestantsRetractation ?? 99) < 3 }
+            .min { ($0.dateLimiteRetractation ?? .distantFuture) < ($1.dateLimiteRetractation ?? .distantFuture) }
         let snap = WidgetSnapshot(
             misAJour: Date(),
             nbActifs: colisActifs.count,
             nbEnLivraison: nbEnLivraison,
             nbLivres: colisLivres.count,
-            items: Array(items)
+            items: Array(items),
+            retractationNom: urgentRetract?.nom,
+            retractationLimite: urgentRetract?.dateLimiteRetractation
         )
         WidgetSnapshot.sauvegarder(snap)
         WidgetCenter.shared.reloadAllTimelines()
@@ -286,6 +293,7 @@ final class KargoStore {
             authErreur = false
             lastAutoSyncAt = Date()
             derniereSynchroMultiAppareils = Date()
+            Task { await self.rejouerFileAttentePreuves() }
 
             // Fusionne l'état canonique retourné avec d'éventuelles démos encore présentes localement
             let demosLocales = colis.filter { $0.estDemo }
@@ -1010,8 +1018,48 @@ final class KargoStore {
                 } catch TrackingClientError.unauthorized {
                     authErreur = true
                 } catch {
-                    // Sauvegardé localement ; sera retenté ultérieurement si besoin
+                    FileAttentePreuves.ajouter(OperationPreuveEnAttente(nature: .upload, nomFichier: nouveauFichier))
                 }
+            }
+        }
+    }
+
+    /// Prédiction IA d'arrivée (cache local puis minipc / Gemini).
+    func predictionIA(pour c: Colis, force: Bool = false) async -> PredictionIA? {
+        if !force, let cache = PredictionIACache.charger(pour: c) { return cache }
+        do {
+            let res = try await client.predireArrivee(baseURL: urlServeurActive ?? serveurURL, colis: c, force: force)
+            urlServeurActive = res.usedBaseURL
+            PredictionIACache.enregistrer(res.prediction, pour: c)
+            return res.prediction
+        } catch TrackingClientError.unauthorized {
+            authErreur = true
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
+    /// Rejoue les envois / suppressions de preuves échoués hors ligne.
+    func rejouerFileAttentePreuves() async {
+        let ops = FileAttentePreuves.charger()
+        guard !ops.isEmpty else { return }
+        for op in ops {
+            do {
+                switch op.nature {
+                case .upload:
+                    guard let data = PreuveDepotStorage.lireData(nomFichier: op.nomFichier) else {
+                        FileAttentePreuves.retirer(op)
+                        continue
+                    }
+                    let res = try await client.uploadPreuve(baseURL: urlServeurActive ?? serveurURL, nomFichier: op.nomFichier, data: data)
+                    if res.ok { FileAttentePreuves.retirer(op) }
+                case .suppression:
+                    _ = try await client.supprimerPreuveServeur(baseURL: urlServeurActive ?? serveurURL, nomFichier: op.nomFichier)
+                    FileAttentePreuves.retirer(op)
+                }
+            } catch {
+                return
             }
         }
     }
@@ -1043,6 +1091,7 @@ final class KargoStore {
                 } catch TrackingClientError.unauthorized {
                     authErreur = true
                 } catch {
+                    FileAttentePreuves.ajouter(OperationPreuveEnAttente(nature: .suppression, nomFichier: ancienFichier))
                 }
                 if !estDemo {
                     await synchroniserMultiAppareils(silencieux: true)

@@ -266,7 +266,12 @@ struct KargoWidgetView: View {
                 }
                 ProgressView(value: min(max(first.progression, 0.05), 1.0))
                     .widgetAccentable()
-                if let pin = first.codeRetrait, !pin.isEmpty {
+                if let lim = entry.snapshot.retractationLimite, lim > Date(), lim.timeIntervalSinceNow < 3 * 86_400 {
+                    Label("Retour avant le \(lim.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))", systemImage: "arrow.uturn.backward")
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .widgetAccentable()
+                } else if let pin = first.codeRetrait, !pin.isEmpty {
                     Text("PIN \(pin) · \(first.statutLibelle)")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)

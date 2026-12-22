@@ -245,32 +245,53 @@ struct CopierCodeRetraitIntent: AppIntent {
     }
 }
 
+enum ModeItineraireRelais: String, AppEnum {
+    case pied, voiture
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Mode de trajet"
+    static let caseDisplayRepresentations: [ModeItineraireRelais: DisplayRepresentation] = [
+        .pied: "À pied",
+        .voiture: "En voiture"
+    ]
+}
+
 struct ItineraireRelaisIntent: AppIntent {
     static let title: LocalizedStringResource = "Itinéraire vers mon point relais"
-    static let description = IntentDescription("Ouvre l'itinéraire à pied dans Plans vers le point relais ou la dernière position de ton colis.")
+    static let description = IntentDescription("Ouvre l'itinéraire (à pied ou en voiture) dans Plans vers le point relais ou la dernière position de ton colis.")
     static let openAppWhenRun: Bool = false
+
+    @Parameter(title: "Mode", default: .pied)
+    var mode: ModeItineraireRelais
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & OpensIntent {
-        guard let colis = KargoIntentLoader.colisPourItineraire(),
-              let lat = colis.lat, let lon = colis.lon else {
+        var nom = ""
+        var lieu = ""
+        var pin: String?
+        var coord: (Double, Double)?
+        if let c = KargoIntentLoader.colisPourItineraire(), let lat = c.lat, let lon = c.lon {
+            nom = c.nom; lieu = c.lieu; pin = c.codeRetrait; coord = (lat, lon)
+        } else if let it = WidgetSnapshot.charger().items.first(where: { $0.relaisLatitude != nil && $0.relaisLongitude != nil }),
+                  let lat = it.relaisLatitude, let lon = it.relaisLongitude {
+            nom = it.nom; lieu = it.lieu; pin = it.codeRetrait; coord = (lat, lon)
+        }
+        guard let coord else {
             throw KargoIntentError.aucunPointRelais
         }
-        let nomEnc = colis.lieu.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let urlStr = nomEnc.isEmpty
-            ? "maps://?daddr=\(lat),\(lon)&dirflg=w"
-            : "maps://?daddr=\(lat),\(lon)&dirflg=w&q=\(nomEnc)"
-        guard let url = URL(string: urlStr) else {
+        let (lat, lon) = coord
+        var comps = URLComponents(string: "https://maps.apple.com/")
+        var items = [
+            URLQueryItem(name: "daddr", value: "\(lat),\(lon)"),
+            URLQueryItem(name: "dirflg", value: mode == .pied ? "w" : "d")
+        ]
+        if !lieu.isEmpty { items.append(URLQueryItem(name: "q", value: lieu)) }
+        comps?.queryItems = items
+        guard let url = comps?.url else {
             throw KargoIntentError.urlInvalide
         }
-        var phrase = "Itinéraire ouvert vers « \(colis.nom) »"
-        if !colis.lieu.isEmpty {
-            phrase += " (\(colis.lieu))"
-        }
+        var phrase = "Itinéraire \(mode == .pied ? "à pied" : "en voiture") ouvert vers « \(nom) »"
+        if !lieu.isEmpty { phrase += " (\(lieu))" }
         phrase += "."
-        if let pin = colis.codeRetrait, !pin.isEmpty {
-            phrase += " Code de retrait : \(pin)."
-        }
+        if let pin, !pin.isEmpty { phrase += " Code de retrait : \(pin)." }
         return .result(opensIntent: OpenURLIntent(url), dialog: IntentDialog(stringLiteral: phrase))
     }
 }

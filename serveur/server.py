@@ -23,10 +23,11 @@ from gmail_sync import connect_gmail, disconnect_gmail, gmail_status, sync_gmail
 import security
 import sync_store
 import watcher
+import ai_predict
 
 HOST = os.environ.get("KARGO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KARGO_PORT", "8795"))
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 TRACK_CACHE_TTL = 300  # 5 minutes
 
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
@@ -816,6 +817,11 @@ class KargoHandler(BaseHTTPRequestHandler):
                 return
 
             if not self._require_auth():
+                return
+
+            if path == "/ai/predict":
+                colis = data.get("colis") if isinstance(data.get("colis"), dict) else data
+                self._send_json(200, ai_predict.predire(colis, force=bool(data.get("force"))))
                 return
 
             if path == "/track":

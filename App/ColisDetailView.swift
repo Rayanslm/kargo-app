@@ -23,6 +23,9 @@ struct ColisDetailView: View {
     @State private var ouvrirColisLieId: UUID?
     @State private var preuveSelection: PhotosPickerItem?
     @State private var afficherPreuvePleinEcran = false
+    @State private var predictionIA: PredictionIA?
+    @State private var chargementIA = false
+    @State private var detailIAOuvert = false
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -221,6 +224,11 @@ struct ColisDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 4)
                     }
+                }
+
+                // Prédiction IA (Gemini)
+                if c.estActif {
+                    carteIA(c)
                 }
 
                 // Bannière Point Relais / Code de retrait en priorité tout en haut
@@ -812,6 +820,118 @@ struct ColisDetailView: View {
                 preuveSelection = nil
             }
         }
+    }
+
+    private func chargerIA(_ c: Colis, force: Bool = false) async {
+        guard !chargementIA else { return }
+        if !force, predictionIA == nil, let cache = PredictionIACache.charger(pour: c) {
+            predictionIA = cache
+            return
+        }
+        chargementIA = true
+        let p = await store.predictionIA(pour: c, force: force)
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+            if let p { predictionIA = p }
+            chargementIA = false
+        }
+    }
+
+    @ViewBuilder
+    private func carteIA(_ c: Colis) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label("Prédiction IA", systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .symbolEffect(.pulse, options: .repeating, isActive: chargementIA)
+                Spacer()
+                if let p = predictionIA {
+                    Text(p.estGemini ? "Gemini · \(p.confiance) %" : "Estimation · \(p.confiance) %")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText(value: Double(p.confiance)))
+                }
+                Button {
+                    KargoHaptics.impact(.light)
+                    Task { await chargerIA(c, force: true) }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(chargementIA)
+                .accessibilityLabel("Actualiser la prédiction")
+            }
+
+            if let p = predictionIA {
+                Text(p.dateEstimeeIA)
+                    .font(.title3.weight(.semibold))
+                    .contentTransition(.opacity)
+                if let impact = p.impactFetes, !impact.isEmpty {
+                    Label(impact, systemImage: "gift")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(KargoPalette.ambre)
+                        .lineLimit(2)
+                }
+                if !p.resume.isEmpty {
+                    Text(p.resume)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(detailIAOuvert ? nil : 2)
+                }
+                if !p.etapes.isEmpty || p.conseil != nil {
+                    Button {
+                        KargoHaptics.selection()
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { detailIAOuvert.toggle() }
+                    } label: {
+                        Label(detailIAOuvert ? "Masquer le détail" : "Voir le détail des étapes", systemImage: "chevron.down")
+                            .labelStyle(.titleAndIcon)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.borderless)
+                }
+                if detailIAOuvert {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(p.etapes) { e in
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: e.statut == "fait" ? "checkmark.circle.fill" : (e.statut == "en_cours" ? "circle.dotted.circle" : "circle"))
+                                    .foregroundStyle(e.statut == "a_venir" ? Color.secondary : Color.accentColor)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(e.nom).font(.footnote.weight(.semibold))
+                                        Spacer()
+                                        Text(e.duree).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                    if !e.detail.isEmpty {
+                                        Text(e.detail).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        if let conseil = p.conseil, !conseil.isEmpty {
+                            Label(conseil, systemImage: "lightbulb")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            } else if chargementIA {
+                VStack(alignment: .leading, spacing: 6) {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)).frame(width: 170, height: 18)
+                    RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)).frame(height: 12)
+                }
+                .redacted(reason: .placeholder)
+                .phaseAnimator([0.45, 1.0]) { v, phase in v.opacity(phase) } animation: { _ in .easeInOut(duration: 0.9) }
+            } else {
+                Text("Prédiction indisponible pour le moment.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .kargoGlassCard(cornerRadius: 22)
+        .task(id: c.id) { await chargerIA(c) }
     }
 
     private func ajouterAuCalendrier(_ c: Colis, date: Date) async {

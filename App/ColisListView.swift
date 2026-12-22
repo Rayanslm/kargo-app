@@ -40,6 +40,12 @@ struct ColisListView: View {
     @State private var gmailCandidats: [GmailParcelDTO] = []
     @State private var gmailScanned = 0
     @State private var afficherApercuGmail = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pillNS
+
+    private var animKargo: Animation? {
+        reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82)
+    }
 
     private var nbRetractationUrgents: Int {
         store.colis.filter {
@@ -207,6 +213,38 @@ struct ColisListView: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 }
 
+                // Alerte discrète : délai de rétractation < 3 jours
+                if nbRetractationUrgents > 0 {
+                    Button {
+                        KargoHaptics.selection()
+                        withAnimation(animKargo) {
+                            filtre = .actifs
+                            pill = .retours
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.uturn.backward.circle.fill")
+                                .foregroundStyle(KargoPalette.ambre)
+                                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                            Text(nbRetractationUrgents == 1 ? "1 retour possible expire sous 3 jours" : "\(nbRetractationUrgents) retours possibles expirent sous 3 jours")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .glassEffect(.regular, in: .capsule)
+                    }
+                    .buttonStyle(CartePressionStyle())
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                }
+
                 // Hero KPI
                 heroCard
                     .listRowBackground(Color.clear)
@@ -239,7 +277,7 @@ struct ColisListView: View {
                                     }()
                                     Button {
                                         KargoHaptics.selection()
-                                        withAnimation(.snappy) { pill = p }
+                                        withAnimation(animKargo) { pill = p }
                                     } label: {
                                         HStack(spacing: 5) {
                                             Text(p.rawValue)
@@ -259,6 +297,7 @@ struct ColisListView: View {
                                         .background {
                                             if actif {
                                                 Capsule().fill(couleurActif)
+                                                    .matchedGeometryEffect(id: "pillActive", in: pillNS)
                                             } else if urgenceRetours {
                                                 Capsule()
                                                     .fill(KargoPalette.ambre.opacity(0.14))
@@ -317,7 +356,8 @@ struct ColisListView: View {
                         } label: {
                             carteColis(item, estSelectionne: estSplit && splitSelectionId == item.id)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(CartePressionStyle())
+                        .transition(.opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.98)))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -427,6 +467,8 @@ struct ColisListView: View {
             }
         }
         .navigationTitle("Kargo")
+        .animation(animKargo, value: liste.map(\.id))
+        .animation(animKargo, value: filtre)
         .searchable(text: $recherche, prompt: "Nom, n°, boutique, note, code PIN…")
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
@@ -497,6 +539,8 @@ struct ColisListView: View {
                         .foregroundStyle(.secondary)
                     Text("\(store.colisActifs.count) en cours")
                         .font(.title2.weight(.semibold))
+                        .contentTransition(.numericText(value: Double(store.colisActifs.count)))
+                        .animation(animKargo, value: store.colisActifs.count)
                 }
                 Spacer()
                 HStack(spacing: 6) {
@@ -563,6 +607,8 @@ struct ColisListView: View {
                 }
                 Text("\(valeur)")
                     .font(.title3.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText(value: Double(valeur)))
+                    .animation(animKargo, value: valeur)
                     .foregroundStyle(.primary)
                 Text(label)
                     .font(.caption2.weight(.medium))
@@ -574,10 +620,6 @@ struct ColisListView: View {
             .background(
                 actif ? couleur.opacity(0.18) : Color.primary.opacity(0.05),
                 in: .rect(cornerRadius: 16, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(actif ? couleur : Color.clear, lineWidth: 1.5)
             )
         }
         .buttonStyle(.plain)
@@ -593,6 +635,7 @@ struct ColisListView: View {
                     Image(systemName: c.transporteur.symbole)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(c.statut.couleur)
+                        .symbolEffect(.pulse, options: .repeating, isActive: c.statut == .outForDelivery && !reduceMotion)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -635,6 +678,7 @@ struct ColisListView: View {
 
             ProgressView(value: min(max(c.progression, 0.05), 1.0))
                 .tint(c.statut.couleur)
+                .animation(animKargo, value: c.progression)
 
             HStack(spacing: 8) {
                 if !c.lieuExactAffiche.isEmpty {
@@ -654,6 +698,7 @@ struct ColisListView: View {
                 }
                 if let eta = c.compteAReboursETA {
                     Text(eta)
+                        .contentTransition(.numericText())
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(c.statut.couleur)
                         .lineLimit(1)
@@ -666,5 +711,18 @@ struct ColisListView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(estSelectionne ? Color.accentColor : Color.clear, lineWidth: 2)
         )
+    }
+}
+
+
+/// Retour tactile léger au toucher des cartes (respecte Réduire les animations).
+struct CartePressionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }

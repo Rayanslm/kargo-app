@@ -11,9 +11,11 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     let lieu: String
     let eta: String
     var codeRetrait: String? = nil
+    var relaisLatitude: Double? = nil
+    var relaisLongitude: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait
+        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude
     }
 
     init(
@@ -26,7 +28,9 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         progression: Double,
         lieu: String,
         eta: String,
-        codeRetrait: String? = nil
+        codeRetrait: String? = nil,
+        relaisLatitude: Double? = nil,
+        relaisLongitude: Double? = nil
     ) {
         self.id = id
         self.nom = nom
@@ -38,6 +42,8 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         self.lieu = lieu
         self.eta = eta
         self.codeRetrait = codeRetrait
+        self.relaisLatitude = relaisLatitude
+        self.relaisLongitude = relaisLongitude
     }
 
     init(from decoder: Decoder) throws {
@@ -52,6 +58,8 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         lieu = try c.decode(String.self, forKey: .lieu)
         eta = try c.decode(String.self, forKey: .eta)
         codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
+        relaisLatitude = try c.decodeIfPresent(Double.self, forKey: .relaisLatitude)
+        relaisLongitude = try c.decodeIfPresent(Double.self, forKey: .relaisLongitude)
     }
 
     var statut: StatutColis {
@@ -68,6 +76,8 @@ struct WidgetSnapshot: Codable {
     let nbEnLivraison: Int
     let nbLivres: Int
     let items: [WidgetColisItem]
+    var retractationNom: String? = nil
+    var retractationLimite: Date? = nil
 
     /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).
     static func appGroupActif() -> String? {
