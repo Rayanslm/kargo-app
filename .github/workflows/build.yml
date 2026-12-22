@@ -101,13 +101,12 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      - name: Choisir et pré-démarrer un simulateur iPhone
+      - name: Choisir un simulateur iPhone
         run: |
           xcrun simctl list devices available
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           echo "::notice::Simulateur choisi : $UDID"
-          xcrun simctl boot "$UDID" || true
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
@@ -122,7 +121,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Debug \
-            -sdk iphonesimulator -destination "id=$SIM_UDID" \
+            -sdk iphonesimulator \
             SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
