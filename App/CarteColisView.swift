@@ -76,18 +76,17 @@ struct CarteColisView: View {
                                         }
                                         ZStack {
                                             Circle()
-                                                .fill(c.statut.couleur.opacity(selectionId == c.id ? 0.32 : 0.16))
-                                                .frame(width: selectionId == c.id ? 54 : 40, height: selectionId == c.id ? 54 : 40)
-                                            Circle()
                                                 .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
-                                                .frame(width: selectionId == c.id ? 36 : 28, height: selectionId == c.id ? 36 : 28)
-                                                .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                                                .frame(width: 28, height: 28)
+                                                .overlay(Circle().stroke(.white, lineWidth: 2))
+                                                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                                             Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
-                                                .font(.caption.weight(.bold))
+                                                .font(.caption2.weight(.bold))
                                                 .foregroundStyle(.white)
                                         }
+                                        .scaleEffect(selectionId == c.id ? 1.18 : 1.0)
                                     }
-                                    .animation(.snappy, value: selectionId)
+                                    .animation(.spring(response: 0.32, dampingFraction: 0.78), value: selectionId)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -113,14 +112,122 @@ struct CarteColisView: View {
                             .multilineTextAlignment(.center)
                     }
                     .padding(20)
-                    .kargoGlassCard(cornerRadius: 24)
+                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
                     .padding()
                     .padding(.bottom, 24)
                 } else {
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(geolocalises) { c in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(geolocalises) { c in
+                                carteCarrousel(c)
+                                    .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
+                                    .frame(maxWidth: 340)
+                                    .id(c.id)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition(id: $selectionId, anchor: .center)
+                    .contentMargins(.horizontal, 20, for: .scrollContent)
+                    .padding(.bottom, 16)
+                    .onChange(of: selectionId) { _, newId in
+                        guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
+                        KargoHaptics.selection()
+                        withAnimation(.snappy(duration: 0.32)) { centrerTrajet(c) }
+                    }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                VStack(alignment: .trailing, spacing: 12) {
+                    if !geolocalises.isEmpty {
+                        GlassEffectContainer(spacing: 8) {
+                            VStack(spacing: 8) {
+                                if let sel = colisSelectionne, selectionId != nil {
+                                    boutonCluster("scope", label: "Centrer précisément") { centrerPrecisement(sel) }
+                                }
+                                boutonCluster("location", label: "Ma position") {
+                                    locationManager.rafraichirSiAutorise()
+                                    withAnimation(.snappy) { position = .userLocation(fallback: position) }
+                                }
+                                boutonCluster("arrow.up.left.and.arrow.down.right", label: "Tout afficher") {
+                                    selectionId = nil
+                                    ajusterTout()
+                                }
+                            }
+                        }
+                    }
+                    MapCompass(scope: carteScope)
+                    MapScaleView(scope: carteScope)
+                }
+                .padding(.top, 12)
+                .padding(.trailing, 16)
+            }
+            .mapScope(carteScope)
+            .navigationTitle("Carte")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $ouvrirDetailId) { id in
+                ColisDetailView(colisId: id)
+            }
+            .onAppear {
+                locationManager.rafraichirSiAutorise()
+                if !geolocalises.isEmpty && selectionId == nil {
+                    ajusterTout()
+                }
+            }
+        }
+    }
+
+    private func centrerPrecisement(_ c: Colis) {
+        guard let coord = c.coordonneeActuelle else { return }
+        KargoHaptics.impact(.light)
+        let spanValue: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
+        withAnimation(.snappy) {
+            position = .region(MKCoordinateRegion(
+                center: coord,
+                span: MKCoordinateSpan(latitudeDelta: spanValue, longitudeDelta: spanValue)
+            ))
+        }
+    }
+
+    private func centrerTrajet(_ c: Colis) {
+        let route = c.itineraire
+        if route.count >= 2 {
+            let lats = route.map(\.latitude)
+            let lons = route.map(\.longitude)
+            guard let minLat = lats.min(), let maxLat = lats.max(),
+                  let minLon = lons.min(), let maxLon = lons.max() else { return }
+            let latDelta = min(max((maxLat - minLat) * 1.4, 0.3), 140)
+            let lonDelta = min(max((maxLon - minLon) * 1.4, 0.3), 300)
+            withAnimation(.snappy) {
+                position = .region(MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                ))
+            }
+        } else {
+            centrerPrecisement(c)
+        }
+    }
+
+    private func boutonCluster(_ symbole: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            KargoHaptics.selection()
+            action()
+        } label: {
+            Image(systemName: symbole)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func carteCarrousel(_ c: Colis) -> some View {
                                     let estActif = selectionId == c.id
                                     let estRelaisPrecis = c.coordonneePointRelais != nil
                                     VStack(alignment: .leading, spacing: 8) {
@@ -128,7 +235,7 @@ struct CarteColisView: View {
                                             Image(systemName: estRelaisPrecis && c.aUnCodeRetrait ? "lock.open.fill" : c.transporteur.symbole)
                                                 .foregroundStyle(.white)
                                                 .frame(width: 30, height: 30)
-                                                .background(c.statut.couleur, in: .rect(cornerRadius: 9, style: .continuous))
+                                                .background(c.statut.couleur, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                                             VStack(alignment: .leading, spacing: 1) {
                                                 Text(c.nom)
                                                     .font(.subheadline.weight(.semibold))
@@ -143,6 +250,12 @@ struct CarteColisView: View {
                                                 Image(systemName: "mappin.circle.fill")
                                                     .font(.caption)
                                                     .foregroundStyle(Color.accentColor)
+                                            }
+                                            if estActif {
+                                                Image(systemName: "chevron.right")
+                                                    .font(.footnote)
+                                                    .foregroundStyle(.tertiary)
+                                                    .accessibilityHidden(true)
                                             }
                                         }
                                         ProgressView(value: min(max(c.progression, 0.05), 1.0))
@@ -209,122 +322,20 @@ struct CarteColisView: View {
                                         }
                                     }
                                     .padding(14)
-                                    .frame(width: 296)
-                                    .kargoGlassCard(cornerRadius: 22, interactive: true)
+                                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                        RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
                                             .stroke(estActif ? Color.accentColor : Color.clear, lineWidth: 2)
                                     )
-                                    .id(c.id)
                                     .onTapGesture {
                                         KargoHaptics.selection()
                                         if estActif {
                                             ouvrirDetailId = c.id
                                         } else {
                                             selectionId = c.id
-                                            centrerTrajet(c)
                                         }
                                     }
                                 }
-                            }
-                            .padding(.horizontal)
-                            .padding(.bottom, 16)
-                        }
-                        .onChange(of: selectionId) { _, newId in
-                            if let newId {
-                                withAnimation(.snappy) {
-                                    proxy.scrollTo(newId, anchor: .center)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                VStack(alignment: .trailing, spacing: 8) {
-                    MapCompass(scope: carteScope)
-                    MapScaleView(scope: carteScope)
-                }
-                .padding(.top, 8)
-                .padding(.trailing, 12)
-            }
-            .mapScope(carteScope)
-            .navigationTitle("Carte")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !geolocalises.isEmpty {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        if let sel = colisSelectionne {
-                            Button {
-                                centrerPrecisement(sel)
-                            } label: {
-                                Image(systemName: "scope")
-                            }
-                            .accessibilityLabel("Centrer précisément")
-                        }
-        Button {
-                            KargoHaptics.impact(.light)
-                            locationManager.rafraichirSiAutorise()
-                            withAnimation(.snappy) {
-                                position = .userLocation(fallback: position)
-                            }
-                        } label: {
-                            Image(systemName: "location")
-                        }
-                        .accessibilityLabel("Ma position")
-                        Button {
-                            KargoHaptics.impact(.light)
-                            selectionId = nil
-                            ajusterTout()
-                        } label: {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        }
-                        .accessibilityLabel("Tout afficher")
-                    }
-                }
-            }
-            .navigationDestination(item: $ouvrirDetailId) { id in
-                ColisDetailView(colisId: id)
-            }
-            .onAppear {
-                locationManager.rafraichirSiAutorise()
-                if !geolocalises.isEmpty && selectionId == nil {
-                    ajusterTout()
-                }
-            }
-        }
-    }
-
-    private func centrerPrecisement(_ c: Colis) {
-        guard let coord = c.coordonneeActuelle else { return }
-        KargoHaptics.impact(.light)
-        let spanValue: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
-        withAnimation(.snappy) {
-            position = .region(MKCoordinateRegion(
-                center: coord,
-                span: MKCoordinateSpan(latitudeDelta: spanValue, longitudeDelta: spanValue)
-            ))
-        }
-    }
-
-    private func centrerTrajet(_ c: Colis) {
-        let route = c.itineraire
-        if route.count >= 2 {
-            let lats = route.map(\.latitude)
-            let lons = route.map(\.longitude)
-            guard let minLat = lats.min(), let maxLat = lats.max(),
-                  let minLon = lons.min(), let maxLon = lons.max() else { return }
-            let latDelta = min(max((maxLat - minLat) * 1.4, 0.3), 140)
-            let lonDelta = min(max((maxLon - minLon) * 1.4, 0.3), 300)
-            withAnimation(.snappy) {
-                position = .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-                ))
-            }
-        } else {
-            centrerPrecisement(c)
-        }
     }
 
     private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {

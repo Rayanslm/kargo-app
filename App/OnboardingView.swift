@@ -64,7 +64,7 @@ struct OnboardingView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: 28, height: 28)
-                            .background(Color.accentColor, in: .rect(cornerRadius: 8, style: .continuous))
+                            .background(Color.accentColor, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                         Text("Kargo")
                             .font(.headline)
                     }
@@ -116,7 +116,7 @@ struct OnboardingView: View {
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(p.couleur)
                                             .frame(width: 28, height: 28)
-                                            .background(p.couleur.opacity(0.12), in: .rect(cornerRadius: 8, style: .continuous))
+                                            .background(p.couleur.opacity(0.12), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                                         Text(pt.1)
                                             .font(.subheadline)
                                             .foregroundStyle(.primary)
@@ -126,7 +126,7 @@ struct OnboardingView: View {
                                 }
                             }
                             .padding(18)
-                            .kargoGlassCard(cornerRadius: 24)
+                            .kargoGlassCard(cornerRadius: KargoRayon.primaire)
                             .padding(.horizontal, 20)
 
                             Spacer()

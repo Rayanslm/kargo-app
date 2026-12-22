@@ -102,7 +102,7 @@ struct ColisEditSheet: View {
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 64, height: 64)
-                                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                                .clipShape(.rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Preuve de dépôt")
                                     .font(.subheadline.weight(.semibold))

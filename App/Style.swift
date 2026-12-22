@@ -91,9 +91,19 @@ struct KargoGlassBackground: View {
     }
 }
 
+/// Échelle unifiée des rayons continus Liquid Glass (3 niveaux).
+enum KargoRayon {
+    /// Blocs primaires : carte vedette, carte statut, mini-carte, point relais, historique.
+    static let primaire: CGFloat = 24
+    /// Cartes de liste et blocs secondaires.
+    static let secondaire: CGFloat = 16
+    /// Icônes et tuiles internes.
+    static let tuile: CGFloat = 10
+}
+
 extension View {
     /// Carte Liquid Glass iOS 26 native avec arrondi continu harmonieux.
-    func kargoGlassCard(cornerRadius: CGFloat = 22, interactive: Bool = false) -> some View {
+    func kargoGlassCard(cornerRadius: CGFloat = KargoRayon.primaire, interactive: Bool = false) -> some View {
         self.glassEffect(
             interactive ? .regular.interactive() : .regular,
             in: .rect(cornerRadius: cornerRadius, style: .continuous)

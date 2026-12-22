@@ -28,7 +28,7 @@ struct BarcodeScannerView: View {
 
                     VStack {
                         Spacer()
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
                             .stroke(.white.opacity(0.9), lineWidth: 2.5)
                             .frame(width: 280, height: 150)
                         Spacer()

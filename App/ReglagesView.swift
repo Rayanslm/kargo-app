@@ -455,7 +455,7 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.11")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.12")
                 }
             }
             .navigationTitle("Réglages")

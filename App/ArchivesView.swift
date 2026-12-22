@@ -39,7 +39,7 @@ struct ArchivesView: View {
                                             .font(.title3.weight(.semibold))
                                             .foregroundStyle(item.statut.couleur)
                                             .frame(width: 44, height: 44)
-                                            .background(item.statut.couleur.opacity(0.14), in: .rect(cornerRadius: 12, style: .continuous))
+                                            .background(item.statut.couleur.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(item.nom)
                                                 .font(.headline)
@@ -57,7 +57,7 @@ struct ArchivesView: View {
                                         StatutBadge(statut: item.statut)
                                     }
                                     .padding(14)
-                                    .kargoGlassCard(cornerRadius: 20, interactive: true)
+                                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {

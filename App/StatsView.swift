@@ -128,7 +128,7 @@ struct StatsView: View {
                         }
                     }
                     .padding(18)
-                    .kargoGlassCard(cornerRadius: 24)
+                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
 
                     // Classement transporteurs
                     VStack(alignment: .leading, spacing: 12) {
@@ -164,7 +164,7 @@ struct StatsView: View {
                         }
                     }
                     .padding(18)
-                    .kargoGlassCard(cornerRadius: 24)
+                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 12)
@@ -190,6 +190,6 @@ struct StatsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .kargoGlassCard(cornerRadius: 22)
+        .kargoGlassCard(cornerRadius: KargoRayon.primaire)
     }
 }

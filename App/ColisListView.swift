@@ -1,19 +1,13 @@
 import SwiftUI
 import UIKit
 
-private enum FiltreColis: String, CaseIterable, Identifiable {
-    case actifs = "En cours"
-    case livres = "Livrés"
-    case tous = "Tous"
-    var id: String { rawValue }
-}
-
 private enum SousFiltrePill: String, CaseIterable, Identifiable {
-    case tous = "Tous"
-    case enTransit = "En transit"
-    case enLivraison = "Livraison / Relais"
-    case incidents = "Incidents"
+    case enCours = "En cours"
+    case livraison = "Livraison"
+    case relais = "Relais"
     case retours = "Retours"
+    case incidents = "Incidents"
+    case livres = "Livrés"
     var id: String { rawValue }
 }
 
@@ -29,8 +23,7 @@ struct ColisListView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    @State private var filtre: FiltreColis = .actifs
-    @State private var pill: SousFiltrePill = .tous
+    @State private var pill: SousFiltrePill = .enCours
     @State private var tri: TriColis = .derniereMaj
     @State private var recherche = ""
     @State private var afficherAjout = false
@@ -55,28 +48,19 @@ struct ColisListView: View {
 
     private var liste: [Colis] {
         var base: [Colis]
-        if pill == .retours {
-            base = store.colis.filter {
-                !$0.archive && ($0.estRetour || $0.estDansFenetreRetractation)
-            }
-        } else {
-            switch filtre {
-            case .actifs: base = store.colisActifs
-            case .livres: base = store.colisLivres
-            case .tous: base = store.colis.filter { !$0.archive }
-            }
-
-            switch pill {
-            case .tous: break
-            case .enLivraison:
-                base = base.filter { $0.statut == .outForDelivery || $0.aUnCodeRetrait }
-            case .enTransit:
-                base = base.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }
-            case .incidents:
-                base = base.filter { $0.statut == .exception }
-            case .retours:
-                break
-            }
+        switch pill {
+        case .enCours:
+            base = store.colisActifs
+        case .livraison:
+            base = store.colisActifs.filter { $0.statut == .outForDelivery && !$0.aUnCodeRetrait && !$0.estEnPointRelais }
+        case .relais:
+            base = store.colisActifs.filter { $0.aUnCodeRetrait || $0.estEnPointRelais }
+        case .retours:
+            base = store.colis.filter { !$0.archive && ($0.estRetour || $0.estDansFenetreRetractation) }
+        case .incidents:
+            base = store.colisActifs.filter { $0.statut == .exception }
+        case .livres:
+            base = store.colisLivres
         }
 
         let q = recherche.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -175,7 +159,7 @@ struct ColisListView: View {
                         Spacer()
                     }
                     .padding(14)
-                    .background(KargoPalette.ambre.opacity(0.14), in: .rect(cornerRadius: 20, style: .continuous))
+                    .glassEffect(.regular.tint(KargoPalette.ambre.opacity(0.18)), in: .rect(cornerRadius: KargoRayon.secondaire, style: .continuous))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -185,8 +169,7 @@ struct ColisListView: View {
                 if store.nbIncidents > 0 {
                     Button {
                         KargoHaptics.impact(.light)
-                        filtre = .actifs
-                        pill = pill == .incidents ? .tous : .incidents
+                        withAnimation(animKargo) { pill = pill == .incidents ? .enCours : .incidents }
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -205,7 +188,7 @@ struct ColisListView: View {
                                 .foregroundStyle(KargoPalette.carmin)
                         }
                         .padding(14)
-                        .background(KargoPalette.carmin.opacity(0.12), in: .rect(cornerRadius: 20, style: .continuous))
+                        .glassEffect(.regular.tint(KargoPalette.carmin.opacity(0.18)).interactive(), in: .rect(cornerRadius: KargoRayon.secondaire, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
@@ -218,7 +201,6 @@ struct ColisListView: View {
                     Button {
                         KargoHaptics.selection()
                         withAnimation(animKargo) {
-                            filtre = .actifs
                             pill = .retours
                         }
                     } label: {
@@ -245,73 +227,60 @@ struct ColisListView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 }
 
-                // Hero KPI
-                heroCard
+                // Carte vedette « Prochaine livraison »
+                heroCard(estSplit: estSplit)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
 
-                // Segmented + barre de pills Liquid Glass
-                VStack(spacing: 10) {
-                    Picker("Filtre", selection: $filtre) {
-                        ForEach(FiltreColis.allCases) { f in
-                            Text(f.rawValue).tag(f)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: filtre) { _, _ in
-                        pill = .tous
-                        KargoHaptics.selection()
-                    }
-
-                    if filtre == .actifs || filtre == .tous {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(SousFiltrePill.allCases) { p in
-                                    let actif = pill == p
-                                    let urgenceRetours = p == .retours && nbRetractationUrgents > 0
-                                    let couleurActif: Color = {
-                                        if p == .incidents { return KargoPalette.carmin }
-                                        if urgenceRetours { return KargoPalette.ambre }
-                                        return Color.accentColor
-                                    }()
-                                    Button {
-                                        KargoHaptics.selection()
-                                        withAnimation(animKargo) { pill = p }
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            Text(p.rawValue)
-                                                .font(.caption.weight(.semibold))
-                                            if urgenceRetours {
-                                                Text("\(nbRetractationUrgents)")
-                                                    .font(.caption2.weight(.bold))
-                                                    .foregroundStyle(actif ? couleurActif : .white)
-                                                    .padding(.horizontal, 5)
-                                                    .padding(.vertical, 1)
-                                                    .background(actif ? Color.white : KargoPalette.carmin, in: .capsule)
-                                            }
-                                        }
-                                        .foregroundStyle(actif ? .white : (urgenceRetours ? KargoPalette.ambre : .primary))
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 7)
-                                        .background {
-                                            if actif {
-                                                Capsule().fill(couleurActif)
-                                                    .matchedGeometryEffect(id: "pillActive", in: pillNS)
-                                            } else if urgenceRetours {
-                                                Capsule()
-                                                    .fill(KargoPalette.ambre.opacity(0.14))
-                                                    .overlay(Capsule().stroke(KargoPalette.ambre.opacity(0.45), lineWidth: 1))
-                                            } else {
-                                                Capsule().fill(Color.primary.opacity(0.06))
-                                            }
+                // Barre de filtres unique Liquid Glass
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(SousFiltrePill.allCases) { p in
+                                let actif = pill == p
+                                let urgenceRetours = p == .retours && nbRetractationUrgents > 0
+                                let couleurActif: Color = {
+                                    if p == .incidents { return KargoPalette.carmin }
+                                    if urgenceRetours { return KargoPalette.ambre }
+                                    return Color.accentColor
+                                }()
+                                Button {
+                                    KargoHaptics.selection()
+                                    withAnimation(animKargo) { pill = p }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(p.rawValue)
+                                            .font(.caption.weight(.semibold))
+                                        if urgenceRetours {
+                                            Text("\(nbRetractationUrgents)")
+                                                .font(.caption2.weight(.bold))
+                                                .foregroundStyle(actif ? couleurActif : .white)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(actif ? Color.white : KargoPalette.carmin, in: .capsule)
                                         }
                                     }
-                                    .buttonStyle(.plain)
+                                    .foregroundStyle(actif ? .white : (urgenceRetours ? KargoPalette.ambre : .primary))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background {
+                                        if actif {
+                                            Capsule().fill(couleurActif)
+                                                .matchedGeometryEffect(id: "pillActive", in: pillNS)
+                                        } else if urgenceRetours {
+                                            Capsule()
+                                                .fill(KargoPalette.ambre.opacity(0.14))
+                                                .overlay(Capsule().stroke(KargoPalette.ambre.opacity(0.45), lineWidth: 1))
+                                        }
+                                    }
+                                    .glassEffect(.regular.interactive(), in: .capsule)
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(actif ? .isSelected : [])
                             }
-                            .padding(.vertical, 2)
                         }
+                        .padding(.vertical, 2)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -340,7 +309,7 @@ struct ColisListView: View {
                     }
                     .padding(.vertical, 36)
                     .frame(maxWidth: .infinity)
-                    .kargoGlassCard(cornerRadius: 24)
+                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 12, trailing: 16))
@@ -360,7 +329,7 @@ struct ColisListView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.98)))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if item.estActif {
                                 Button {
@@ -453,7 +422,7 @@ struct ColisListView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .kargoGlassCard(cornerRadius: 16)
+                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 16))
@@ -468,7 +437,7 @@ struct ColisListView: View {
         }
         .navigationTitle("Kargo")
         .animation(animKargo, value: liste.map(\.id))
-        .animation(animKargo, value: filtre)
+        .animation(animKargo, value: pill)
         .searchable(text: $recherche, prompt: "Nom, n°, boutique, note, code PIN…")
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
@@ -530,110 +499,102 @@ struct ColisListView: View {
         }
     }
 
-    private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tes livraisons")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text("\(store.colisActifs.count) en cours")
-                        .font(.title2.weight(.semibold))
-                        .contentTransition(.numericText(value: Double(store.colisActifs.count)))
-                        .animation(animKargo, value: store.colisActifs.count)
-                }
-                Spacer()
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(store.serveurEnLigne == true ? KargoPalette.emeraude : (store.serveurEnLigne == false ? KargoPalette.ambre : Color.secondary))
-                        .frame(width: 8, height: 8)
-                    Text(store.serveurEnLigne == true ? store.nomConnexionServeur : (store.serveurEnLigne == false ? "Hors ligne" : "Connexion…"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.06), in: .capsule)
-            }
-
-            HStack(spacing: 10) {
-                kpiTile(
-                    valeur: store.nbEnLivraison,
-                    label: "Livraison",
-                    couleur: KargoPalette.cyan,
-                    icone: "bicycle",
-                    actif: filtre == .actifs && pill == .enLivraison
-                ) {
-                    KargoHaptics.selection()
-                    filtre = .actifs
-                    pill = pill == .enLivraison ? .tous : .enLivraison
-                }
-                kpiTile(
-                    valeur: store.nbEnTransit,
-                    label: "En transit",
-                    couleur: KargoPalette.ambre,
-                    icone: "box.truck.fill",
-                    actif: filtre == .actifs && pill == .enTransit
-                ) {
-                    KargoHaptics.selection()
-                    filtre = .actifs
-                    pill = pill == .enTransit ? .tous : .enTransit
-                }
-                kpiTile(
-                    valeur: store.colisLivres.count,
-                    label: "Livrés",
-                    couleur: KargoPalette.emeraude,
-                    icone: "checkmark.seal.fill",
-                    actif: filtre == .livres
-                ) {
-                    KargoHaptics.selection()
-                    pill = .tous
-                    filtre = filtre == .livres ? .actifs : .livres
-                }
-            }
+    /// Prochain colis actif : date estimée la plus proche, sinon le plus avancé.
+    private var prochainColis: Colis? {
+        store.colisActifs.min { a, b in
+            let d1 = a.dateLivraisonPourCalendrier ?? .distantFuture
+            let d2 = b.dateLivraisonPourCalendrier ?? .distantFuture
+            if d1 == d2 { return a.progression > b.progression }
+            return d1 < d2
         }
-        .padding(18)
-        .kargoGlassCard(cornerRadius: 24)
     }
 
-    private func kpiTile(valeur: Int, label: String, couleur: Color, icone: String, actif: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Image(systemName: icone)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(couleur)
-                    Spacer()
-                }
-                Text("\(valeur)")
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText(value: Double(valeur)))
-                    .animation(animKargo, value: valeur)
-                    .foregroundStyle(.primary)
-                Text(label)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                actif ? couleur.opacity(0.18) : Color.primary.opacity(0.05),
-                in: .rect(cornerRadius: 16, style: .continuous)
-            )
+    private var pastilleServeur: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(store.serveurEnLigne == true ? KargoPalette.emeraude : (store.serveurEnLigne == false ? KargoPalette.ambre : Color.secondary))
+                .frame(width: 7, height: 7)
+            Text("\(store.colisActifs.count) en cours")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText(value: Double(store.colisActifs.count)))
+                .animation(animKargo, value: store.colisActifs.count)
         }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(store.colisActifs.count) colis en cours, serveur \(store.serveurEnLigne == true ? "en ligne" : "hors ligne")")
+    }
+
+    @ViewBuilder
+    private func heroCard(estSplit: Bool) -> some View {
+        if let c = prochainColis {
+            Button {
+                KargoHaptics.selection()
+                if estSplit { splitSelectionId = c.id } else { navigationId = c.id }
+            } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("PROCHAINE LIVRAISON")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                        Spacer()
+                        pastilleServeur
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(c.nom)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(c.compteAReboursETA ?? c.statut.libelle)
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(c.statut.couleur)
+                                .contentTransition(.numericText())
+                            Text("· \(c.transporteur.nom)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    BarreEtapes(statut: c.statut, progression: c.progression)
+                        .animation(animKargo, value: c.progression)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect(cornerRadius: KargoRayon.primaire, style: .continuous))
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: KargoRayon.primaire, style: .continuous))
+            }
+            .buttonStyle(CartePressionStyle())
+            .accessibilityHint("Ouvre la fiche du colis")
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("PROCHAINE LIVRAISON")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Spacer()
+                    pastilleServeur
+                }
+                Text("Rien en route pour l'instant")
+                    .font(.title3.weight(.semibold))
+                Text("Ajoute un numéro de suivi ou synchronise Gmail : ton prochain colis s'affichera ici.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: KargoRayon.primaire, style: .continuous))
+        }
     }
 
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: KargoRayon.tuile, style: .continuous)
                         .fill(c.statut.couleur.opacity(0.16))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
                     Image(systemName: c.transporteur.symbole)
-                        .font(.body.weight(.semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(c.statut.couleur)
                         .symbolEffect(.pulse, options: .repeating, isActive: c.statut == .outForDelivery && !reduceMotion)
                 }
@@ -667,7 +628,7 @@ struct ColisListView: View {
                                 .background(couleurRetract.opacity(0.14), in: .capsule)
                         }
                     }
-                    Text("\(c.transporteur.nom) · \(c.marchand)")
+                    Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -681,12 +642,10 @@ struct ColisListView: View {
                 .animation(animKargo, value: c.progression)
 
             HStack(spacing: 8) {
-                if !c.lieuExactAffiche.isEmpty {
-                    Label(c.lieuExactAffiche, systemImage: c.coordonneePointRelais != nil ? "mappin.circle.fill" : "mappin")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                Text(c.transporteur.nom)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer(minLength: 4)
                 if let pin = c.codeRetrait, !pin.isEmpty {
                     Label(pin, systemImage: "lock.open.fill")
@@ -699,16 +658,16 @@ struct ColisListView: View {
                 if let eta = c.compteAReboursETA {
                     Text(eta)
                         .contentTransition(.numericText())
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(c.statut.couleur)
                         .lineLimit(1)
                 }
             }
         }
-        .padding(16)
-        .kargoGlassCard(cornerRadius: 22, interactive: true)
+        .padding(14)
+        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
                 .stroke(estSelectionne ? Color.accentColor : Color.clear, lineWidth: 2)
         )
     }
@@ -721,8 +680,8 @@ struct CartePressionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
             .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
+            .animation(.spring(response: 0.30, dampingFraction: 0.82), value: configuration.isPressed)
     }
 }

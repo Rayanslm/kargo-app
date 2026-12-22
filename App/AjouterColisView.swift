@@ -95,7 +95,7 @@ struct AjouterColisView: View {
                             Image(systemName: transporteurAffiche.symbole)
                                 .foregroundStyle(Color.accentColor)
                                 .frame(width: 28, height: 28)
-                                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
+                                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(transporteurId == "auto" ? "Détecté : \(detecte.nom)" : transporteurAffiche.nom)
                                     .font(.subheadline.weight(.semibold))

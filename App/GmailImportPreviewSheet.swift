@@ -134,7 +134,7 @@ struct GmailImportPreviewSheet: View {
                                     }
                                     .padding(14)
                                     .opacity(dejaSuivi ? 0.68 : 1)
-                                    .kargoGlassCard(cornerRadius: 20, interactive: !dejaSuivi)
+                                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: !dejaSuivi)
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(dejaSuivi)
