@@ -60,6 +60,7 @@ targets:
           - group.com.rayanslm.kargo
     settings:
       base:
+        PRODUCT_NAME: Kargo
         PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -92,6 +93,7 @@ targets:
           - group.com.rayanslm.kargo
     settings:
       base:
+        PRODUCT_NAME: KargoWidget
         PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.widget
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: "NO"
