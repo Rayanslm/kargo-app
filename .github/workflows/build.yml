@@ -138,8 +138,8 @@ jobs:
           for ecran in accueil detail carte reglages; do
             xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-            if [ "$ecran" = "carte" ]; then
-              sleep 9
+            if [ "$ecran" = "carte" ] || [ "$ecran" = "accueil" ]; then
+              sleep 10
             else
               sleep 6
             fi
