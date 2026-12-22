@@ -1,0 +1,94 @@
+name: Compiler Kargo (IPA SideStore)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choisir Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Générer le projet Xcode (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compiler Kargo
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Signaler les erreurs de compilation
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
+            echo "::error::${ligne//%/%25}"
+          done
+
+      - name: Créer l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          ls -la Payload/Kargo.app/PlugIns || true
+          zip -qry Kargo.ipa Payload
+          ls -lh Kargo.ipa
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
+
+      - name: Générer source.json (SideStore)
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          REPO: ${{ github.repository }}
+        run: |
+          export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
+          export COMMIT_MSG=$(printf '%s' "$COMMIT_MSG" | head -1)
+          export IPA=Kargo.ipa TAG=latest
+          python3 scripts/generate-source.py
+          python3 -m json.tool source.json > /dev/null
+          cat source.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: |
+            Kargo.ipa
+            source.json
+
+      - name: Publier dans la release « latest »
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Kargo — dernière version
+          body: |
+            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS).
+            Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
+          files: |
+            Kargo.ipa
+            source.json
+          make_latest: true

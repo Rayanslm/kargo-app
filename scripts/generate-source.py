@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Génère source.json (SideStore / AltStore) pour Kargo."""
+import json
+import os
+from datetime import datetime, timezone
+
+repo = os.environ.get("REPO", "Rayanslm/kargo-app")
+tag = os.environ.get("TAG", "latest")
+ipa = os.environ.get("IPA", "Kargo.ipa")
+icon = f"https://raw.githubusercontent.com/{repo}/main/App/Assets.xcassets/AppIcon.appiconset/icon.png"
+tint = "#1D4ED8"
+description = "Suivi de colis multi-transporteurs (33+), synchronisation Gmail, carte MapKit, widgets et Live Activities en Liquid Glass."
+
+source = {
+    "name": "Kargo",
+    "identifier": "com.rayanslm.kargo.source",
+    "subtitle": "Mises à jour de l'app Kargo",
+    "description": description,
+    "iconURL": icon,
+    "website": f"https://github.com/{repo}",
+    "tintColor": tint,
+    "apps": [{
+        "name": "Kargo",
+        "bundleIdentifier": "com.rayanslm.kargo",
+        "developerName": "Rayanslm",
+        "subtitle": "Suivi de colis & Gmail en Liquid Glass",
+        "localizedDescription": description,
+        "iconURL": icon,
+        "tintColor": tint,
+        "versions": [{
+            "version": os.environ["VERSION"],
+            "buildVersion": os.environ["BUILD"],
+            "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "localizedDescription": os.environ.get("COMMIT_MSG", "").strip() or "Nouvelle version",
+            "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Kargo.ipa",
+            "size": os.path.getsize(ipa),
+            "minOSVersion": "26.0",
+        }],
+    }],
+    "news": [],
+}
+
+with open("source.json", "w", encoding="utf-8") as f:
+    json.dump(source, f, ensure_ascii=False, indent=2)
+print(f"source.json : version {os.environ['VERSION']} ({os.environ['BUILD']}), {source['apps'][0]['versions'][0]['size']} octets")

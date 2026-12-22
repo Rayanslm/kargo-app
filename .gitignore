@@ -1,0 +1,9 @@
+*.xcodeproj
+build/
+Payload/
+*.ipa
+source.json
+.DS_Store
+__pycache__/
+*.pyc
+secret.key
