@@ -29,7 +29,7 @@ jobs:
       - name: Générer le projet Xcode (XcodeGen)
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
-            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen || brew install xcodegen
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && sudo rm -rf /usr/local/xcodegen && sudo mv /tmp/xcodegen /usr/local/xcodegen && sudo ln -sf /usr/local/xcodegen/bin/xcodegen /usr/local/bin/xcodegen || brew install xcodegen
           fi
           xcodegen --version
           xcodegen generate
