@@ -460,7 +460,7 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.15")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.16")
                 }
             }
             .contentMargins(.bottom, 28, for: .scrollContent)

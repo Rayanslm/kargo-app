@@ -106,6 +106,7 @@ struct CarteColisView: View {
                 .mapControls { MapCompass().mapControlVisibility(.hidden) }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     panneauBas
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 8)
                 }
                 .ignoresSafeArea(edges: .top)
@@ -131,12 +132,11 @@ struct CarteColisView: View {
                     MapCompass(scope: carteScope)
                     MapScaleView(scope: carteScope)
                 }
-                .padding(.top, 12)
+                .padding(.top, 8)
                 .padding(.trailing, 16)
             }
             .mapScope(carteScope)
-            .navigationTitle("Carte")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ouvrirDetailId) { id in
                 ColisDetailView(colisId: id)
             }
@@ -178,6 +178,7 @@ struct CarteColisView: View {
                     }
                     .scrollTargetLayout()
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
                 .contentMargins(.horizontal, 20, for: .scrollContent)
@@ -277,6 +278,7 @@ struct CarteColisView: View {
                                                 .font(.caption2.weight(.medium))
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
+                                                .truncationMode(.tail)
                                             Spacer()
                                             if estActif, let coord = c.coordonneeActuelle,
                                                let dist = locationManager.distanceFormatee(vers: coord) {
@@ -290,6 +292,8 @@ struct CarteColisView: View {
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(c.statut.couleur)
                                                     .lineLimit(1)
+                                                    .fixedSize(horizontal: true, vertical: false)
+                                                    .layoutPriority(1)
                                             }
                                         }
                                         }
