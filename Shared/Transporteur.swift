@@ -11,6 +11,12 @@ enum CategorieTransporteur: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+struct GroupeTransporteurs: Identifiable {
+    let categorie: CategorieTransporteur
+    let items: [Transporteur]
+    var id: String { categorie.id }
+}
+
 struct Transporteur: Identifiable, Hashable, Codable {
     let id: String
     let nom: String
@@ -77,7 +83,7 @@ struct Transporteur: Identifiable, Hashable, Codable {
         }
     }
 
-    static func groupes(filtre: String = "") -> [(categorie: CategorieTransporteur, items: [Transporteur])] {
+    static func groupes(filtre: String = "") -> [GroupeTransporteurs] {
         let q = filtre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let base: [Transporteur] = q.isEmpty
             ? tous
@@ -88,7 +94,7 @@ struct Transporteur: Identifiable, Hashable, Codable {
             }
         return CategorieTransporteur.allCases.compactMap { cat in
             let items = base.filter { $0.categorie == cat }
-            return items.isEmpty ? nil : (cat, items)
+            return items.isEmpty ? nil : GroupeTransporteurs(categorie: cat, items: items)
         }
     }
 

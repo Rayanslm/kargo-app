@@ -73,7 +73,7 @@ struct TransporteurPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recherche = ""
 
-    private var groupes: [(categorie: CategorieTransporteur, items: [Transporteur])] {
+    private var groupes: [GroupeTransporteurs] {
         Transporteur.groupes(filtre: recherche)
     }
 
@@ -121,7 +121,7 @@ struct TransporteurPickerSheet: View {
                     }
                 }
 
-                ForEach(groupes, id: \.categorie.id) { groupe in
+                ForEach(groupes) { groupe in
                     Section(groupe.categorie.rawValue) {
                         ForEach(groupe.items) { tr in
                             Button {
@@ -145,7 +145,7 @@ struct TransporteurPickerSheet: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(.quaternary.opacity(0.6), in: .capsule)
+                                        .background(Color.secondary.opacity(0.14), in: .capsule)
                                     if selection == tr.id {
                                         Image(systemName: "checkmark")
                                             .font(.subheadline.weight(.semibold))
