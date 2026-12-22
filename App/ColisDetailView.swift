@@ -2,6 +2,7 @@ import SwiftUI
 import MapKit
 import UIKit
 import EventKit
+import PhotosUI
 
 struct ColisDetailView: View {
     @Environment(KargoStore.self) private var store
@@ -15,6 +16,13 @@ struct ColisDetailView: View {
     @State private var copiePinOk = false
     @State private var ajoutCalendrierEnCours = false
     @State private var liveManager = LiveActivityManager.shared
+    @State private var locationManager = KargoLocationManager.shared
+    @State private var trajetEstimation: TrajetEstimation?
+    @State private var calculEtaEnCours = false
+    @State private var afficherCreerRetour = false
+    @State private var ouvrirColisLieId: UUID?
+    @State private var preuveSelection: PhotosPickerItem?
+    @State private var afficherPreuvePleinEcran = false
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -56,13 +64,21 @@ struct ColisDetailView: View {
         return lignes.joined(separator: "\n")
     }
 
-    private func ouvrirDansPlans(_ c: Colis) {
+    private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {
         guard let coord = c.coordonneeActuelle else { return }
-        KargoHaptics.impact(.light)
-        let placemark = MKPlacemark(coordinate: coord)
-        let item = MKMapItem(placemark: placemark)
-        item.name = c.lieuExactAffiche
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+        KargoLocationManager.ouvrirDansPlans(coord: coord, nom: c.lieuExactAffiche, mode: mode)
+    }
+
+    private func chargerDistanceEtETA(vers coord: CLLocationCoordinate2D) async {
+        locationManager.rafraichirSiAutorise()
+        guard locationManager.estAutorise, locationManager.dernierePosition != nil else { return }
+        if let cached = locationManager.estimationEnCache(vers: coord) {
+            trajetEstimation = cached
+            return
+        }
+        calculEtaEnCours = true
+        defer { calculEtaEnCours = false }
+        trajetEstimation = await locationManager.calculerETA(vers: coord)
     }
 
     private func compteAReboursRetrait(_ deadline: Date) -> String {
@@ -152,33 +168,80 @@ struct ColisDetailView: View {
                             }
                         }
 
-                        if c.coordonneeActuelle != nil {
-                            HStack(spacing: 10) {
+                        if let coord = c.coordonneeActuelle {
+                            // Distance en direct & temps de trajet multi-modes
+                            HStack(spacing: 8) {
+                                if let est = trajetEstimation {
+                                    Label(est.resumeComplet, systemImage: "location.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .lineLimit(2)
+                                } else if let dist = locationManager.distanceFormatee(vers: coord) {
+                                    Label(calculEtaEnCours ? "\(dist) · calcul des durées…" : dist, systemImage: "location.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                } else if locationManager.enLocalisation || calculEtaEnCours {
+                                    HStack(spacing: 6) {
+                                        ProgressView().controlSize(.small)
+                                        Text("Calcul de la distance…")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } else {
+                                    Button {
+                                        KargoHaptics.impact(.light)
+                                        locationManager.demanderEtLocaliser()
+                                    } label: {
+                                        Label("Calculer la distance", systemImage: "location.circle")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                                Spacer()
+                            }
+                            if let err = locationManager.erreurMessage {
+                                Text(err)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            HStack(spacing: 8) {
                                 Button {
-                                    ouvrirDansPlans(c)
+                                    ouvrirDansPlans(c, mode: .pied)
                                 } label: {
-                                    Label("Ouvrir dans Plans", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                                    Label("À pied", systemImage: "figure.walk")
                                         .font(.subheadline.weight(.semibold))
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
                                 }
                                 .buttonStyle(.bordered)
+
                                 Button {
-                                    if let coord = c.coordonneeActuelle {
-                                        KargoHaptics.impact(.light)
-                                        withAnimation(.snappy) {
-                                            positionCarte = .region(MKCoordinateRegion(
-                                                center: coord,
-                                                span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
-                                            ))
-                                        }
-                                    }
+                                    ouvrirDansPlans(c, mode: .voiture)
                                 } label: {
-                                    Label("Centrer", systemImage: "scope")
-                                        .font(.subheadline.weight(.medium))
+                                    Label("En voiture", systemImage: "car.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
                                 }
                                 .buttonStyle(.bordered)
+
+                                Button {
+                                    KargoHaptics.impact(.light)
+                                    withAnimation(.snappy) {
+                                        positionCarte = .region(MKCoordinateRegion(
+                                            center: coord,
+                                            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
+                                        ))
+                                    }
+                                } label: {
+                                    Image(systemName: "scope")
+                                        .font(.subheadline.weight(.medium))
+                                        .padding(.vertical, 8)
+                                        .padding(.horizontal, 4)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Centrer sur le point relais")
                             }
                         }
                     }
@@ -243,9 +306,16 @@ struct ColisDetailView: View {
                                 Text(c.lieuExactAffiche)
                                     .font(.caption2.weight(.semibold))
                                     .lineLimit(1)
-                                Text(c.dateDernierePosition.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 5) {
+                                    Text(c.dateDernierePosition.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                    if let dist = trajetEstimation?.distanceTexte ?? locationManager.distanceFormatee(vers: coord) {
+                                        Text("· \(dist)")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 12)
@@ -272,8 +342,17 @@ struct ColisDetailView: View {
                             .kargoGlassCapsule(interactive: true)
                             .accessibilityLabel("Centrer précisément")
 
-                            Button {
-                                ouvrirDansPlans(c)
+                            Menu {
+                                Button {
+                                    ouvrirDansPlans(c, mode: .pied)
+                                } label: {
+                                    Label("Itinéraire à pied", systemImage: "figure.walk")
+                                }
+                                Button {
+                                    ouvrirDansPlans(c, mode: .voiture)
+                                } label: {
+                                    Label("Itinéraire en voiture", systemImage: "car.fill")
+                                }
                             } label: {
                                 Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                                     .font(.subheadline.weight(.semibold))
@@ -286,6 +365,10 @@ struct ColisDetailView: View {
                     }
                     .task(id: "\(c.etapes.count)-\(c.pickupLat ?? 0)-\(c.pickupLon ?? 0)") {
                         ajusterCamera(route: route, current: coord, exactRelay: c.coordonneePointRelais != nil)
+                        await chargerDistanceEtETA(vers: coord)
+                    }
+                    .task(id: locationManager.dernierePosition?.coordinate.latitude ?? 0) {
+                        await chargerDistanceEtETA(vers: coord)
                     }
                 }
 
@@ -437,6 +520,181 @@ struct ColisDetailView: View {
                 .padding(16)
                 .kargoGlassCard(cornerRadius: 20)
 
+                // Carte délai légal de rétractation (14 jours)
+                if c.estDansFenetreRetractation, let limite = c.dateLimiteRetractation, let jours = c.joursRestantsRetractation {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label("Délai de rétractation", systemImage: "arrow.uturn.left.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(jours <= 3 ? KargoPalette.ambre : Color.accentColor)
+                            Spacer()
+                            Text(jours == 0 ? "Dernier jour" : "Encore \(jours) j")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(jours <= 3 ? KargoPalette.ambre : Color.accentColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background((jours <= 3 ? KargoPalette.ambre : Color.accentColor).opacity(0.14), in: .capsule)
+                        }
+                        Text("Rétractation : \(jours == 0 ? "dernier jour" : "encore \(jours) jour\(jours > 1 ? "s" : "")") (jusqu'au \(limite.formatted(.dateTime.day().month(.wide)))).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Toggle(
+                            "Rappel 2 jours avant la fin",
+                            isOn: Binding(
+                                get: { c.rappelRetractationActif },
+                                set: { nouvelEtat in
+                                    Task { await store.basculerRappelRetractation(colisId: c.id, actif: nouvelEtat) }
+                                }
+                            )
+                        )
+                        .font(.subheadline)
+                    }
+                    .padding(16)
+                    .kargoGlassCard(cornerRadius: 20)
+                }
+
+                // Carte Retour / Colis d'origine & preuve de dépôt
+                let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
+                let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
+                let preuveImage = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier)
+
+                if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Label(
+                                c.estRetour ? "Colis retour" : "Retours & preuve de dépôt",
+                                systemImage: "arrow.uturn.left"
+                            )
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(KargoPalette.indigo)
+                            Spacer()
+                            if c.estRetour {
+                                Text("Retour")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(KargoPalette.indigo)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                            }
+                        }
+
+                        if let origine {
+                            Button {
+                                KargoHaptics.selection()
+                                ouvrirColisLieId = origine.id
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "shippingbox")
+                                        .foregroundStyle(Color.accentColor)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("Colis d'origine")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        Text("\(origine.nom) · \(origine.marchand)")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(10)
+                                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        ForEach(retoursLies) { ret in
+                            Button {
+                                KargoHaptics.selection()
+                                ouvrirColisLieId = ret.id
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "arrow.uturn.left.circle.fill")
+                                        .foregroundStyle(KargoPalette.indigo)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(ret.nom)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(ret.transporteur.nom) · \(ret.statut.libelle)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(10)
+                                .background(KargoPalette.indigo.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if !c.estRetour {
+                            Button {
+                                KargoHaptics.impact(.light)
+                                afficherCreerRetour = true
+                            } label: {
+                                Label("Créer un retour", systemImage: "arrow.uturn.left.circle")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+
+                        if let img = preuveImage {
+                            HStack(spacing: 12) {
+                                Button {
+                                    afficherPreuvePleinEcran = true
+                                } label: {
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 68, height: 68)
+                                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Preuve de dépôt")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("Touche la photo pour l'agrandir")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    store.supprimerPreuveDepot(colisId: c.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .frame(width: 34, height: 34)
+                                }
+                                .kargoGlassCapsule(interactive: true)
+                                .accessibilityLabel("Supprimer la preuve de dépôt")
+                            }
+                        }
+
+                        if c.estRetour || preuveImage != nil {
+                            PhotosPicker(selection: $preuveSelection, matching: .images) {
+                                Label(
+                                    preuveImage == nil ? "Joindre une preuve de dépôt" : "Remplacer la preuve de dépôt",
+                                    systemImage: "photo.badge.plus"
+                                )
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(16)
+                    .kargoGlassCard(cornerRadius: 20)
+                }
+
                 // Timeline enrichie avec icônes distinctes par étape
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
@@ -523,8 +781,17 @@ struct ColisDetailView: View {
                         Label("Modifier / Code de retrait", systemImage: "pencil")
                     }
                     if c.coordonneeActuelle != nil {
-                        Button {
-                            ouvrirDansPlans(c)
+                        Menu {
+                            Button {
+                                ouvrirDansPlans(c, mode: .pied)
+                            } label: {
+                                Label("À pied", systemImage: "figure.walk")
+                            }
+                            Button {
+                                ouvrirDansPlans(c, mode: .voiture)
+                            } label: {
+                                Label("En voiture", systemImage: "car.fill")
+                            }
                         } label: {
                             Label("Ouvrir dans Plans", systemImage: "map")
                         }
@@ -569,6 +836,46 @@ struct ColisDetailView: View {
         }
         .sheet(isPresented: $afficherEdition) {
             ColisEditSheet(colis: c)
+        }
+        .sheet(isPresented: $afficherCreerRetour) {
+            AjouterColisView(
+                nomInitial: "Retour — \(c.nom)",
+                marchandInitial: c.marchand,
+                estRetourInitial: true,
+                colisOrigineIdInitial: c.id
+            )
+        }
+        .sheet(isPresented: $afficherPreuvePleinEcran) {
+            if let img = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier) {
+                NavigationStack {
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .padding()
+                    }
+                    .navigationTitle("Preuve de dépôt")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Fermer") { afficherPreuvePleinEcran = false }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationDestination(item: $ouvrirColisLieId) { linkedId in
+            ColisDetailView(colisId: linkedId)
+        }
+        .onChange(of: preuveSelection) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    store.enregistrerPreuveDepot(colisId: c.id, data: data)
+                }
+                preuveSelection = nil
+            }
         }
     }
 

@@ -1,0 +1,56 @@
+import Foundation
+import UIKit
+
+enum PreuveDepotStorage {
+    private static var dossierURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        return docs.appendingPathComponent("preuves", isDirectory: true)
+    }
+
+    private static func assurerDossier() {
+        try? FileManager.default.createDirectory(at: dossierURL, withIntermediateDirectories: true)
+    }
+
+    static func url(pour nomFichier: String) -> URL {
+        let propre = (nomFichier as NSString).lastPathComponent
+        return dossierURL.appendingPathComponent(propre)
+    }
+
+    static func sauvegarder(data: Data, colisId: UUID) -> String? {
+        guard let image = UIImage(data: data) else { return nil }
+        let redim = redimensionner(image, maxCote: 1600)
+        guard let jpeg = redim.jpegData(compressionQuality: 0.72) else { return nil }
+        assurerDossier()
+        let filename = "preuve-\(colisId.uuidString)-\(Int(Date().timeIntervalSince1970)).jpg"
+        do {
+            try jpeg.write(to: url(pour: filename), options: .atomic)
+            return filename
+        } catch {
+            return nil
+        }
+    }
+
+    static func charger(nomFichier: String?) -> UIImage? {
+        guard let nomFichier, !nomFichier.isEmpty else { return nil }
+        let fileURL = url(pour: nomFichier)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func supprimer(nomFichier: String?) {
+        guard let nomFichier, !nomFichier.isEmpty else { return }
+        try? FileManager.default.removeItem(at: url(pour: nomFichier))
+    }
+
+    private static func redimensionner(_ image: UIImage, maxCote: CGFloat) -> UIImage {
+        let taille = image.size
+        let plusGrand = max(taille.width, taille.height)
+        guard plusGrand > maxCote, plusGrand > 0 else { return image }
+        let echelle = maxCote / plusGrand
+        let nouvelleTaille = CGSize(width: (taille.width * echelle).rounded(), height: (taille.height * echelle).rounded())
+        let renderer = UIGraphicsImageRenderer(size: nouvelleTaille)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: nouvelleTaille))
+        }
+    }
+}

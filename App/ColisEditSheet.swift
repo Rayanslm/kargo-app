@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 struct ColisEditSheet: View {
     @Environment(KargoStore.self) private var store
@@ -14,6 +16,11 @@ struct ColisEditSheet: View {
     @State private var aUneDateLimite: Bool
     @State private var dateLimiteRetrait: Date
     @State private var rappelRetraitActif: Bool
+    @State private var estRetour: Bool
+    @State private var colisOrigineId: UUID?
+    @State private var rappelRetractationActif: Bool
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var preuvePreview: UIImage?
     @State private var enSauvegarde = false
 
     init(colis: Colis) {
@@ -27,6 +34,14 @@ struct ColisEditSheet: View {
         _aUneDateLimite = State(initialValue: colis.dateLimiteRetrait != nil)
         _dateLimiteRetrait = State(initialValue: defDate)
         _rappelRetraitActif = State(initialValue: colis.rappelRetraitActif)
+        _estRetour = State(initialValue: colis.estRetour)
+        _colisOrigineId = State(initialValue: colis.colisOrigineId)
+        _rappelRetractationActif = State(initialValue: colis.rappelRetractationActif)
+        _preuvePreview = State(initialValue: PreuveDepotStorage.charger(nomFichier: colis.preuveDepotFichier))
+    }
+
+    private var candidatsOrigine: [Colis] {
+        store.colis.filter { $0.id != colis.id && !$0.estRetour }
     }
 
     var body: some View {
@@ -70,6 +85,67 @@ struct ColisEditSheet: View {
                     Text("Kargo géocode automatiquement l'adresse du point relais pour l'épingler exactement sur la carte, et envoie un rappel la veille à 18h avec ton code de retrait.")
                 }
 
+                Section {
+                    Toggle("Colis retour", isOn: $estRetour)
+                    if estRetour {
+                        Picker("Colis d'origine", selection: $colisOrigineId) {
+                            Text("Aucun").tag(UUID?.none)
+                            ForEach(candidatsOrigine) { orig in
+                                Text("\(orig.nom) (\(orig.marchand))").tag(UUID?.some(orig.id))
+                            }
+                        }
+                    }
+
+                    if let img = preuvePreview {
+                        HStack(spacing: 12) {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 64, height: 64)
+                                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Preuve de dépôt")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Enregistrée localement")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                store.supprimerPreuveDepot(colisId: colis.id)
+                                preuvePreview = nil
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Supprimer la preuve de dépôt")
+                        }
+                    }
+
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        Label(
+                            preuvePreview == nil ? "Joindre une preuve de dépôt" : "Remplacer la photo",
+                            systemImage: "photo.badge.plus"
+                        )
+                    }
+                } header: {
+                    Text("Retour & preuve de dépôt")
+                } footer: {
+                    Text("Conserve une photo du bordereau ou du ticket de dépôt en point relais.")
+                }
+
+                if !estRetour && colis.estDansFenetreRetractation, let limite = colis.dateLimiteRetractation, let jours = colis.joursRestantsRetractation {
+                    Section {
+                        LabeledContent(
+                            "Délai légal (14 j)",
+                            value: jours == 0 ? "Dernier jour" : "Encore \(jours) j (\(limite.formatted(.dateTime.day().month(.abbreviated))))"
+                        )
+                        Toggle("Rappel 2 jours avant la fin", isOn: $rappelRetractationActif)
+                    } header: {
+                        Text("Rétractation")
+                    }
+                }
+
                 if colis.statut != .delivered {
                     Section {
                         Button {
@@ -84,6 +160,17 @@ struct ColisEditSheet: View {
             }
             .navigationTitle("Modifier le colis")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: photoSelection) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        store.enregistrerPreuveDepot(colisId: colis.id, data: data)
+                        let updated = store.colis.first(where: { $0.id == colis.id })
+                        preuvePreview = PreuveDepotStorage.charger(nomFichier: updated?.preuveDepotFichier)
+                    }
+                    photoSelection = nil
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annuler") { dismiss() }
@@ -100,7 +187,10 @@ struct ColisEditSheet: View {
                                 codeRetrait: codeRetrait,
                                 noteRelais: noteRelais,
                                 dateLimiteRetrait: aUneDateLimite ? dateLimiteRetrait : nil,
-                                rappelRetraitActif: aUneDateLimite && rappelRetraitActif
+                                rappelRetraitActif: aUneDateLimite && rappelRetraitActif,
+                                estRetour: estRetour,
+                                colisOrigineId: estRetour ? colisOrigineId : nil,
+                                rappelRetractationActif: (!estRetour && colis.estDansFenetreRetractation) ? rappelRetractationActif : nil
                             )
                             enSauvegarde = false
                             dismiss()

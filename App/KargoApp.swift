@@ -1,6 +1,7 @@
 import SwiftUI
 import UserNotifications
 import BackgroundTasks
+import AppIntents
 
 extension Notification.Name {
     static let kargoOpenParcel = Notification.Name("kargoOpenParcel")
@@ -91,6 +92,7 @@ struct KargoApp: App {
                         .tint(accent.couleur)
                 }
                 .task {
+                    KargoShortcutsProvider.updateAppShortcutParameters()
                     if !onboardingDone {
                         afficherOnboarding = true
                     }

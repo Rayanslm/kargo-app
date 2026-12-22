@@ -11,6 +11,7 @@ struct CarteColisView: View {
     )
     @State private var selectionId: UUID?
     @State private var ouvrirDetailId: UUID?
+    @State private var locationManager = KargoLocationManager.shared
 
     private var geolocalises: [Colis] {
         store.colisActifs.filter { $0.coordonneeActuelle != nil }
@@ -153,6 +154,13 @@ struct CarteColisView: View {
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                             Spacer()
+                                            if estActif, let coord = c.coordonneeActuelle,
+                                               let dist = locationManager.distanceFormatee(vers: coord) {
+                                                Label(dist, systemImage: "location.fill")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(Color.accentColor)
+                                                    .lineLimit(1)
+                                            }
                                             if let eta = c.compteAReboursETA {
                                                 Text(eta)
                                                     .font(.caption2.weight(.semibold))
@@ -171,8 +179,17 @@ struct CarteColisView: View {
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
 
-                                                Button {
-                                                    ouvrirDansPlans(c)
+                                                Menu {
+                                                    Button {
+                                                        ouvrirDansPlans(c, mode: .pied)
+                                                    } label: {
+                                                        Label("À pied", systemImage: "figure.walk")
+                                                    }
+                                                    Button {
+                                                        ouvrirDansPlans(c, mode: .voiture)
+                                                    } label: {
+                                                        Label("En voiture", systemImage: "car.fill")
+                                                    }
                                                 } label: {
                                                     Label("Plans", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                                                         .font(.caption.weight(.semibold))
@@ -252,6 +269,7 @@ struct CarteColisView: View {
                 ColisDetailView(colisId: id)
             }
             .onAppear {
+                locationManager.rafraichirSiAutorise()
                 if !geolocalises.isEmpty && selectionId == nil {
                     ajusterTout()
                 }
@@ -291,13 +309,9 @@ struct CarteColisView: View {
         }
     }
 
-    private func ouvrirDansPlans(_ c: Colis) {
+    private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {
         guard let coord = c.coordonneeActuelle else { return }
-        KargoHaptics.impact(.light)
-        let placemark = MKPlacemark(coordinate: coord)
-        let item = MKMapItem(placemark: placemark)
-        item.name = c.lieuExactAffiche
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+        KargoLocationManager.ouvrirDansPlans(coord: coord, nom: c.lieuExactAffiche, mode: mode)
     }
 
     private func ajusterTout() {

@@ -55,6 +55,7 @@ targets:
         NSCameraUsageDescription: Kargo utilise la caméra pour scanner les codes-barres et QR codes de tes colis.
         NSLocationWhenInUseUsageDescription: Kargo affiche ta position sur la carte interactive à côté de tes colis.
         NSCalendarsWriteOnlyAccessUsageDescription: Kargo ajoute la date de livraison estimée de tes colis à ton calendrier Apple.
+        NSPhotoLibraryUsageDescription: Kargo te permet de joindre une photo de preuve de dépôt pour tes retours de colis.
     entitlements:
       path: App/Kargo.entitlements
       properties:

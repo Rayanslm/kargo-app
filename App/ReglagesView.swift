@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import AppIntents
 
 struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
@@ -369,6 +370,24 @@ struct ReglagesView: View {
                     }
                 }
 
+                Section {
+                    SiriTipView(intent: ProchainColisIntent())
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    SiriTipView(intent: CopierCodeRetraitIntent())
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("« Où est mon prochain colis sur Kargo ? »")
+                            .font(.caption.weight(.medium))
+                        Text("« Copier mon code de retrait dans Kargo »")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(.secondary)
+                } header: {
+                    Text("Raccourcis Siri & bouton Action")
+                } footer: {
+                    Text("Ces deux actions sont disponibles immédiatement dans Siri, l'app Raccourcis et le bouton Action de ton iPhone.")
+                }
+
                 Section("Apparence") {
                     Picker("Couleur d'accent", selection: $accentRaw) {
                         ForEach(KargoAccent.allCases) { acc in
@@ -399,7 +418,7 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.6")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.7")
                 }
             }
             .navigationTitle("Réglages")

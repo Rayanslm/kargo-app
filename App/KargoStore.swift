@@ -374,7 +374,14 @@ final class KargoStore {
 
     // --- Gestion colis ---
 
-    func ajouterColis(numeroRaw: String, nom: String, marchand: String, transporteurId: String) async {
+    func ajouterColis(
+        numeroRaw: String,
+        nom: String,
+        marchand: String,
+        transporteurId: String,
+        estRetour: Bool = false,
+        colisOrigineId: UUID? = nil
+    ) async {
         let numero = Transporteur.normaliser(numeroRaw)
         guard !numero.isEmpty else { return }
 
@@ -401,7 +408,9 @@ final class KargoStore {
             ],
             urlSuivi: tr.url(pour: numero)?.absoluteString,
             sourceEmail: false,
-            estDemo: false
+            estDemo: false,
+            estRetour: estRetour,
+            colisOrigineId: estRetour ? colisOrigineId : nil
         )
         colis.insert(nouveau, at: 0)
         sauvegarder()
@@ -539,13 +548,16 @@ final class KargoStore {
                 )
             }
         }
-        let updated = colis[i]
-        if updated.statut == .delivered {
-            NotificationsManager.shared.annulerRappelRetrait(colisId: updated.id)
+        if colis[i].statut == .delivered && colis[i].dateLivraison == nil {
+            colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
+        }
+        let finalUpdated = colis[i]
+        if finalUpdated.statut == .delivered {
+            NotificationsManager.shared.annulerRappelRetrait(colisId: finalUpdated.id)
         }
         sauvegarder()
-        NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
-        await LiveActivityManager.shared.mettreAJour(colis: updated)
+        NotificationsManager.shared.notifierChangementStatut(colis: finalUpdated, ancienStatut: ancien)
+        await LiveActivityManager.shared.mettreAJour(colis: finalUpdated)
     }
 
     @discardableResult
@@ -575,6 +587,9 @@ final class KargoStore {
                     colis[i].progression = events[0].statut.progressionDefaut
                     colis[i].lieuActuel = events[0].lieu
                     colis[i].derniereMaj = Date()
+                    if colis[i].statut == .delivered && colis[i].dateLivraison == nil {
+                        colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
+                    }
                     let updated = colis[i]
                     if updated.statut == .delivered {
                         NotificationsManager.shared.annulerRappelRetrait(colisId: updated.id)
@@ -805,7 +820,10 @@ final class KargoStore {
         codeRetrait: String,
         noteRelais: String,
         dateLimiteRetrait: Date?,
-        rappelRetraitActif: Bool
+        rappelRetraitActif: Bool,
+        estRetour: Bool? = nil,
+        colisOrigineId: UUID? = nil,
+        rappelRetractationActif: Bool? = nil
     ) async {
         guard let i = colis.firstIndex(where: { $0.id == id }) else { return }
         let propreNom = nom.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -822,6 +840,17 @@ final class KargoStore {
         colis[i].noteRelais = propreNote.isEmpty ? nil : propreNote
         colis[i].dateLimiteRetrait = dateLimiteRetrait
         colis[i].rappelRetraitActif = rappelRetraitActif && dateLimiteRetrait != nil
+        if let estRetour {
+            colis[i].estRetour = estRetour
+            colis[i].colisOrigineId = estRetour ? colisOrigineId : nil
+            if estRetour {
+                colis[i].rappelRetractationActif = false
+                NotificationsManager.shared.annulerRappelRetractation(colisId: id)
+            }
+        }
+        if let rappelRetractationActif, !colis[i].estRetour {
+            colis[i].rappelRetractationActif = rappelRetractationActif
+        }
         colis[i].derniereMaj = Date()
 
         // Géocodage automatique haute précision si l'adresse du point relais a changé ou n'a pas encore de coordonnées
@@ -843,8 +872,14 @@ final class KargoStore {
         await LiveActivityManager.shared.mettreAJour(colis: updated)
         await synchroniserMultiAppareils(silencieux: true)
 
-        if let msgRappel = await NotificationsManager.shared.programmerRappelRetrait(colis: updated) {
+        let msgRappel = await NotificationsManager.shared.programmerRappelRetrait(colis: updated)
+        let msgRetractation = updated.estDansFenetreRetractation
+            ? await NotificationsManager.shared.programmerRappelRetractation(colis: updated)
+            : nil
+        if let msgRappel {
             afficherBandeau(msgRappel)
+        } else if let msgRetractation {
+            afficherBandeau(msgRetractation)
         } else if geocodedRelay {
             afficherBandeau("Modifications enregistrées · point relais épinglé sur la carte !")
         } else {
@@ -857,6 +892,9 @@ final class KargoStore {
         let ancien = colis[i].statut
         colis[i].statut = .delivered
         colis[i].progression = 1.0
+        if colis[i].dateLivraison == nil {
+            colis[i].dateLivraison = Date()
+        }
         colis[i].derniereMaj = Date()
         colis[i].etapes.insert(
             EtapeColis(
@@ -882,10 +920,73 @@ final class KargoStore {
         afficherBandeau("Colis marqué comme livré !")
     }
 
+    func retoursLies(pour origineId: UUID) -> [Colis] {
+        colis.filter { $0.estRetour && $0.colisOrigineId == origineId }
+            .sorted { $0.dateAjout > $1.dateAjout }
+    }
+
+    func colisOrigine(pour retour: Colis) -> Colis? {
+        guard let oid = retour.colisOrigineId else { return nil }
+        return colis.first { $0.id == oid }
+    }
+
+    func enregistrerPreuveDepot(colisId: UUID, data: Data) {
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
+        guard let nouveauFichier = PreuveDepotStorage.sauvegarder(data: data, colisId: colisId) else {
+            KargoHaptics.error()
+            afficherBandeau("Impossible d'enregistrer cette photo.")
+            return
+        }
+        if let ancien = colis[i].preuveDepotFichier, ancien != nouveauFichier {
+            PreuveDepotStorage.supprimer(nomFichier: ancien)
+        }
+        colis[i].preuveDepotFichier = nouveauFichier
+        colis[i].derniereMaj = Date()
+        sauvegarder()
+        KargoHaptics.success()
+        afficherBandeau("Preuve de dépôt enregistrée.")
+    }
+
+    func supprimerPreuveDepot(colisId: UUID) {
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
+        if let ancien = colis[i].preuveDepotFichier {
+            PreuveDepotStorage.supprimer(nomFichier: ancien)
+        }
+        colis[i].preuveDepotFichier = nil
+        colis[i].derniereMaj = Date()
+        sauvegarder()
+        KargoHaptics.impact(.light)
+        afficherBandeau("Preuve de dépôt supprimée.")
+    }
+
+    func basculerRappelRetractation(colisId: UUID, actif: Bool) async {
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
+        colis[i].rappelRetractationActif = actif
+        colis[i].derniereMaj = Date()
+        let updated = colis[i]
+        sauvegarder()
+        if actif {
+            if let msg = await NotificationsManager.shared.programmerRappelRetractation(colis: updated) {
+                KargoHaptics.success()
+                afficherBandeau(msg)
+            }
+        } else {
+            NotificationsManager.shared.annulerRappelRetractation(colisId: colisId)
+            KargoHaptics.impact(.light)
+            afficherBandeau("Rappel de rétractation désactivé.")
+        }
+        await synchroniserMultiAppareils(silencieux: true)
+    }
+
     func supprimer(_ id: UUID) {
-        let wasDemo = colis.first(where: { $0.id == id })?.estDemo ?? false
+        let cible = colis.first(where: { $0.id == id })
+        let wasDemo = cible?.estDemo ?? false
+        if let preuve = cible?.preuveDepotFichier {
+            PreuveDepotStorage.supprimer(nomFichier: preuve)
+        }
         colis.removeAll { $0.id == id }
         NotificationsManager.shared.annulerRappelRetrait(colisId: id)
+        NotificationsManager.shared.annulerRappelRetractation(colisId: id)
         if !wasDemo {
             enregistrerTombstone(id)
         }

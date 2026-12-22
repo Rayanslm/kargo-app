@@ -91,6 +91,55 @@ final class NotificationsManager {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kargo-pickup-\(colisId.uuidString)"])
     }
 
+    func programmerRappelRetractation(colis: Colis) async -> String? {
+        let notifId = "kargo-retractation-\(colis.id.uuidString)"
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notifId])
+
+        guard colis.rappelRetractationActif, !colis.estRetour, let deadline = colis.dateLimiteRetractation else {
+            return nil
+        }
+        let ok = await demanderAutorisation()
+        guard ok else {
+            return "Autorise les notifications pour programmer le rappel."
+        }
+
+        let cal = Calendar.current
+        let now = Date()
+        let jMoins2 = cal.date(byAdding: .day, value: -2, to: cal.startOfDay(for: deadline))
+            .flatMap { cal.date(bySettingHour: 10, minute: 0, second: 0, of: $0) }
+        let matinLimite = cal.date(bySettingHour: 9, minute: 0, second: 0, of: deadline)
+
+        let target: Date
+        if let j2 = jMoins2, j2 > now {
+            target = j2
+        } else if let ml = matinLimite, ml > now {
+            target = ml
+        } else {
+            return "Délai de rétractation presque écoulé — aucun rappel programmé."
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Rétractation · \(colis.nom)"
+        let jourStr = deadline.formatted(.dateTime.day().month(.wide))
+        content.body = "Fin du délai légal de 14 jours le \(jourStr) (\(colis.marchand)). Pense à initier un retour si besoin."
+        content.sound = .default
+        content.userInfo = ["colisId": colis.id.uuidString]
+
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: target)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        let req = UNNotificationRequest(identifier: notifId, content: content, trigger: trigger)
+        do {
+            try await UNUserNotificationCenter.current().add(req)
+            return "Rappel rétractation programmé le \(target.formatted(.dateTime.day().month(.abbreviated).hour().minute()))."
+        } catch {
+            return "Rappel impossible : \(error.localizedDescription)"
+        }
+    }
+
+    func annulerRappelRetractation(colisId: UUID) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kargo-retractation-\(colisId.uuidString)"])
+    }
+
     func envoyerTestNotification() async -> String {
         let ok = await demanderAutorisation()
         guard ok else {

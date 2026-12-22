@@ -126,12 +126,18 @@ struct Colis: Identifiable, Codable, Hashable {
     var dateLimiteRetrait: Date?
     var rappelRetraitActif: Bool = false
     var dateLivraisonEstimee: Date?
+    var estRetour: Bool = false
+    var colisOrigineId: UUID? = nil
+    var preuveDepotFichier: String? = nil
+    var dateLivraison: Date? = nil
+    var rappelRetractationActif: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
         case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
         case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
+        case estRetour, colisOrigineId, preuveDepotFichier, dateLivraison, rappelRetractationActif
     }
 
     init(
@@ -160,7 +166,12 @@ struct Colis: Identifiable, Codable, Hashable {
         pickupLon: Double? = nil,
         dateLimiteRetrait: Date? = nil,
         rappelRetraitActif: Bool = false,
-        dateLivraisonEstimee: Date? = nil
+        dateLivraisonEstimee: Date? = nil,
+        estRetour: Bool = false,
+        colisOrigineId: UUID? = nil,
+        preuveDepotFichier: String? = nil,
+        dateLivraison: Date? = nil,
+        rappelRetractationActif: Bool = false
     ) {
         self.id = id
         self.numeroSuivi = numeroSuivi
@@ -188,6 +199,11 @@ struct Colis: Identifiable, Codable, Hashable {
         self.dateLimiteRetrait = dateLimiteRetrait
         self.rappelRetraitActif = rappelRetraitActif
         self.dateLivraisonEstimee = dateLivraisonEstimee
+        self.estRetour = estRetour
+        self.colisOrigineId = colisOrigineId
+        self.preuveDepotFichier = preuveDepotFichier
+        self.dateLivraison = dateLivraison
+        self.rappelRetractationActif = rappelRetractationActif
     }
 
     init(from decoder: Decoder) throws {
@@ -218,6 +234,11 @@ struct Colis: Identifiable, Codable, Hashable {
         dateLimiteRetrait = try c.decodeIfPresent(Date.self, forKey: .dateLimiteRetrait)
         rappelRetraitActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetraitActif) ?? false
         dateLivraisonEstimee = try c.decodeIfPresent(Date.self, forKey: .dateLivraisonEstimee)
+        estRetour = try c.decodeIfPresent(Bool.self, forKey: .estRetour) ?? false
+        colisOrigineId = try c.decodeIfPresent(UUID.self, forKey: .colisOrigineId)
+        preuveDepotFichier = try c.decodeIfPresent(String.self, forKey: .preuveDepotFichier)
+        dateLivraison = try c.decodeIfPresent(Date.self, forKey: .dateLivraison)
+        rappelRetractationActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetractationActif) ?? false
     }
 
     var transporteur: Transporteur {
@@ -362,7 +383,26 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var dateLivraisonReelle: Date? {
         guard statut == .delivered else { return nil }
-        return etapes.first(where: { $0.statut == .delivered })?.date ?? derniereMaj
+        return dateLivraison ?? etapes.first(where: { $0.statut == .delivered })?.date ?? derniereMaj
+    }
+
+    /// Date limite légale de rétractation (14 jours après livraison pour un colis hors retour).
+    var dateLimiteRetractation: Date? {
+        guard !estRetour, let liv = dateLivraison ?? (statut == .delivered ? dateLivraisonReelle : nil) else {
+            return nil
+        }
+        return Calendar.current.date(byAdding: .day, value: 14, to: liv)
+    }
+
+    var joursRestantsRetractation: Int? {
+        guard let limite = dateLimiteRetractation else { return nil }
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: limite)).day
+    }
+
+    var estDansFenetreRetractation: Bool {
+        guard !estRetour, statut == .delivered, let jours = joursRestantsRetractation else { return false }
+        return jours >= 0 && jours <= 14
     }
 
     var aUnCodeRetrait: Bool {

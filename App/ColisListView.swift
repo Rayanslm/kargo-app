@@ -571,6 +571,14 @@ struct ColisListView: View {
                                 .font(.caption2)
                                 .foregroundStyle(Color.accentColor)
                         }
+                        if c.estRetour {
+                            Label("Retour", systemImage: "arrow.uturn.left")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(KargoPalette.indigo)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                        }
                     }
                     Text("\(c.transporteur.nom) · \(c.marchand)")
                         .font(.caption)

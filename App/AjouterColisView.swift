@@ -6,11 +6,25 @@ struct AjouterColisView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var numero = ""
-    @State private var nom = ""
-    @State private var marchand = ""
+    @State private var nom: String
+    @State private var marchand: String
     @State private var transporteurId = "auto"
+    @State private var estRetour: Bool
+    @State private var colisOrigineId: UUID?
     @State private var afficherScanner = false
     @State private var extractionInfo: String?
+
+    init(
+        nomInitial: String = "",
+        marchandInitial: String = "",
+        estRetourInitial: Bool = false,
+        colisOrigineIdInitial: UUID? = nil
+    ) {
+        _nom = State(initialValue: nomInitial)
+        _marchand = State(initialValue: marchandInitial)
+        _estRetour = State(initialValue: estRetourInitial)
+        _colisOrigineId = State(initialValue: colisOrigineIdInitial)
+    }
 
     private var detecte: Transporteur {
         Transporteur.detecter(numero)
@@ -107,8 +121,23 @@ struct AjouterColisView: View {
                         }
                     }
                 }
+
+                Section("Retour (optionnel)") {
+                    Toggle("Ce colis est un retour", isOn: $estRetour)
+                    if estRetour {
+                        let candidats = store.colis.filter { !$0.estRetour }
+                        if !candidats.isEmpty {
+                            Picker("Colis d'origine", selection: $colisOrigineId) {
+                                Text("Aucun").tag(UUID?.none)
+                                ForEach(candidats) { orig in
+                                    Text("\(orig.nom) (\(orig.marchand))").tag(UUID?.some(orig.id))
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            .navigationTitle("Ajouter un colis")
+            .navigationTitle(estRetour ? "Créer un retour" : "Ajouter un colis")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -120,13 +149,17 @@ struct AjouterColisView: View {
                         let titre = nom
                         let shop = marchand
                         let carrier = transporteurId
+                        let retour = estRetour
+                        let origine = colisOrigineId
                         dismiss()
                         Task {
                             await store.ajouterColis(
                                 numeroRaw: code,
                                 nom: titre,
                                 marchand: shop,
-                                transporteurId: carrier
+                                transporteurId: carrier,
+                                estRetour: retour,
+                                colisOrigineId: origine
                             )
                         }
                     }
