@@ -135,9 +135,38 @@ struct StatutBadge: View {
     }
 }
 
+/// Courbes d'animation Kargo (spec Design UI v1.0.27).
+enum KargoAnim {
+    static func interaction(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28, extraBounce: 0.04) }
+    static func layout(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86) }
+    static func progression(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.50) }
+    static func camera(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.45) }
+}
+
+/// Apparition en cascade discrète (6 premiers éléments max).
+struct ApparitionCascade: ViewModifier {
+    let index: Int
+    var decalage: CGFloat = 10
+    var pas: Double = 0.035
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(visible ? 1 : 0)
+            .offset(y: visible || reduceMotion ? 0 : decalage)
+            .onAppear {
+                guard !visible else { return }
+                if reduceMotion { withAnimation(.easeInOut(duration: 0.15)) { visible = true }; return }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86).delay(Double(min(index, 5)) * pas)) { visible = true }
+            }
+    }
+}
+
 struct BarreEtapes: View {
     let statut: StatutColis
     let progression: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var affichee: Double = 0
 
     private let etapes: [StatutColis] = [.ordered, .shipped, .inTransit, .outForDelivery, .delivered]
 
@@ -145,7 +174,7 @@ struct BarreEtapes: View {
         VStack(spacing: 8) {
             GeometryReader { geo in
                 let w = geo.size.width
-                let p = min(max(progression, 0.06), 1.0)
+                let p = min(max(affichee, 0.06), 1.0)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.primary.opacity(0.10))
@@ -162,6 +191,8 @@ struct BarreEtapes: View {
                 }
             }
             .frame(height: 6)
+            .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = progression } }
+            .onChange(of: progression) { _, v in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = v } }
 
             HStack {
                 ForEach(Array(etapes.enumerated()), id: \.offset) { idx, st in

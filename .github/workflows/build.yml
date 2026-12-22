@@ -75,7 +75,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG=$(printf '%s' "$COMMIT_MSG" | head -1)
+          export COMMIT_MSG="Suivi AliExpress/Cainiao corrigé, carte sans débordement sous la Dynamic Island, barre d'onglets stable, nouvelles animations fluides."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 -m json.tool source.json > /dev/null
@@ -102,6 +102,7 @@ jobs:
           xcodebuild -version
 
       - name: Choisir un simulateur iPhone
+        timeout-minutes: 5
         run: |
           xcrun simctl list devices available
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
@@ -127,33 +128,55 @@ jobs:
             build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" sim.log
 
-      - name: Capturer toutes les pages
+      - name: Démarrer le simulateur
+        timeout-minutes: 8
         run: |
-          APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+
+      - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          mkdir -p "$PWD/captures/uitest"
+          TEST_RUNNER_CAPTURES_DIR="$PWD/captures/uitest" xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -destination "id=$SIM_UDID" -resultBundlePath KargoUITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+          ls -lh captures/uitest || true
+          grep -q "TEST SUCCEEDED" uitest.log
+
+      - name: Capturer toutes les pages
+        run: |
+          APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
           mkdir -p captures
           for ecran in accueil detail carte reglages archives ajouter transporteurs; do
             xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-            if [ "$ecran" = "carte" ] || [ "$ecran" = "accueil" ]; then
-              sleep 10
-            else
-              sleep 6
-            fi
+            case "$ecran" in
+              carte|accueil) sleep 10 ;;
+              detail|ajouter|transporteurs) sleep 12 ;;
+              *) sleep 6 ;;
+            esac
             xcrun simctl io "$SIM_UDID" screenshot "captures/kargo-$ecran.png"
             test -s "captures/kargo-$ecran.png"
           done
           ls -lh captures
           xcrun simctl shutdown "$SIM_UDID" || true
 
+      - name: Contrôle anti-écran blanc / anti-doublon
+        run: |
+          python3 scripts/check-captures.py captures
+          python3 scripts/check-captures.py captures/uitest
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Kargo-captures
-          path: captures/*.png
+          path: |
+            captures/*.png
+            captures/uitest/*.png
           retention-days: 14
           if-no-files-found: error
 

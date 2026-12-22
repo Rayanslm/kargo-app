@@ -5,6 +5,7 @@ struct CarteColisView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
@@ -65,28 +66,17 @@ struct CarteColisView: View {
                         // Marqueur actuel (ou point relais précis)
                         if let coord = c.coordonneeActuelle {
                             let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
-                            Annotation("", coordinate: coord, anchor: .bottom) {
+                            Annotation("", coordinate: coord, anchor: .center) {
                                 Button {
                                     KargoHaptics.selection()
                                     selectionId = c.id
                                     centrerPrecisement(c)
                                 } label: {
                                     VStack(spacing: 4) {
-                                        if selectionId == c.id {
-                                            VStack(spacing: 1) {
-                                                Text(c.lieuExactAffiche)
-                                                    .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(1)
-                                                Text(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))
-                                                    .font(.caption2.monospacedDigit())
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 5)
-                                            .glassEffect(.regular, in: .capsule)
-                                        }
                                         ZStack {
+                                            if selectionId == c.id && !reduceMotion {
+                                                HaloPulse(couleur: c.statut.couleur)
+                                            }
                                             Circle()
                                                 .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
                                                 .frame(width: 28, height: 28)
@@ -96,9 +86,10 @@ struct CarteColisView: View {
                                                 .font(.caption2.weight(.bold))
                                                 .foregroundStyle(.white)
                                         }
-                                        .scaleEffect(selectionId == c.id ? 1.18 : 1.0)
+                                        .scaleEffect(selectionId == c.id ? 1.16 : 1.0)
                                     }
-                                    .animation(.spring(response: 0.32, dampingFraction: 0.78), value: selectionId)
+                                    .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.30, extraBounce: 0.06), value: selectionId)
+                                    .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -193,11 +184,11 @@ struct CarteColisView: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
                 .contentMargins(.horizontal, 16, for: .scrollContent)
-                .animation(.snappy(duration: 0.25), value: selectionId)
+                .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
                     KargoHaptics.selection()
-                    withAnimation(.snappy(duration: 0.32)) { centrerTrajet(c) }
+                    centrerTrajet(c)
                 }
             }
     }
@@ -223,10 +214,10 @@ struct CarteColisView: View {
                   let minLon = lons.min(), let maxLon = lons.max() else { return }
             let latDelta = min(max((maxLat - minLat) * 1.4, 0.3), 140)
             let lonDelta = min(max((maxLon - minLon) * 1.4, 0.3), 300)
-            withAnimation(.snappy) {
+            withAnimation(KargoAnim.camera(reduceMotion)) {
                 position = .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.2 * 0.08, longitude: (minLon + maxLon) / 2),
+                    span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.2, 160), longitudeDelta: lonDelta)
                 ))
             }
         } else {
@@ -397,11 +388,29 @@ struct CarteColisView: View {
               let minLon = lons.min(), let maxLon = lons.max() else { return }
         let latDelta = min(max((maxLat - minLat) * 1.5, 2.5), 140)
         let lonDelta = min(max((maxLon - minLon) * 1.5, 2.5), 300)
-        withAnimation(.snappy) {
+        withAnimation(KargoAnim.camera(reduceMotion)) {
             position = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.2 * 0.08, longitude: (minLon + maxLon) / 2),
+                span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.2, 160), longitudeDelta: lonDelta)
             ))
         }
+    }
+}
+
+
+/// Anneau fin unique qui pulse derrière le pin sélectionné (désactivé si Réduire les animations).
+private struct HaloPulse: View {
+    let couleur: Color
+    @State private var anime = false
+    var body: some View {
+        Circle()
+            .stroke(couleur.opacity(0.45), lineWidth: 1.5)
+            .frame(width: 28, height: 28)
+            .scaleEffect(anime ? 1.9 : 1.0)
+            .opacity(anime ? 0.0 : 0.55)
+            .allowsHitTesting(false)
+            .onAppear {
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { anime = true }
+            }
     }
 }

@@ -328,7 +328,8 @@ struct ColisListView: View {
                             carteColis(item, estSelectionne: estSplit && splitSelectionId == item.id)
                         }
                         .buttonStyle(CartePressionStyle())
-                        .transition(.opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.98)))
+                        .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
+                        .transition(.opacity)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
@@ -808,8 +809,8 @@ struct CartePressionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.30, dampingFraction: 0.82), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.22), value: configuration.isPressed)
     }
 }

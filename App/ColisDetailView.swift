@@ -5,6 +5,7 @@ import EventKit
 import PhotosUI
 
 struct ColisDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotionDetail
     @Environment(KargoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let colisId: UUID
@@ -41,7 +42,7 @@ struct ColisDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        // Tab bar Liquid Glass laissée native : la masquer ici la faisait disparaître/réapparaître au push et au swipe-back.
     }
 
     private func textePartage(_ c: Colis) -> String {
@@ -652,6 +653,7 @@ struct ColisDetailView: View {
                                     Image(systemName: ev.statut.symbole)
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
+                                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && c.statut != .delivered && !reduceMotionDetail)
                                 }
                                 if idx < visibles.count - 1 {
                                     Rectangle()
@@ -684,13 +686,15 @@ struct ColisDetailView: View {
                                 }
                             }
                         }
+                        .modifier(ApparitionCascade(index: idx, decalage: 6, pas: 0.04))
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
+                    .clipped()
 
                     if ordonnees.count > 3 {
                         Button {
                             KargoHaptics.selection()
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) { historiqueComplet.toggle() }
+                            withAnimation(KargoAnim.layout(reduceMotionDetail)) { historiqueComplet.toggle() }
                         } label: {
                             Label(historiqueComplet ? "Réduire l'historique" : "Voir tout l'historique (\(ordonnees.count))",
                                   systemImage: historiqueComplet ? "chevron.up" : "chevron.down")

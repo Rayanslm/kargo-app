@@ -93,7 +93,7 @@ struct KargoApp: App {
                 }
                 .task {
                     KargoShortcutsProvider.updateAppShortcutParameters()
-                    if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") {
+                    if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {
                         afficherOnboarding = true
                     }
                     await store.verifierServeur(synchroAuto: true)
