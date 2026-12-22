@@ -5,8 +5,8 @@ struct BarcodeScannerView: View {
     @Environment(\.dismiss) private var dismiss
     let onCodeScanned: (String) -> Void
 
-    @State private var cameraAutorisee = true
     @State private var erreur: String?
+    @State private var torcheActive = false
 
     var body: some View {
         NavigationStack {
@@ -18,7 +18,7 @@ struct BarcodeScannerView: View {
                         description: Text(erreur)
                     )
                 } else {
-                    ScannerRepresentable { code in
+                    ScannerRepresentable(torcheActive: torcheActive) { code in
                         onCodeScanned(code)
                         dismiss()
                     } onError: { msg in
@@ -32,13 +32,28 @@ struct BarcodeScannerView: View {
                             .stroke(.white.opacity(0.9), lineWidth: 2.5)
                             .frame(width: 280, height: 150)
                         Spacer()
-                        Text("Place le code-barres ou QR code du colis dans le cadre")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
-                            .padding(.bottom, 32)
+                        HStack(spacing: 12) {
+                            Text("Place le code-barres ou QR code dans le cadre")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+
+                            Button {
+                                torcheActive.toggle()
+                            } label: {
+                                Image(systemName: torcheActive ? "flashlight.on.fill" : "flashlight.off.fill")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(torcheActive ? .yellow : .white)
+                                    .frame(width: 38, height: 38)
+                            }
+                            .accessibilityLabel(torcheActive ? "Éteindre la lampe" : "Allumer la lampe")
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .glassEffect(.regular, in: .capsule)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 32)
                     }
                 }
             }
@@ -54,6 +69,7 @@ struct BarcodeScannerView: View {
 }
 
 private struct ScannerRepresentable: UIViewControllerRepresentable {
+    let torcheActive: Bool
     let onScan: (String) -> Void
     let onError: (String) -> Void
 
@@ -64,7 +80,9 @@ private struct ScannerRepresentable: UIViewControllerRepresentable {
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: ScannerVC, context: Context) {}
+    func updateUIViewController(_ uiViewController: ScannerVC, context: Context) {
+        uiViewController.definirTorche(torcheActive)
+    }
 }
 
 private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
@@ -72,8 +90,10 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
     var onError: ((String) -> Void)?
 
     private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "com.rayanslm.kargo.scanner")
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var alreadyScanned = false
+    private var captureDevice: AVCaptureDevice?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -86,11 +106,17 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 DispatchQueue.main.async {
                     if granted { self?.configure() }
-                    else { self?.onError?("Autorise la caméra dans Réglages iOS › Kargo.") }
+                    else { self?.signalerErreur("Autorise la caméra dans Réglages iOS › Kargo.") }
                 }
             }
         default:
-            onError?("Autorise la caméra dans Réglages iOS › Kargo.")
+            signalerErreur("Autorise la caméra dans Réglages iOS › Kargo.")
+        }
+    }
+
+    private func signalerErreur(_ msg: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onError?(msg)
         }
     }
 
@@ -98,14 +124,15 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
-            onError?("Aucune caméra disponible sur cet appareil.")
+            signalerErreur("Aucune caméra disponible sur cet appareil.")
             return
         }
+        captureDevice = device
         session.addInput(input)
 
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
-            onError?("Impossible de lire les codes-barres.")
+            signalerErreur("Impossible de lire les codes-barres.")
             return
         }
         session.addOutput(output)
@@ -118,8 +145,22 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
         view.layer.addSublayer(preview)
         previewLayer = preview
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.session.startRunning()
+        sessionQueue.async { [weak self] in
+            guard let self, !self.session.isRunning else { return }
+            self.session.startRunning()
+        }
+    }
+
+    func definirTorche(_ active: Bool) {
+        guard let device = captureDevice, device.hasTorch else { return }
+        sessionQueue.async {
+            do {
+                try device.lockForConfiguration()
+                device.torchMode = active ? .on : .off
+                device.unlockForConfiguration()
+            } catch {
+                // ignore si la torche n'est pas disponible
+            }
         }
     }
 
@@ -130,10 +171,10 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if session.isRunning {
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.session.stopRunning()
-            }
+        definirTorche(false)
+        sessionQueue.async { [weak self] in
+            guard let self, self.session.isRunning else { return }
+            self.session.stopRunning()
         }
     }
 
@@ -144,7 +185,10 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
         alreadyScanned = true
         let gen = UINotificationFeedbackGenerator()
         gen.notificationOccurred(.success)
-        session.stopRunning()
+        sessionQueue.async { [weak self] in
+            guard let self, self.session.isRunning else { return }
+            self.session.stopRunning()
+        }
         onScan?(value)
     }
 }

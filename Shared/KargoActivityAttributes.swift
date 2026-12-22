@@ -4,6 +4,9 @@ import SwiftUI
 
 struct KargoActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
+        var nom: String
+        var transporteurNom: String
+        var symbole: String
         var statutRaw: String
         var statutLibelle: String
         var progression: Double
@@ -17,9 +20,6 @@ struct KargoActivityAttributes: ActivityAttributes {
     }
 
     let colisId: String
-    let nom: String
     let marchand: String
     let numeroSuivi: String
-    let transporteurNom: String
-    let symbole: String
 }

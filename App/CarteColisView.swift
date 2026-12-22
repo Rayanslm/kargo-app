@@ -80,17 +80,11 @@ struct CarteColisView: View {
                     .padding()
                     .padding(.bottom, 24)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            ForEach(geolocalises) { c in
-                                Button {
-                                    if selectionId == c.id {
-                                        ouvrirDetailId = c.id
-                                    } else {
-                                        selectionId = c.id
-                                        centrerSur(c)
-                                    }
-                                } label: {
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(geolocalises) { c in
+                                    let estActif = selectionId == c.id
                                     VStack(alignment: .leading, spacing: 8) {
                                         HStack {
                                             Image(systemName: c.transporteur.symbole)
@@ -107,11 +101,8 @@ struct CarteColisView: View {
                                                     .foregroundStyle(.secondary)
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(.tertiary)
                                         }
-                                        ProgressView(value: c.progression)
+                                        ProgressView(value: min(max(c.progression, 0.05), 1.0))
                                             .tint(c.statut.couleur)
                                         HStack {
                                             Text(c.lieuActuel.isEmpty ? c.statut.libelle : c.lieuActuel)
@@ -119,22 +110,53 @@ struct CarteColisView: View {
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                             Spacer()
-                                            if let eta = c.etaTexte {
+                                            if let eta = c.etaTexte, !eta.isEmpty {
                                                 Text(eta)
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(c.statut.couleur)
+                                                    .lineLimit(1)
                                             }
+                                        }
+                                        if estActif {
+                                            Button {
+                                                ouvrirDetailId = c.id
+                                            } label: {
+                                                Label("Voir la fiche", systemImage: "arrow.right.circle.fill")
+                                                    .font(.caption.weight(.semibold))
+                                                    .frame(maxWidth: .infinity)
+                                            }
+                                            .buttonStyle(.borderedProminent)
+                                            .controlSize(.small)
                                         }
                                     }
                                     .padding(14)
-                                    .frame(width: 270)
+                                    .frame(width: 276)
                                     .kargoGlassCard(cornerRadius: 22, interactive: true)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                            .stroke(estActif ? Color.accentColor : Color.clear, lineWidth: 2)
+                                    )
+                                    .id(c.id)
+                                    .onTapGesture {
+                                        if estActif {
+                                            ouvrirDetailId = c.id
+                                        } else {
+                                            selectionId = c.id
+                                            centrerSur(c)
+                                        }
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal)
+                            .padding(.bottom, 16)
+                        }
+                        .onChange(of: selectionId) { _, newId in
+                            if let newId {
+                                withAnimation(.snappy) {
+                                    proxy.scrollTo(newId, anchor: .center)
+                                }
                             }
                         }
-                        .padding(.horizontal)
-                        .padding(.bottom, 16)
                     }
                 }
             }
@@ -171,10 +193,12 @@ struct CarteColisView: View {
             let lons = route.map(\.longitude)
             guard let minLat = lats.min(), let maxLat = lats.max(),
                   let minLon = lons.min(), let maxLon = lons.max() else { return }
+            let latDelta = min(max((maxLat - minLat) * 1.4, 0.8), 140)
+            let lonDelta = min(max((maxLon - minLon) * 1.4, 0.8), 300)
             withAnimation(.snappy) {
                 position = .region(MKCoordinateRegion(
                     center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                    span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 1.4, 0.8), longitudeDelta: max((maxLon - minLon) * 1.4, 0.8))
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
                 ))
             }
         } else if let coord = c.coordonneeActuelle {
@@ -200,10 +224,12 @@ struct CarteColisView: View {
         let lons = coords.map(\.longitude)
         guard let minLat = lats.min(), let maxLat = lats.max(),
               let minLon = lons.min(), let maxLon = lons.max() else { return }
+        let latDelta = min(max((maxLat - minLat) * 1.5, 4), 140)
+        let lonDelta = min(max((maxLon - minLon) * 1.5, 4), 300)
         withAnimation(.snappy) {
             position = .region(MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-                span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 1.5, 4), longitudeDelta: max((maxLon - minLon) * 1.5, 4))
+                span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
             ))
         }
     }

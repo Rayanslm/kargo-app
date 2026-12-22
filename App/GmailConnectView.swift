@@ -8,6 +8,9 @@ struct GmailConnectView: View {
     @State private var enCours = false
     @State private var messageErreur: String?
     @State private var messageSucces: String?
+    @State private var candidats: [GmailParcelDTO] = []
+    @State private var scannedCount = 0
+    @State private var afficherApercu = false
 
     var body: some View {
         Form {
@@ -15,7 +18,7 @@ struct GmailConnectView: View {
                 HStack(spacing: 12) {
                     Image(systemName: store.gmailStatus.connected ? "checkmark.shield.fill" : "envelope.badge.shield.half.filled")
                         .font(.title2)
-                        .foregroundStyle(store.gmailStatus.connected ? KargoPalette.emeraude : KargoPalette.cobalt)
+                        .foregroundStyle(store.gmailStatus.connected ? KargoPalette.emeraude : Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.gmailStatus.connected ? "Gmail connecté" : "Non connecté")
                             .font(.headline)
@@ -117,6 +120,11 @@ struct GmailConnectView: View {
         .task {
             await store.verifierServeur()
         }
+        .sheet(isPresented: $afficherApercu) {
+            GmailImportPreviewSheet(candidats: candidats, scannedCount: scannedCount) { importedCount in
+                messageSucces = importedCount > 0 ? "\(importedCount) colis importé(s) et actualisé(s)." : "Aucun nouveau colis importé."
+            }
+        }
     }
 
     private func etapeRow(_ num: Int, _ texte: String) -> some View {
@@ -125,7 +133,7 @@ struct GmailConnectView: View {
                 .font(.caption.weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(KargoPalette.cobalt, in: .circle)
+                .background(Color.accentColor, in: .circle)
             Text(texte)
                 .font(.subheadline)
         }
@@ -152,8 +160,10 @@ struct GmailConnectView: View {
         messageSucces = nil
         defer { enCours = false }
         do {
-            let n = try await store.synchroniserGmail(days: 45)
-            messageSucces = n > 0 ? "\(n) nouveau(x) colis ajouté(s) depuis Gmail." : "Tout est à jour."
+            let scan = try await store.analyserGmail(days: 45)
+            candidats = scan.parcels
+            scannedCount = scan.scanned
+            afficherApercu = true
         } catch {
             messageErreur = error.localizedDescription
         }

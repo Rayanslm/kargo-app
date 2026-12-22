@@ -36,6 +36,61 @@ final class NotificationsManager {
         UNUserNotificationCenter.current().add(req)
     }
 
+    func programmerRappelRetrait(colis: Colis) async -> String? {
+        let notifId = "kargo-pickup-\(colis.id.uuidString)"
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notifId])
+
+        guard colis.rappelRetraitActif, let deadline = colis.dateLimiteRetrait, !colis.archive, colis.statut != .delivered else {
+            return nil
+        }
+        let ok = await demanderAutorisation()
+        guard ok else {
+            return "Autorise les notifications pour programmer le rappel."
+        }
+
+        let cal = Calendar.current
+        let now = Date()
+        let veille = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: deadline))
+            .flatMap { cal.date(bySettingHour: 18, minute: 0, second: 0, of: $0) }
+        let matin = cal.date(bySettingHour: 9, minute: 0, second: 0, of: deadline)
+
+        let triggerDate: Date?
+        if let v = veille, v > now {
+            triggerDate = v
+        } else if let m = matin, m > now {
+            triggerDate = m
+        } else {
+            return "Date limite déjà passée — aucun rappel programmé."
+        }
+
+        guard let target = triggerDate else { return nil }
+        let content = UNMutableNotificationContent()
+        content.title = "Rappel retrait · \(colis.nom)"
+        let pin = colis.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let relais = colis.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var details: [String] = []
+        if !pin.isEmpty { details.append("Code : \(pin)") }
+        if !relais.isEmpty { details.append(relais) }
+        let suffix = details.isEmpty ? "Pense à le récupérer avant le retour expéditeur." : details.joined(separator: " · ")
+        content.body = "\(colis.transporteur.nom) — \(suffix)"
+        content.sound = .default
+        content.userInfo = ["colisId": colis.id.uuidString]
+
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: target)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        let req = UNNotificationRequest(identifier: notifId, content: content, trigger: trigger)
+        do {
+            try await UNUserNotificationCenter.current().add(req)
+            return "Rappel programmé le \(target.formatted(.dateTime.day().month(.abbreviated).hour().minute()))."
+        } catch {
+            return "Rappel impossible : \(error.localizedDescription)"
+        }
+    }
+
+    func annulerRappelRetrait(colisId: UUID) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["kargo-pickup-\(colisId.uuidString)"])
+    }
+
     func envoyerTestNotification() async -> String {
         let ok = await demanderAutorisation()
         guard ok else {

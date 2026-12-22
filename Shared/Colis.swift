@@ -119,6 +119,98 @@ struct Colis: Identifiable, Codable, Hashable {
     var dateAjout: Date = Date()
     var derniereMaj: Date = Date()
     var noteServeur: String?
+    var codeRetrait: String?
+    var noteRelais: String?
+    var dateLimiteRetrait: Date?
+    var rappelRetraitActif: Bool = false
+    var dateLivraisonEstimee: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
+        case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
+        case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
+        case codeRetrait, noteRelais, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
+    }
+
+    init(
+        id: UUID = UUID(),
+        numeroSuivi: String,
+        nom: String,
+        marchand: String,
+        transporteurId: String,
+        statut: StatutColis,
+        progression: Double,
+        etaTexte: String? = nil,
+        lieuActuel: String,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        etapes: [EtapeColis],
+        urlSuivi: String? = nil,
+        sourceEmail: Bool = false,
+        estDemo: Bool = false,
+        archive: Bool = false,
+        dateAjout: Date = Date(),
+        derniereMaj: Date = Date(),
+        noteServeur: String? = nil,
+        codeRetrait: String? = nil,
+        noteRelais: String? = nil,
+        dateLimiteRetrait: Date? = nil,
+        rappelRetraitActif: Bool = false,
+        dateLivraisonEstimee: Date? = nil
+    ) {
+        self.id = id
+        self.numeroSuivi = numeroSuivi
+        self.nom = nom
+        self.marchand = marchand
+        self.transporteurId = transporteurId
+        self.statut = statut
+        self.progression = progression
+        self.etaTexte = etaTexte
+        self.lieuActuel = lieuActuel
+        self.latitude = latitude
+        self.longitude = longitude
+        self.etapes = etapes
+        self.urlSuivi = urlSuivi
+        self.sourceEmail = sourceEmail
+        self.estDemo = estDemo
+        self.archive = archive
+        self.dateAjout = dateAjout
+        self.derniereMaj = derniereMaj
+        self.noteServeur = noteServeur
+        self.codeRetrait = codeRetrait
+        self.noteRelais = noteRelais
+        self.dateLimiteRetrait = dateLimiteRetrait
+        self.rappelRetraitActif = rappelRetraitActif
+        self.dateLivraisonEstimee = dateLivraisonEstimee
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        numeroSuivi = try c.decode(String.self, forKey: .numeroSuivi)
+        nom = try c.decode(String.self, forKey: .nom)
+        marchand = try c.decode(String.self, forKey: .marchand)
+        transporteurId = try c.decode(String.self, forKey: .transporteurId)
+        statut = try c.decode(StatutColis.self, forKey: .statut)
+        progression = try c.decode(Double.self, forKey: .progression)
+        etaTexte = try c.decodeIfPresent(String.self, forKey: .etaTexte)
+        lieuActuel = try c.decodeIfPresent(String.self, forKey: .lieuActuel) ?? ""
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        etapes = try c.decodeIfPresent([EtapeColis].self, forKey: .etapes) ?? []
+        urlSuivi = try c.decodeIfPresent(String.self, forKey: .urlSuivi)
+        sourceEmail = try c.decodeIfPresent(Bool.self, forKey: .sourceEmail) ?? false
+        estDemo = try c.decodeIfPresent(Bool.self, forKey: .estDemo) ?? false
+        archive = try c.decodeIfPresent(Bool.self, forKey: .archive) ?? false
+        dateAjout = try c.decodeIfPresent(Date.self, forKey: .dateAjout) ?? Date()
+        derniereMaj = try c.decodeIfPresent(Date.self, forKey: .derniereMaj) ?? Date()
+        noteServeur = try c.decodeIfPresent(String.self, forKey: .noteServeur)
+        codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
+        noteRelais = try c.decodeIfPresent(String.self, forKey: .noteRelais)
+        dateLimiteRetrait = try c.decodeIfPresent(Date.self, forKey: .dateLimiteRetrait)
+        rappelRetraitActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetraitActif) ?? false
+        dateLivraisonEstimee = try c.decodeIfPresent(Date.self, forKey: .dateLivraisonEstimee)
+    }
 
     var transporteur: Transporteur {
         Transporteur.trouver(transporteurId)
@@ -156,6 +248,53 @@ struct Colis: Identifiable, Codable, Hashable {
         !archive && statut != .delivered
     }
 
+    /// Date estimée de livraison déduite pour le tri et l'export Calendrier Apple.
+    var dateLivraisonPourCalendrier: Date? {
+        if let dateLivraisonEstimee { return dateLivraisonEstimee }
+        guard let texte = etaTexte?.trimmingCharacters(in: .whitespacesAndNewlines), !texte.isEmpty else {
+            return nil
+        }
+        let lower = texte.lowercased()
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        if lower.contains("aujourd") {
+            return cal.date(bySettingHour: 14, minute: 0, second: 0, of: today)
+        }
+        if lower.contains("demain") {
+            return cal.date(byAdding: .day, value: 1, to: today).flatMap {
+                cal.date(bySettingHour: 14, minute: 0, second: 0, of: $0)
+            }
+        }
+        if let range = lower.range(of: "dans\\s+(\\d+)", options: .regularExpression) {
+            let digits = lower[range].filter(\.isNumber)
+            if let days = Int(digits) {
+                return cal.date(byAdding: .day, value: days, to: today).flatMap {
+                    cal.date(bySettingHour: 14, minute: 0, second: 0, of: $0)
+                }
+            }
+        }
+        let iso = ISO8601DateFormatter()
+        if let d = iso.date(from: texte) { return d }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "fr_FR")
+        for fmt in ["yyyy-MM-dd", "dd/MM/yyyy", "dd MMM yyyy"] {
+            df.dateFormat = fmt
+            if let d = df.date(from: texte) {
+                return cal.date(bySettingHour: 14, minute: 0, second: 0, of: d) ?? d
+            }
+        }
+        return nil
+    }
+
+    var dateLivraisonReelle: Date? {
+        guard statut == .delivered else { return nil }
+        return etapes.first(where: { $0.statut == .delivered })?.date ?? derniereMaj
+    }
+
+    var aUnCodeRetrait: Bool {
+        !(codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
     static func exemplesDemo() -> [Colis] {
         let now = Date()
         func h(_ hoursAgo: Double) -> Date { now.addingTimeInterval(-hoursAgo * 3600) }
@@ -181,6 +320,7 @@ struct Colis: Identifiable, Codable, Hashable {
                 urlSuivi: "https://global.cainiao.com/detail.htm?mailNoList=LP00648291045123",
                 sourceEmail: true,
                 estDemo: true,
+                dateAjout: h(126),
                 derniereMaj: h(6),
                 noteServeur: "Colis de démonstration"
             ),
@@ -204,6 +344,7 @@ struct Colis: Identifiable, Codable, Hashable {
                 urlSuivi: "https://www.chronopost.fr/tracking-no-cms/suivi-page?langue=fr&listeNumerosLT=XT482910537FR",
                 sourceEmail: true,
                 estDemo: true,
+                dateAjout: h(30),
                 derniereMaj: h(1.5),
                 noteServeur: "Colis de démonstration"
             ),
@@ -225,6 +366,7 @@ struct Colis: Identifiable, Codable, Hashable {
                 urlSuivi: "https://www.laposte.fr/outils/suivre-vos-envois?code=6A91827364551",
                 sourceEmail: false,
                 estDemo: true,
+                dateAjout: h(20),
                 derniereMaj: h(12),
                 noteServeur: "Colis de démonstration"
             ),

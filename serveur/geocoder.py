@@ -1,4 +1,4 @@
-"""Géocodage Nominatim/OpenStreetMap avec cache persistant et rate-limit 1 req/s."""
+"""Géocodage Nominatim/OpenStreetMap avec cache persistant, TTL d'échec et rate-limit 1 req/s."""
 from __future__ import annotations
 import json
 import os
@@ -9,7 +9,8 @@ from typing import Optional
 import requests
 
 CACHE_PATH = os.environ.get("KARGO_GEOCODE_CACHE", "/var/lib/kargo-server/geocode_cache.json")
-USER_AGENT = "KargoTracker/1.0 (personal-selfhosted-parcel-tracker)"
+USER_AGENT = "KargoTracker/1.1 (personal-selfhosted-parcel-tracker)"
+FAILURE_TTL_SECONDS = 600  # 10 min
 
 KNOWN_HUBS: dict[str, tuple[float, float]] = {
     "paris": (48.8566, 2.3522),
@@ -76,10 +77,19 @@ KNOWN_HUBS: dict[str, tuple[float, float]] = {
     "los angeles": (34.0522, -118.2437),
 }
 
+# Triés par longueur décroissante et matchés sur frontières de mots pour éviter les faux positifs (ex: Venice ≠ Nice, retours ≠ Tours)
+_HUB_PATTERNS: list[tuple[re.Pattern[str], tuple[float, float]]] = [
+    (re.compile(rf"(?<!\w){re.escape(hub)}(?!\w)", re.IGNORECASE), coords)
+    for hub, coords in sorted(KNOWN_HUBS.items(), key=lambda kv: -len(kv[0]))
+]
+
 _lock = threading.Lock()
 _last_req = 0.0
-_cache: dict[str, Optional[list[float]]] = {}
+_cache: dict[str, list[float]] = {}
+_negative_cache: dict[str, float] = {}  # key -> timestamp d'expiration
 _loaded = False
+_session = requests.Session()
+_session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "fr,en"})
 
 
 def _load_cache() -> None:
@@ -92,7 +102,12 @@ def _load_cache() -> None:
             with open(CACHE_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict):
-                    _cache = data
+                    _cache = {
+                        k: v for k, v in data.items()
+                        if isinstance(v, list) and len(v) == 2
+                        and isinstance(v[0], (int, float))
+                        and isinstance(v[1], (int, float))
+                    }
     except Exception:
         _cache = {}
 
@@ -120,6 +135,15 @@ def _clean_place(place: str) -> str:
     return s
 
 
+def _match_known_hub(key: str) -> Optional[tuple[float, float]]:
+    if key in KNOWN_HUBS:
+        return KNOWN_HUBS[key]
+    for rx, coords in _HUB_PATTERNS:
+        if rx.search(key):
+            return coords
+    return None
+
+
 def geocode(place: str) -> Optional[tuple[float, float]]:
     if not place or len(place.strip()) < 2:
         return None
@@ -128,41 +152,62 @@ def geocode(place: str) -> Optional[tuple[float, float]]:
         cleaned = place.strip()
     key = cleaned.lower()
 
-    if key in KNOWN_HUBS:
-        return KNOWN_HUBS[key]
-    for hub, coords in KNOWN_HUBS.items():
-        if hub in key:
-            return coords
+    hub_coords = _match_known_hub(key)
+    if hub_coords is not None:
+        return hub_coords
 
+    now = time.time()
+    wait_seconds = 0.0
     with _lock:
         _load_cache()
-        if key in _cache:
-            val = _cache[key]
-            return (val[0], val[1]) if val and len(val) == 2 else None
+        val = _cache.get(key)
+        if val and len(val) == 2:
+            return (float(val[0]), float(val[1]))
+
+        exp = _negative_cache.get(key)
+        if exp is not None:
+            if now < exp:
+                return None
+            _negative_cache.pop(key, None)
 
         global _last_req
-        elapsed = time.time() - _last_req
-        if elapsed < 1.05:
-            time.sleep(1.05 - elapsed)
-        _last_req = time.time()
+        scheduled = max(now, _last_req + 1.05)
+        wait_seconds = scheduled - now
+        _last_req = scheduled
 
-        try:
-            resp = requests.get(
-                "https://nominatim.openstreetmap.org/search",
-                params={"q": cleaned, "format": "jsonv2", "limit": 1},
-                headers={"User-Agent": USER_AGENT, "Accept-Language": "fr,en"},
-                timeout=6,
-            )
-            if resp.status_code == 200:
-                items = resp.json()
-                if items and isinstance(items, list):
-                    lat = float(items[0]["lat"])
-                    lon = float(items[0]["lon"])
-                    _cache[key] = [round(lat, 5), round(lon, 5)]
-                    _save_cache()
-                    return (lat, lon)
-            _cache[key] = None
+    if wait_seconds > 0:
+        time.sleep(wait_seconds)
+
+    result: Optional[tuple[float, float]] = None
+    should_cache_neg = False
+    try:
+        resp = _session.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": cleaned, "format": "jsonv2", "limit": 1},
+            timeout=6,
+        )
+        if resp.status_code == 200:
+            items = resp.json()
+            if items and isinstance(items, list):
+                lat = float(items[0]["lat"])
+                lon = float(items[0]["lon"])
+                result = (round(lat, 5), round(lon, 5))
+            else:
+                should_cache_neg = True
+        elif resp.status_code in (429, 503, 500, 502, 504):
+            # Erreur transitoire : TTL court de 10 min, jamais en cache disque permanent
+            should_cache_neg = True
+        else:
+            should_cache_neg = True
+    except Exception:
+        should_cache_neg = True
+
+    with _lock:
+        if result is not None:
+            _cache[key] = [result[0], result[1]]
+            _negative_cache.pop(key, None)
             _save_cache()
-        except Exception:
-            pass
-    return None
+        elif should_cache_neg:
+            _negative_cache[key] = time.time() + FAILURE_TTL_SECONDS
+
+    return result

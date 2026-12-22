@@ -143,7 +143,7 @@ struct BarreEtapes: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [KargoPalette.cobalt, statut.couleur],
+                                colors: [Color.accentColor, statut.couleur],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )

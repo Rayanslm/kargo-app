@@ -10,6 +10,7 @@ struct AjouterColisView: View {
     @State private var marchand = ""
     @State private var transporteurId = "auto"
     @State private var afficherScanner = false
+    @State private var extractionInfo: String?
 
     private var detecte: Transporteur {
         Transporteur.detecter(numero)
@@ -19,18 +20,40 @@ struct AjouterColisView: View {
         transporteurId == "auto" ? detecte : Transporteur.trouver(transporteurId)
     }
 
+    private func appliquerEntreeIntelligente(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://") {
+            let extrait = Transporteur.extraireDepuisTexteOuURL(trimmed)
+            numero = extrait.numero
+            if let hint = extrait.transporteurId, hint != "other" {
+                transporteurId = hint
+                extractionInfo = "Numéro et transporteur extraits du lien (\(Transporteur.trouver(hint).nom))."
+            } else {
+                extractionInfo = "Numéro extrait du lien."
+            }
+        } else {
+            numero = trimmed
+            extractionInfo = nil
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     HStack(spacing: 10) {
-                        TextField("Numéro de suivi", text: $numero)
+                        TextField("Numéro ou lien de suivi", text: $numero)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .font(.body.monospaced())
+                            .onChange(of: numero) { _, newValue in
+                                if newValue.lowercased().hasPrefix("http://") || newValue.lowercased().hasPrefix("https://") {
+                                    appliquerEntreeIntelligente(newValue)
+                                }
+                            }
                         Button {
                             if let clip = UIPasteboard.general.string {
-                                numero = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                appliquerEntreeIntelligente(clip)
                             }
                         } label: {
                             Image(systemName: "doc.on.clipboard")
@@ -47,12 +70,18 @@ struct AjouterColisView: View {
                         .accessibilityLabel("Scanner")
                     }
 
+                    if let extractionInfo {
+                        Label(extractionInfo, systemImage: "wand.and.stars")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+
                     if !numero.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         HStack(spacing: 10) {
                             Image(systemName: transporteurAffiche.symbole)
-                                .foregroundStyle(KargoPalette.cobalt)
+                                .foregroundStyle(Color.accentColor)
                                 .frame(width: 28, height: 28)
-                                .background(KargoPalette.cobalt.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
+                                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(transporteurId == "auto" ? "Détecté : \(detecte.nom)" : transporteurAffiche.nom)
                                     .font(.subheadline.weight(.semibold))
@@ -63,9 +92,9 @@ struct AjouterColisView: View {
                         }
                     }
                 } header: {
-                    Text("Code de suivi")
+                    Text("Code ou URL de suivi")
                 } footer: {
-                    Text("Auto-détection parmi 33 transporteurs (Colissimo, Chronopost, Mondial Relay, UPS, FedEx, DHL, Cainiao, Vinted Go, Amazon, etc.).")
+                    Text("Colle un numéro ou un lien de suivi complet — auto-détection parmi 33 transporteurs.")
                 }
 
                 Section("Détails (optionnels)") {
@@ -107,7 +136,7 @@ struct AjouterColisView: View {
             }
             .sheet(isPresented: $afficherScanner) {
                 BarcodeScannerView { code in
-                    numero = code
+                    appliquerEntreeIntelligente(code)
                 }
             }
         }

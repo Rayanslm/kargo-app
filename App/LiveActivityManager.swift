@@ -13,10 +13,12 @@ final class LiveActivityManager {
         colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
     }
 
+    func rafraichirEtat() {
+        colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
+    }
+
     func estEpingle(_ colis: Colis) -> Bool {
-        Activity<KargoActivityAttributes>.activities.contains {
-            $0.attributes.colisId == colis.id.uuidString
-        }
+        colisEpingleId == colis.id.uuidString
     }
 
     func basculer(_ colis: Colis) async -> String {
@@ -32,27 +34,16 @@ final class LiveActivityManager {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             return "Active les Activités en direct dans Réglages iOS › Kargo."
         }
-        // Remplace l'activité précédente si une autre était épinglée
         for act in Activity<KargoActivityAttributes>.activities {
             await act.end(nil, dismissalPolicy: .immediate)
         }
 
         let attrs = KargoActivityAttributes(
             colisId: colis.id.uuidString,
-            nom: colis.nom,
             marchand: colis.marchand,
-            numeroSuivi: colis.numeroSuivi,
-            transporteurNom: colis.transporteur.nom,
-            symbole: colis.transporteur.symbole
+            numeroSuivi: colis.numeroSuivi
         )
-        let state = KargoActivityAttributes.ContentState(
-            statutRaw: colis.statut.rawValue,
-            statutLibelle: colis.statut.libelle,
-            progression: colis.progression,
-            lieuActuel: colis.lieuActuel,
-            etaTexte: colis.etaTexte ?? "",
-            derniereMaj: colis.derniereMaj
-        )
+        let state = makeContentState(colis)
         do {
             _ = try Activity.request(
                 attributes: attrs,
@@ -73,8 +64,30 @@ final class LiveActivityManager {
         colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
     }
 
+    func desepinglerSiPresent(ids: Set<String>) async {
+        guard !ids.isEmpty else { return }
+        for act in Activity<KargoActivityAttributes>.activities where ids.contains(act.attributes.colisId) {
+            await act.end(nil, dismissalPolicy: .immediate)
+        }
+        colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
+    }
+
     func mettreAJour(colis: Colis) async {
-        let state = KargoActivityAttributes.ContentState(
+        if colis.statut == .delivered || colis.archive {
+            await desepingler(colisId: colis.id.uuidString)
+            return
+        }
+        let state = makeContentState(colis)
+        for act in Activity<KargoActivityAttributes>.activities where act.attributes.colisId == colis.id.uuidString {
+            await act.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600)))
+        }
+    }
+
+    private func makeContentState(_ colis: Colis) -> KargoActivityAttributes.ContentState {
+        KargoActivityAttributes.ContentState(
+            nom: colis.nom,
+            transporteurNom: colis.transporteur.nom,
+            symbole: colis.transporteur.symbole,
             statutRaw: colis.statut.rawValue,
             statutLibelle: colis.statut.libelle,
             progression: colis.progression,
@@ -82,8 +95,5 @@ final class LiveActivityManager {
             etaTexte: colis.etaTexte ?? "",
             derniereMaj: colis.derniereMaj
         )
-        for act in Activity<KargoActivityAttributes>.activities where act.attributes.colisId == colis.id.uuidString {
-            await act.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600)))
-        }
     }
 }

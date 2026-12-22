@@ -33,7 +33,7 @@ struct RacineView: View {
             }
         }
         .animation(.snappy, value: store.bandeau)
-        .onChange(of: store.colisSelectionnePourDetail) { _, newValue in
+        .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             if newValue != nil { onglet = 0 }
         }
     }

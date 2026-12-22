@@ -1,12 +1,20 @@
 import SwiftUI
 import UserNotifications
+import BackgroundTasks
+
+extension Notification.Name {
+    static let kargoOpenParcel = Notification.Name("kargoOpenParcel")
+}
 
 final class KargoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    static var pendingParcelId: UUID?
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        enregistrerTacheArrierePlan()
         return true
     }
 
@@ -16,16 +24,59 @@ final class KargoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
     }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        if let idStr = userInfo["colisId"] as? String, let uuid = UUID(uuidString: idStr) {
+            await MainActor.run {
+                KargoAppDelegate.pendingParcelId = uuid
+                NotificationCenter.default.post(name: .kargoOpenParcel, object: uuid)
+            }
+        }
+    }
+
+    private func enregistrerTacheArrierePlan() {
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: KargoApp.refreshTaskIdentifier,
+            using: nil
+        ) { task in
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            KargoApp.planifierRefreshArrierePlan()
+            let work = Task { @MainActor in
+                let store = KargoStore.shared
+                await store.rafraichirTout(silencieux: true)
+                refreshTask.setTaskCompleted(success: true)
+            }
+            refreshTask.expirationHandler = {
+                work.cancel()
+            }
+        }
+    }
 }
 
 @main
 struct KargoApp: App {
+    static let refreshTaskIdentifier = "com.rayanslm.kargo.refresh"
+
     @UIApplicationDelegateAdaptor(KargoAppDelegate.self) private var delegate
-    @State private var store = KargoStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var store = KargoStore.shared
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.cobalt.rawValue
 
     private var accent: KargoAccent {
         KargoAccent(rawValue: accentRaw) ?? .cobalt
+    }
+
+    static func planifierRefreshArrierePlan() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 
     var body: some Scene {
@@ -35,12 +86,29 @@ struct KargoApp: App {
                 .tint(accent.couleur)
                 .task {
                     await store.verifierServeur()
+                    if let pending = KargoAppDelegate.pendingParcelId {
+                        store.colisSelectionnePourDetail = pending
+                        KargoAppDelegate.pendingParcelId = nil
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .kargoOpenParcel)) { note in
+                    if let uuid = note.object as? UUID {
+                        store.colisSelectionnePourDetail = uuid
+                        KargoAppDelegate.pendingParcelId = nil
+                    }
                 }
                 .onOpenURL { url in
                     guard url.scheme == "kargo", url.host == "colis" else { return }
                     let idStr = url.lastPathComponent
                     if let uuid = UUID(uuidString: idStr) {
                         store.colisSelectionnePourDetail = uuid
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        Self.planifierRefreshArrierePlan()
+                    } else if phase == .active {
+                        LiveActivityManager.shared.rafraichirEtat()
                     }
                 }
         }

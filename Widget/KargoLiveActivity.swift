@@ -9,16 +9,16 @@ struct KargoLiveActivity: Widget {
             let s = context.state
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    Image(systemName: a.symbole)
+                    Image(systemName: s.symbole)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 38, height: 38)
                         .background(s.statut.couleur, in: .rect(cornerRadius: 11, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(a.nom)
+                        Text(s.nom)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text("\(a.transporteurNom) · \(s.statutLibelle)")
+                        Text("\(s.transporteurNom) · \(s.statutLibelle)")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -60,7 +60,7 @@ struct KargoLiveActivity: Widget {
             let s = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: a.symbole)
+                    Image(systemName: s.symbole)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(s.statut.couleur)
                 }
@@ -71,8 +71,8 @@ struct KargoLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 1) {
-                        Text(a.nom).font(.headline).lineLimit(1)
-                        Text("\(a.transporteurNom) · \(s.statutLibelle)")
+                        Text(s.nom).font(.headline).lineLimit(1)
+                        Text("\(s.transporteurNom) · \(s.statutLibelle)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

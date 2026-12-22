@@ -61,16 +61,6 @@ struct KargoWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: KargoTimelineProvider()) { entry in
             KargoWidgetView(entry: entry)
-                .containerBackground(for: .widget) {
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.06, green: 0.14, blue: 0.34),
-                            Color(red: 0.11, green: 0.25, blue: 0.62)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
         }
         .configurationDisplayName("Suivi Kargo")
         .description("Tes prochains colis et leur progression en un coup d'œil.")
@@ -80,73 +70,107 @@ struct KargoWidget: Widget {
 
 struct KargoWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: KargoTimelineEntry
 
+    private var estPleineCouleur: Bool {
+        renderingMode == .fullColor
+    }
+
+    private func deepLink(pour id: String?) -> URL {
+        if let id, UUID(uuidString: id) != nil, let url = URL(string: "kargo://colis/\(id)") {
+            return url
+        }
+        return URL(string: "kargo://colis")!
+    }
+
     var body: some View {
-        switch family {
-        case .systemSmall:
-            smallView
-        case .systemMedium:
-            mediumView
-        case .accessoryRectangular:
-            rectAccessoryView
-        case .accessoryCircular:
-            circAccessoryView
-        default:
-            smallView
+        Group {
+            switch family {
+            case .systemSmall:
+                smallView
+            case .systemMedium:
+                mediumView
+            case .accessoryRectangular:
+                rectAccessoryView
+            case .accessoryCircular:
+                circAccessoryView
+            default:
+                smallView
+            }
+        }
+        .containerBackground(for: .widget) {
+            if family == .systemSmall || family == .systemMedium {
+                if estPleineCouleur {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.06, green: 0.14, blue: 0.34),
+                            Color(red: 0.11, green: 0.25, blue: 0.62),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                } else {
+                    Color.clear
+                }
+            }
         }
     }
 
     private var smallView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let first = entry.snapshot.items.first
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Kargo", systemImage: "shippingbox.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.88))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.88) : .primary)
+                    .widgetAccentable()
                 Spacer()
                 if entry.snapshot.nbActifs > 0 {
                     Text("\(entry.snapshot.nbActifs)")
                         .font(.caption2.weight(.bold).monospacedDigit())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(.white.opacity(0.18), in: .capsule)
-                        .foregroundStyle(.white)
+                        .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+                        .foregroundStyle(estPleineCouleur ? .white : .primary)
                 }
             }
 
-            if let first = entry.snapshot.items.first {
+            if let first {
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     Image(systemName: first.statut.symbole)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(first.statut.couleur)
+                        .foregroundStyle(estPleineCouleur ? first.statut.couleur : .primary)
+                        .widgetAccentable()
                     Text(first.statutLibelle)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.9) : .secondary)
                 }
                 Text(first.nom)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(estPleineCouleur ? .white : .primary)
                     .lineLimit(2)
-                ProgressView(value: first.progression)
-                    .tint(first.statut.couleur)
-                    .background(.white.opacity(0.22), in: .capsule)
+                ProgressView(value: min(max(first.progression, 0.05), 1.0))
+                    .tint(estPleineCouleur ? first.statut.couleur : .primary)
+                    .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(.quaternary), in: .capsule)
+                    .widgetAccentable()
                 Text(first.eta.isEmpty ? first.lieu : first.eta)
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
                     .lineLimit(1)
             } else {
                 Spacer()
                 Text("Aucun colis en cours")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.85) : .primary)
                 Text("Ouvre Kargo pour synchroniser Gmail")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.65) : .secondary)
                 Spacer()
             }
         }
-        .widgetURL(URL(string: "kargo://colis"))
+        .widgetURL(deepLink(pour: first?.id))
     }
 
     private var mediumView: some View {
@@ -154,45 +178,54 @@ struct KargoWidgetView: View {
             HStack {
                 Label("Kargo · Colis actifs", systemImage: "shippingbox.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.9) : .primary)
+                    .widgetAccentable()
                 Spacer()
                 Text("\(entry.snapshot.nbActifs) en cours")
                     .font(.caption2.weight(.medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
             }
 
             if entry.snapshot.items.isEmpty {
                 Spacer()
                 HStack {
                     Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.7) : .secondary)
+                        .widgetAccentable()
                     Text("Tous tes colis sont livrés ou aucun suivi actif.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.82) : .secondary)
                 }
                 Spacer()
             } else {
                 ForEach(entry.snapshot.items.prefix(3)) { item in
-                    HStack(spacing: 10) {
-                        Image(systemName: item.symbole)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(item.statut.couleur.opacity(0.35), in: .rect(cornerRadius: 8, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(item.nom)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(item.eta.isEmpty ? item.statutLibelle : item.eta)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.8))
-                                    .lineLimit(1)
+                    Link(destination: deepLink(pour: item.id)) {
+                        HStack(spacing: 10) {
+                            Image(systemName: item.symbole)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    estPleineCouleur ? AnyShapeStyle(item.statut.couleur.opacity(0.35)) : AnyShapeStyle(.quaternary),
+                                    in: .rect(cornerRadius: 8, style: .continuous)
+                                )
+                                .widgetAccentable()
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(item.nom)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(item.eta.isEmpty ? item.statutLibelle : item.eta)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.8) : .secondary)
+                                        .lineLimit(1)
+                                }
+                                ProgressView(value: min(max(item.progression, 0.05), 1.0))
+                                    .tint(estPleineCouleur ? item.statut.couleur : .primary)
+                                    .widgetAccentable()
                             }
-                            ProgressView(value: item.progression)
-                                .tint(item.statut.couleur)
                         }
                     }
                 }
@@ -203,13 +236,16 @@ struct KargoWidgetView: View {
     }
 
     private var rectAccessoryView: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let first = entry.snapshot.items.first {
+        let first = entry.snapshot.items.first
+        return VStack(alignment: .leading, spacing: 2) {
+            if let first {
                 HStack(spacing: 4) {
                     Image(systemName: first.statut.symbole)
+                        .widgetAccentable()
                     Text(first.nom).font(.headline).lineLimit(1)
                 }
-                ProgressView(value: first.progression)
+                ProgressView(value: min(max(first.progression, 0.05), 1.0))
+                    .widgetAccentable()
                 Text("\(first.statutLibelle) · \(first.eta.isEmpty ? first.lieu : first.eta)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -217,24 +253,30 @@ struct KargoWidgetView: View {
             } else {
                 HStack(spacing: 4) {
                     Image(systemName: "shippingbox.fill")
+                        .widgetAccentable()
                     Text("Kargo").font(.headline)
                 }
                 Text("Aucun colis en cours").font(.caption)
             }
         }
+        .widgetURL(deepLink(pour: first?.id))
     }
 
     private var circAccessoryView: some View {
-        ZStack {
-            if let first = entry.snapshot.items.first {
-                Gauge(value: first.progression) {
+        let first = entry.snapshot.items.first
+        return ZStack {
+            if let first {
+                Gauge(value: min(max(first.progression, 0.05), 1.0)) {
                     Image(systemName: "shippingbox.fill")
+                        .widgetAccentable()
                 }
                 .gaugeStyle(.accessoryCircular)
             } else {
                 Image(systemName: "shippingbox")
                     .font(.title3)
+                    .widgetAccentable()
             }
         }
+        .widgetURL(deepLink(pour: first?.id))
     }
 }

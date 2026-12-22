@@ -19,7 +19,7 @@ struct ReglagesView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "envelope.badge.fill")
                                 .font(.title3)
-                                .foregroundStyle(store.gmailStatus.connected ? KargoPalette.emeraude : KargoPalette.cobalt)
+                                .foregroundStyle(store.gmailStatus.connected ? KargoPalette.emeraude : Color.accentColor)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Boîte Gmail")
                                     .font(.body.weight(.medium))
@@ -28,6 +28,14 @@ struct ReglagesView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                    }
+                }
+
+                Section("Statistiques") {
+                    NavigationLink {
+                        StatsView()
+                    } label: {
+                        Label("Statistiques de livraison", systemImage: "chart.bar.xaxis")
                     }
                 }
 
@@ -64,11 +72,22 @@ struct ReglagesView: View {
                 } header: {
                     Text("Serveur Kargo (mini-PC)")
                 } footer: {
-                    Text("Le serveur gère la synchro Gmail IMAP chiffrée, l'interrogation des transporteurs et le géocodage OpenStreetMap des étapes.")
+                    Text("Bascule automatique entre Tailscale et LAN maison. Le serveur gère la synchro Gmail IMAP chiffrée, le suivi des transporteurs et le géocodage OpenStreetMap.")
                 }
 
                 Section("Notifications") {
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
+                        .onChange(of: notifsActives) { _, actif in
+                            if actif {
+                                Task {
+                                    let ok = await NotificationsManager.shared.demanderAutorisation()
+                                    if !ok {
+                                        notifsActives = false
+                                        testNotifMessage = "Autorise les notifications dans Réglages iOS › Kargo."
+                                    }
+                                }
+                            }
+                        }
                     Button {
                         Task {
                             testNotifMessage = await NotificationsManager.shared.envoyerTestNotification()
@@ -113,7 +132,7 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.5")
                 }
             }
             .navigationTitle("Réglages")
@@ -123,7 +142,7 @@ struct ReglagesView: View {
     private func pingServeur() async {
         await store.verifierServeur()
         if store.serveurEnLigne == true {
-            etatServeurTexte = "Connecté à kargo-server (33 transporteurs prêts)."
+            etatServeurTexte = "Connecté à kargo-server via \(store.nomConnexionServeur) (33 transporteurs prêts)."
         } else {
             etatServeurTexte = "Serveur injoignable. Vérifie Tailscale ou ton réseau Wi-Fi."
         }

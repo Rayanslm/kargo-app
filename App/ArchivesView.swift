@@ -25,7 +25,7 @@ struct ArchivesView: View {
                     ContentUnavailableView(
                         "Aucune archive",
                         systemImage: "archivebox",
-                        description: Text("Les colis livrés ou archivés apparaîtront ici.")
+                        description: Text("Les colis archivés apparaîtront ici. Tu peux les restaurer à tout moment.")
                     )
                 } else {
                     ScrollView {
@@ -54,21 +54,17 @@ struct ArchivesView: View {
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.tertiary)
+                                        StatutBadge(statut: item.statut)
                                     }
                                     .padding(14)
                                     .kargoGlassCard(cornerRadius: 20, interactive: true)
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
-                                    if item.archive {
-                                        Button {
-                                            store.archiver(item.id, archive: false)
-                                        } label: {
-                                            Label("Restaurer", systemImage: "arrow.uturn.backward")
-                                        }
+                                    Button {
+                                        store.archiver(item.id, archive: false)
+                                    } label: {
+                                        Label("Restaurer", systemImage: "arrow.uturn.backward")
                                     }
                                     Button(role: .destructive) {
                                         store.supprimer(item.id)
@@ -85,7 +81,7 @@ struct ArchivesView: View {
                 }
             }
             .navigationTitle("Archives")
-            .searchable(text: $recherche, prompt: "Rechercher un colis livré")
+            .searchable(text: $recherche, prompt: "Rechercher un colis archivé")
         }
     }
 }

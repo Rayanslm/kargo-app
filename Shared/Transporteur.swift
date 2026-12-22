@@ -67,51 +67,190 @@ struct Transporteur: Identifiable, Hashable, Codable {
         return tous.first { $0.id == id } ?? inconnu
     }
 
+    private static let prefixesChronopost: Set<String> = [
+        "XT", "XR", "XW", "XS", "XL", "XA", "XB", "XC", "XD", "XE", "XF", "XG",
+        "XH", "XI", "XJ", "XK", "XM", "XN", "XO", "XP", "XQ", "XY", "XZ", "ET", "EX",
+    ]
+
     static func detecter(_ raw: String) -> Transporteur {
         let code = normaliser(raw)
         guard code.count >= 8 else { return inconnu }
 
-        let regles: [(String, [String])] = [
-            ("ups", ["^1Z[0-9A-Z]{16}$", "^T\\d{10}$"]),
-            ("amazon", ["^TBA\\d{12}$", "^TBC\\d{12}$", "^TBM\\d{12}$", "^FR[A-Z0-9]{10,14}$"]),
-            ("yunexpress", ["^YT\\d{16}$", "^YUN\\d{14,18}$"]),
-            ("cainiao", ["^LP\\d{14,18}$", "^CNFR\\d{10,16}$", "^CN[A-Z]{2}\\d{10,16}$", "^S\\d{15,18}$"]),
-            ("yanwen", ["^YW\\d{12,18}$", "^UV\\d{9}UZ$", "^UD\\d{9}NL$", "^VR\\d{9}YP$"]),
-            ("fourpx", ["^4PX\\d{12,18}$", "^F\\d{15,18}$"]),
-            ("chronopost", ["^(XT|XR|XW|XS|XL|XA|XB|XC|XD|XE|XF|XG|XH|XI|XJ|XK|XM|XN|XO|XP|XQ|XY|XZ|ET|EX)\\d{9}[A-Z]{2}$", "^FR\\d{11}[A-Z]{2}$"]),
-            ("colissimo", ["^[6789][A-Z]\\d{11}$", "^C[A-Z]\\d{9}FR$"]),
-            ("postnl", ["^3S[A-Z0-9]{11,16}$", "^[A-Z]{2}\\d{9}NL$"]),
-            ("usps", ["^(94|93|92|95)\\d{18,20}$", "^[A-Z]{2}\\d{9}US$"]),
-            ("royalmail", ["^[A-Z]{2}\\d{9}GB$"]),
-            ("bpost", ["^3232\\d{18,22}$", "^[A-Z]{2}\\d{9}BE$"]),
-            ("correos", ["^[A-Z]{2}\\d{9}ES$", "^PQ\\d{18,22}$"]),
-            ("poste_italiane", ["^[A-Z]{2}\\d{9}IT$"]),
-            ("swisspost", ["^99\\d{16}$", "^[A-Z]{2}\\d{9}CH$"]),
-            ("canadapost", ["^[A-Z]{2}\\d{9}CA$"]),
-            ("vintedgo", ["^VG[0-9A-Z]{8,16}$", "^VINT[0-9A-Z]{6,14}$", "^H\\d{10,16}$"]),
-            ("dhl_paket", ["^0034\\d{16}$", "^C[YL]\\d{9}DE$"]),
-            ("dhl_express", ["^J{1,2}D\\d{18}$", "^\\d{10}$"]),
-            ("inpost", ["^6\\d{23}$", "^IP\\d{10,16}$"]),
-            ("shein", ["^SH[A-Z]{0,2}\\d{12,16}$", "^G\\d{13,15}$"]),
-            ("jtexpress", ["^JT\\d{12,16}$", "^63\\d{13,15}$"]),
-            ("colisprive", ["^[QC]\\d{11}$", "^5\\d{16}$"]),
-            ("relaiscolis", ["^[A-Z]{1,2}\\d{8,10}RC$", "^RC\\d{8,12}$", "^5\\d{13}$"]),
-            ("evri", ["^H0[0-9A-Z]{14}$", "^\\d{16}$"]),
-            ("dpd", ["^\\d{14}[A-Z]?$"]),
-            ("fedex", ["^\\d{12}$", "^\\d{15}$", "^\\d{20}$", "^DT\\d{12}$"]),
-            ("laposte", ["^[A-Z]{2}\\d{9}[A-Z]{2}$", "^\\d[A-Z]\\d{11}$"]),
-            ("mondialrelay", ["^MR\\d{8,10}$", "^\\d{8}$"]),
-            ("tnt", ["^GE\\d{9}WW$", "^\\d{9}$"]),
-            ("gls", ["^Z\\d{7,10}$", "^\\d{11,12}$"]),
+        if code.range(of: "^[A-Z]{2}\\d{9}FR$", options: .regularExpression) != nil {
+            let prefix = String(code.prefix(2))
+            return trouver(prefixesChronopost.contains(prefix) ? "chronopost" : "colissimo")
+        }
+
+        // Miroir exact de serveur/carriers.py (_ORDERED_RULES)
+        let regles: [(String, String)] = [
+            ("ups", "^1Z[0-9A-Z]{16}$"),
+            ("ups", "^T\\d{10}$"),
+            ("chronopost", "^(XT|XR|XW|XS|XL|XA|XB|XC|XD|XE|XF|XG|XH|XI|XJ|XK|XM|XN|XO|XP|XQ|XY|XZ|ET|EX)\\d{9}[A-Z]{2}$"),
+            ("chronopost", "^FR\\d{11}[A-Z]{2}$"),
+            ("amazon", "^TBA\\d{12}$"),
+            ("amazon", "^TBC\\d{12}$"),
+            ("amazon", "^TBM\\d{12}$"),
+            ("amazon", "^FR[A-Z0-9]{10,12}$"),
+            ("yunexpress", "^YT\\d{16}$"),
+            ("yunexpress", "^YUN\\d{14,18}$"),
+            ("cainiao", "^LP\\d{14,18}$"),
+            ("cainiao", "^CNFR\\d{10,16}$"),
+            ("cainiao", "^CN[A-Z]{2}\\d{10,16}$"),
+            ("cainiao", "^CAINIAO\\d{8,}$"),
+            ("cainiao", "^S\\d{15,18}$"),
+            ("yanwen", "^YW\\d{12,18}$"),
+            ("yanwen", "^UV\\d{9}UZ$"),
+            ("yanwen", "^UD\\d{9}NL$"),
+            ("yanwen", "^VR\\d{9}YP$"),
+            ("colissimo", "^[6789][A-Z]\\d{11}$"),
+            ("colissimo", "^C[A-Z]\\d{9}FR$"),
+            ("fourpx", "^4PX\\d{12,18}$"),
+            ("fourpx", "^F\\d{15,18}$"),
+            ("postnl", "^3S[A-Z0-9]{11,16}$"),
+            ("postnl", "^[A-Z]{2}\\d{9}NL$"),
+            ("usps", "^(94|93|92|95)\\d{18,20}$"),
+            ("usps", "^[A-Z]{2}\\d{9}US$"),
+            ("royalmail", "^[A-Z]{2}\\d{9}GB$"),
+            ("bpost", "^3232\\d{18,22}$"),
+            ("bpost", "^[A-Z]{2}\\d{9}BE$"),
+            ("correos", "^[A-Z]{2}\\d{9}ES$"),
+            ("correos", "^PQ\\d{18,22}$"),
+            ("poste_italiane", "^[A-Z]{2}\\d{9}IT$"),
+            ("swisspost", "^99\\d{16}$"),
+            ("swisspost", "^[A-Z]{2}\\d{9}CH$"),
+            ("canadapost", "^[A-Z]{2}\\d{9}CA$"),
+            ("evri", "^H0[0-9A-Z]{14}$"),
+            ("vintedgo", "^VG[0-9A-Z]{8,16}$"),
+            ("vintedgo", "^VINT[0-9A-Z]{6,14}$"),
+            ("dhl_paket", "^0034\\d{16}$"),
+            ("dhl_paket", "^C[YL]\\d{9}DE$"),
+            ("dhl_express", "^J{1,2}D\\d{18}$"),
+            ("gls", "^Z\\d{7,10}$"),
+            ("inpost", "^6\\d{23}$"),
+            ("inpost", "^IP\\d{10,16}$"),
+            ("shein", "^SH[A-Z]{0,2}\\d{12,16}$"),
+            ("shein", "^G\\d{13,15}$"),
+            ("jtexpress", "^JT\\d{12,16}$"),
+            ("jtexpress", "^63\\d{13,15}$"),
+            ("colisprive", "^[QC]\\d{11}$"),
+            ("colisprive", "^5\\d{16}$"),
+            ("relaiscolis", "^[A-Z]{1,2}\\d{8,10}RC$"),
+            ("relaiscolis", "^RC\\d{8,12}$"),
+            ("relaiscolis", "^5\\d{13}$"),
+            ("mondialrelay", "^MR\\d{8,10}$"),
+            ("tnt", "^GE\\d{9}WW$"),
+            ("fedex", "^DT\\d{12}$"),
+            ("schenker", "^DE\\d{10,16}$"),
+            ("schenker", "^DBS[A-Z0-9]{8,14}$"),
+            ("schenker", "^SC\\d{8,14}$"),
+            ("geodis", "^(?:GEO|GD)[A-Z0-9]{7,14}$"),
+            ("geodis", "^320\\d{9,13}$"),
+            ("vintedgo", "^H[1-9]\\d{9,15}$"),
+            ("evri", "^\\d{16}$"),
+            ("dpd", "^\\d{14}[A-Z]?$"),
+            ("fedex", "^\\d{15}$"),
+            ("fedex", "^\\d{20}$"),
+            ("fedex", "^\\d{12}$"),
+            ("gls", "^\\d{11}$"),
+            ("dhl_express", "^\\d{10}$"),
+            ("laposte", "^[A-Z]{2}\\d{9}[A-Z]{2}$"),
+            ("laposte", "^(1K|1H|1D|2C|2K|2L|3C|3D|3K|3S|4G|4N|5A|5B|5C|5D|5K|5R)\\d{11}$"),
+            ("laposte", "^\\d[A-Z]\\d{11}$"),
+            ("mondialrelay", "^\\d{8}$"),
+            ("tnt", "^\\d{9}$"),
+            ("geodis", "^[A-Z]{2}\\d{10,12}$"),
         ]
 
-        for (id, patterns) in regles {
-            for p in patterns {
-                if code.range(of: p, options: .regularExpression) != nil {
-                    return trouver(id)
-                }
+        for (id, pattern) in regles {
+            if code.range(of: pattern, options: .regularExpression) != nil {
+                return trouver(id)
             }
         }
         return inconnu
+    }
+
+    /// Extrait automatiquement le numéro de suivi et un indice transporteur si la chaîne collée ou scannée est une URL.
+    static func extraireDepuisTexteOuURL(_ raw: String) -> (numero: String, transporteurId: String?) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://"),
+              let components = URLComponents(string: trimmed) else {
+            return (normaliser(trimmed), nil)
+        }
+
+        let host = (components.host ?? "").lowercased()
+        let hostMap: [(String, String)] = [
+            ("chronopost", "chronopost"),
+            ("laposte.fr", "colissimo"),
+            ("mondialrelay", "mondialrelay"),
+            ("relaiscolis", "relaiscolis"),
+            ("colisprive", "colisprive"),
+            ("dpd.", "dpd"),
+            ("gls-group", "gls"),
+            ("ups.com", "ups"),
+            ("fedex.com", "fedex"),
+            ("dhl.de", "dhl_paket"),
+            ("dhl.", "dhl_express"),
+            ("amazon.", "amazon"),
+            ("vintedgo", "vintedgo"),
+            ("cainiao", "cainiao"),
+            ("yuntrack", "yunexpress"),
+            ("yw56", "yanwen"),
+            ("4px", "fourpx"),
+            ("jtexpress", "jtexpress"),
+            ("inpost", "inpost"),
+            ("bpost", "bpost"),
+            ("postnl", "postnl"),
+            ("evri", "evri"),
+            ("tnt.com", "tnt"),
+            ("geodis", "geodis"),
+            ("dbschenker", "schenker"),
+            ("correos", "correos"),
+            ("poste.it", "poste_italiane"),
+            ("post.ch", "swisspost"),
+            ("canadapost", "canadapost"),
+            ("royalmail", "royalmail"),
+            ("usps", "usps"),
+        ]
+        let hint = hostMap.first(where: { host.contains($0.0) })?.1
+
+        let paramKeys: Set<String> = [
+            "code", "tracking", "tracking-id", "trackingnumber", "tracking_number",
+            "tracknum", "trknbr", "numeroexpedition", "listenumeroslt", "mailnolist",
+            "mailnos", "match", "number", "ref", "refnumber", "itemcode", "piececode",
+            "nums", "tlabels", "id", "parcelid", "numcolis", "cons", "b",
+        ]
+        if let items = components.queryItems {
+            for item in items {
+                if paramKeys.contains(item.name.lowercased()), let val = item.value {
+                    let firstPart = val.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " }).first.map(String.init) ?? val
+                    let candidate = normaliser(firstPart)
+                    if candidate.count >= 6 {
+                        let detected = detecter(candidate)
+                        return (candidate, detected.id != "other" ? detected.id : hint)
+                    }
+                }
+            }
+        }
+
+        let pathMarkers = ["tracking", "trace", "parcel", "suivi", "detail", "risultati-spedizioni", "idships"]
+        let segments = components.path.split(separator: "/").map(String.init)
+        for (idx, seg) in segments.enumerated() {
+            if pathMarkers.contains(seg.lowercased()), idx + 1 < segments.count {
+                let candidate = normaliser(segments[idx + 1])
+                if candidate.count >= 6 && candidate.contains(where: \.isNumber) {
+                    let detected = detecter(candidate)
+                    return (candidate, detected.id != "other" ? detected.id : hint)
+                }
+            }
+        }
+        if let last = segments.last {
+            let candidate = normaliser(last)
+            if candidate.count >= 8 && candidate.contains(where: \.isNumber) {
+                let detected = detecter(candidate)
+                return (candidate, detected.id != "other" ? detected.id : hint)
+            }
+        }
+
+        return (normaliser(trimmed), hint)
     }
 }
