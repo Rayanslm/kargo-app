@@ -25,7 +25,6 @@ struct CarteColisView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
                 Map(position: $position, scope: carteScope) {
                     ForEach(geolocalises) { c in
                         let route = c.itineraire
@@ -97,47 +96,11 @@ struct CarteColisView: View {
                 // Aucun contrôle MapKit flottant : sous iOS 26, avec .ignoresSafeArea(edges: .top),
                 // ils se plaçaient sous la barre d'état / la barre de navigation.
                 .mapControls { MapCompass().mapControlVisibility(.hidden) }
-                .ignoresSafeArea(edges: .top)
-
-                if geolocalises.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "map")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                        Text("Aucun colis géolocalisé")
-                            .font(.headline)
-                        Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(20)
-                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
-                    .padding()
-                    .padding(.bottom, 24)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 12) {
-                            ForEach(geolocalises) { c in
-                                carteCarrousel(c)
-                                    .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
-                                    .frame(maxWidth: 340)
-                                    .id(c.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollPosition(id: $selectionId, anchor: .center)
-                    .contentMargins(.horizontal, 20, for: .scrollContent)
-                    .padding(.bottom, 16)
-                    .onChange(of: selectionId) { _, newId in
-                        guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
-                        KargoHaptics.selection()
-                        withAnimation(.snappy(duration: 0.32)) { centrerTrajet(c) }
-                    }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    panneauBas
+                        .padding(.bottom, 8)
                 }
-            }
+                .ignoresSafeArea(edges: .top)
             .overlay(alignment: .topTrailing) {
                 VStack(alignment: .trailing, spacing: 12) {
                     if !geolocalises.isEmpty {
@@ -176,6 +139,46 @@ struct CarteColisView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var panneauBas: some View {
+            if geolocalises.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "map")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text("Aucun colis géolocalisé")
+                        .font(.headline)
+                    Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(20)
+                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                .padding()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(geolocalises) { c in
+                            carteCarrousel(c)
+                                .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
+                                .frame(maxWidth: 340)
+                                .id(c.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $selectionId, anchor: .center)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .onChange(of: selectionId) { _, newId in
+                    guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
+                    KargoHaptics.selection()
+                    withAnimation(.snappy(duration: 0.32)) { centrerTrajet(c) }
+                }
+            }
     }
 
     private func centrerPrecisement(_ c: Colis) {

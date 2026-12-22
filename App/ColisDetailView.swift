@@ -41,6 +41,7 @@ struct ColisDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
     }
 
     private func textePartage(_ c: Colis) -> String {
@@ -376,8 +377,9 @@ struct ColisDetailView: View {
                                 Label(epingle ? "Désépingler" : "Live Activity", systemImage: epingle ? "pin.slash.fill" : "pin.fill")
                                     .labelStyle(ActionRapideLabelStyle())
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(liveManager.estEpingle(c) ? KargoPalette.carmin : nil)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
+                            .tint(liveManager.estEpingle(c) ? KargoPalette.carmin : Color.accentColor)
                         }
 
                         if c.urlOfficielle != nil {
@@ -389,6 +391,7 @@ struct ColisDetailView: View {
                                 .labelStyle(ActionRapideLabelStyle())
                             }
                             .buttonStyle(.glass)
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
                         }
 
                         ShareLink(item: textePartage(c)) {
@@ -396,6 +399,7 @@ struct ColisDetailView: View {
                                 .labelStyle(ActionRapideLabelStyle())
                         }
                         .buttonStyle(.glass)
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
 
                         if let etaDate = c.dateLivraisonPourCalendrier {
                             Button {
@@ -405,6 +409,7 @@ struct ColisDetailView: View {
                                 .labelStyle(ActionRapideLabelStyle())
                             }
                             .buttonStyle(.glass)
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
                             .disabled(ajoutCalendrierEnCours)
                         }
                     }
@@ -699,8 +704,11 @@ struct ColisDetailView: View {
             }
             .padding(.horizontal)
             .padding(.top, 8)
-            .padding(.bottom, 30)
         }
+        .contentMargins(.bottom, 28, for: .scrollContent)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .toolbarBackground(.bar, for: .navigationBar)
+        .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
         .background(KargoGlassBackground())
         .navigationTitle(c.transporteur.nom)
         .refreshable {
@@ -879,9 +887,19 @@ struct ColisDetailView: View {
                         .lineLimit(2)
                 }
                 if detailIAOuvert, !p.resume.isEmpty {
-                    Text(p.resume)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(KargoPalette.indigo)
+                            .fixedSize()
+                        Text(p.resume)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
                 }
                 if !p.etapes.isEmpty || p.conseil != nil || p.historique != nil {
                     Button {
@@ -923,7 +941,8 @@ struct ColisDetailView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .clipped()
+                    .transition(.opacity)
                 }
             } else if chargementIA {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1004,7 +1023,7 @@ private struct ActionRapideLabelStyle: LabelStyle {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 56)
     }
 }

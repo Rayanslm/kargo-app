@@ -430,6 +430,7 @@ struct ColisListView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 28, for: .scrollContent)
             .refreshable {
                 KargoHaptics.impact(.light)
                 await store.rafraichirTout()
@@ -600,11 +601,13 @@ struct ColisListView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(c.nom)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         if liveManager.estEpingle(c) {
                             Image(systemName: "pin.fill")
                                 .font(.caption2)
@@ -641,17 +644,18 @@ struct ColisListView: View {
                 .tint(c.statut.couleur)
                 .animation(animKargo, value: c.progression)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 Text(c.transporteur.nom)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: 12)
+                HStack(spacing: 10) {
                 if let pin = c.codeRetrait, !pin.isEmpty {
                     Label(pin, systemImage: "lock.open.fill")
                         .font(.caption2.monospaced().weight(.semibold))
                         .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Color.accentColor.opacity(0.12), in: .capsule)
                 }
@@ -661,6 +665,7 @@ struct ColisListView: View {
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(c.statut.couleur)
                         .lineLimit(1)
+                }
                 }
             }
         }

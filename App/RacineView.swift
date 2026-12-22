@@ -19,7 +19,7 @@ struct RacineView: View {
                 ReglagesView()
             }
         }
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
             if let bandeau = store.bandeau {
                 Text(bandeau)
                     .font(.subheadline.weight(.medium))
@@ -27,12 +27,12 @@ struct RacineView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .kargoGlassCapsule()
-                    .padding(.top, 8)
-                    .padding(.horizontal, 20)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 68)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: store.bandeau)
+        .animation(.snappy(duration: 0.28), value: store.bandeau)
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             if newValue != nil { onglet = 0 }
         }

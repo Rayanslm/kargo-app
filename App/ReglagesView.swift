@@ -296,6 +296,11 @@ struct ReglagesView: View {
                     Text("Alertes push (app fermée)")
                 } footer: {
                     Text("Le timer systemd du mini-PC vérifie tes colis et Gmail toutes les 15 min et envoie une alerte ntfy/webhook avec le code de retrait dès qu'un colis arrive en relais.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(4)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
                 }
 
                 // Synchro multi-appareils & Export/Import JSON
@@ -455,9 +460,10 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.12")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.14")
                 }
             }
+            .contentMargins(.bottom, 28, for: .scrollContent)
             .navigationTitle("Réglages")
             .onAppear {
                 store.rafraichirFilePreuves()

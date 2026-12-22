@@ -464,7 +464,7 @@ final class KargoStore {
         guard !cibles.isEmpty else {
             await synchroniserMultiAppareils(silencieux: true)
             if !silencieux {
-                afficherBandeau(serveurEnLigne == true ? "Serveur Kargo connecté (\(nomConnexionServeur))." : "Hors ligne — données locales.")
+                if serveurEnLigne != true { afficherBandeau("Hors ligne — données locales.") }
             }
             return
         }
