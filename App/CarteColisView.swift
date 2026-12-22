@@ -9,7 +9,7 @@ struct CarteColisView: View {
     /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
     private var estIPad: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
-    private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 320 : 340) }
+    private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 320 : 360) }
     private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 92 : (estIPad ? 118 : nil) }
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
@@ -168,11 +168,13 @@ struct CarteColisView: View {
                 .padding()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 12) {
+                    LazyHStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
                             carteCarrousel(c)
-                                .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
-                                .frame(maxWidth: largeurMaxCarte, maxHeight: hauteurMaxCarte, alignment: .top)
+                                .containerRelativeFrame(.horizontal) { length, _ in
+                                    min(max(length - 32, 260), largeurMaxCarte)
+                                }
+                                .frame(maxHeight: hauteurMaxCarte, alignment: .top)
                                 .id(c.id)
                         }
                     }
@@ -181,7 +183,7 @@ struct CarteColisView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
-                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .contentMargins(.horizontal, 16, for: .scrollContent)
                 .onChange(of: selectionId) { _, newId in
                     guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
                     KargoHaptics.selection()
@@ -243,7 +245,7 @@ struct CarteColisView: View {
                                     let estActif = selectionId == c.id
                                     let estRelaisPrecis = c.coordonneePointRelais != nil
                                     VStack(alignment: .leading, spacing: 8) {
-                                        HStack {
+                                        HStack(spacing: 10) {
                                             Image(systemName: estRelaisPrecis && c.aUnCodeRetrait ? "lock.open.fill" : c.transporteur.symbole)
                                                 .foregroundStyle(.white)
                                                 .frame(width: 30, height: 30)
@@ -253,11 +255,14 @@ struct CarteColisView: View {
                                                     .font(.subheadline.weight(.semibold))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
+                                                    .truncationMode(.tail)
                                                 Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
                                                     .font(.caption2.monospacedDigit())
                                                     .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.tail)
                                             }
-                                            Spacer()
+                                            Spacer(minLength: 4)
                                             if estRelaisPrecis {
                                                 Image(systemName: "mappin.circle.fill")
                                                     .font(.caption)
@@ -273,19 +278,20 @@ struct CarteColisView: View {
                                         if !estPaysageCompact {
                                         ProgressView(value: min(max(c.progression, 0.05), 1.0))
                                             .tint(c.statut.couleur)
-                                        HStack {
+                                        HStack(spacing: 8) {
                                             Text(c.lieuExactAffiche)
                                                 .font(.caption2.weight(.medium))
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(1)
                                                 .truncationMode(.tail)
-                                            Spacer()
+                                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                                             if estActif, let coord = c.coordonneeActuelle,
                                                let dist = locationManager.distanceFormatee(vers: coord) {
                                                 Label(dist, systemImage: "location.fill")
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(Color.accentColor)
                                                     .lineLimit(1)
+                                                    .fixedSize(horizontal: true, vertical: false)
                                             }
                                             if let eta = c.compteAReboursETA {
                                                 Text(eta)
@@ -304,9 +310,11 @@ struct CarteColisView: View {
                                                 } label: {
                                                     Label("Zoom", systemImage: "scope")
                                                         .font(.caption.weight(.semibold))
+                                                        .lineLimit(1)
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .fixedSize(horizontal: true, vertical: false)
 
                                                 Menu {
                                                     Button {
@@ -322,15 +330,18 @@ struct CarteColisView: View {
                                                 } label: {
                                                     Label("Plans", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                                                         .font(.caption.weight(.semibold))
+                                                        .lineLimit(1)
                                                 }
                                                 .buttonStyle(.bordered)
                                                 .controlSize(.small)
+                                                .fixedSize(horizontal: true, vertical: false)
 
                                                 Button {
                                                     ouvrirDetailId = c.id
                                                 } label: {
                                                     Label("Fiche", systemImage: "arrow.right.circle.fill")
                                                         .font(.caption.weight(.semibold))
+                                                        .lineLimit(1)
                                                         .frame(maxWidth: .infinity)
                                                 }
                                                 .buttonStyle(.borderedProminent)
@@ -338,11 +349,13 @@ struct CarteColisView: View {
                                             }
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(estPaysageCompact ? 10 : 14)
                                     .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
+                                    .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                                            .stroke(estActif ? Color.accentColor : Color.clear, lineWidth: 2)
+                                            .strokeBorder(estActif ? Color.accentColor : Color.clear, lineWidth: 2)
                                     )
                                     .onTapGesture {
                                         KargoHaptics.selection()
