@@ -27,7 +27,7 @@ import ai_predict
 
 HOST = os.environ.get("KARGO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KARGO_PORT", "8795"))
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 TRACK_CACHE_TTL = 300  # 5 minutes
 
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
@@ -108,29 +108,70 @@ _TRACK17_CARRIER_CODES: dict[str, int] = {
     "laposte": 6051,
     "colissimo": 6051,
     "chronopost": 6021,
+    "shop2shop": 6021,
+    "pickup": 6051,
     "mondialrelay": 100024,
+    "relaiscolis": 100060,
     "colisprive": 100072,
+    "vintedgo": 100765,
+    "cchezvous": 100297,
+    "heppner": 100523,
+    "geodis": 100111,
+    "schenker": 100054,
     "dpd": 100007,
     "gls": 100005,
     "ups": 100002,
     "fedex": 100003,
     "dhl_express": 100001,
     "dhl_paket": 7041,
+    "dhl_ecommerce": 7047,
     "bpost": 2061,
     "postnl": 14041,
     "usps": 21051,
     "royalmail": 11031,
+    "parcelforce": 11032,
+    "yodel": 100017,
     "canadapost": 3041,
+    "purolator": 100010,
     "correos": 19061,
+    "correos_express": 100105,
+    "seur": 100051,
+    "mrw": 100090,
+    "nacex": 100142,
     "poste_italiane": 9041,
+    "brt": 100026,
+    "sda": 100027,
     "swisspost": 19081,
+    "austrian_post": 1051,
+    "ctt": 16041,
+    "anpost": 9021,
+    "postnord": 19091,
+    "post_lu": 12071,
+    "poczta_polska": 16031,
+    "packeta": 100253,
     "tnt": 100004,
     "evri": 100018,
+    "hermes_de": 100031,
     "inpost": 100043,
+    "aramex": 100006,
+    "auspost": 1151,
+    "japanpost": 10041,
+    "landmark": 100074,
+    "asendia": 100057,
+    "spring_gds": 100112,
     "cainiao": 190271,
     "yunexpress": 190008,
     "yanwen": 190012,
     "fourpx": 190094,
+    "sunyou": 190072,
+    "cne": 190106,
+    "chinapost": 3011,
+    "singpost": 19011,
+    "hongkongpost": 8011,
+    "koreapost": 11051,
+    "sfexpress": 100012,
+    "wanb": 190375,
+    "ubi": 190122,
 }
 
 
@@ -593,7 +634,7 @@ def track_parcel(raw_number: str, carrier_id: Optional[str] = None, force: bool 
     url = tracking_url(num, cid)
     live = None
 
-    if cid in ("cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress"):
+    if cid in ("cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress", "sunyou", "cne", "chinapost", "singpost", "sfexpress", "wanb", "temu", "ubi", "hongkongpost"):
         live = _track_cainiao(num)
     elif cid == "bpost":
         live = _track_bpost(num)
@@ -601,9 +642,9 @@ def track_parcel(raw_number: str, carrier_id: Optional[str] = None, force: bool 
         live = _track_postnl(num)
     elif cid == "inpost":
         live = _track_inpost(num)
-    elif cid == "chronopost":
+    elif cid in ("chronopost", "shop2shop"):
         live = _track_laposte_api(num) or _track_chronopost(num)
-    elif cid in ("colissimo", "laposte"):
+    elif cid in ("colissimo", "laposte", "pickup"):
         live = _track_laposte_api(num) or _track_cainiao(num)
     elif cid == "gls":
         live = _track_gls(num)

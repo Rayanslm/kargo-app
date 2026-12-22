@@ -507,7 +507,7 @@ struct ReglagesView: View {
         chargerEtatWatcherLocal()
         if store.serveurEnLigne == true {
             KargoHaptics.success()
-            etatServeurTexte = "Connecté à kargo-server via \(store.nomConnexionServeur) (33 transporteurs prêts)."
+            etatServeurTexte = "Connecté à kargo-server via \(store.nomConnexionServeur) (\(Transporteur.tous.count) transporteurs prêts)."
         } else {
             KargoHaptics.error()
             etatServeurTexte = "Serveur injoignable. Vérifie Tailscale ou ton réseau Wi-Fi."

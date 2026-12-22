@@ -108,18 +108,17 @@ struct AjouterColisView: View {
                 } header: {
                     Text("Code ou URL de suivi")
                 } footer: {
-                    Text("Colle un numéro ou un lien de suivi complet — auto-détection parmi 33 transporteurs.")
+                    Text("Colle un numéro ou un lien de suivi complet — auto-détection parmi \(Transporteur.tous.count) transporteurs.")
                 }
 
                 Section("Détails (optionnels)") {
                     TextField("Nom du colis (ex. AirPods, Veste Nike)", text: $nom)
                     TextField("Boutique / marchand (ex. Amazon, Vinted)", text: $marchand)
-                    Picker("Transporteur", selection: $transporteurId) {
-                        Text("Détection automatique").tag("auto")
-                        ForEach(Transporteur.tous) { tr in
-                            Text("\(tr.nom) (\(tr.pays))").tag(tr.id)
-                        }
-                    }
+                    TransporteurPickerRow(
+                        selection: $transporteurId,
+                        autoriserAuto: true,
+                        detecteAuto: numero.count >= 8 ? Transporteur.detecter(numero) : nil
+                    )
                 }
 
                 Section("Retour (optionnel)") {

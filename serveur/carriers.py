@@ -1,9 +1,10 @@
-"""Catalogue de 33 transporteurs et auto-détection par numéro de suivi."""
+"""Catalogue de 73 transporteurs (France, Europe, International & Asie) et auto-détection par numéro de suivi."""
 from __future__ import annotations
 import re
 from typing import Optional
 
 CARRIERS: list[dict] = [
+    # --- International / Express ---
     {
         "id": "ups",
         "name": "UPS",
@@ -12,6 +13,7 @@ CARRIERS: list[dict] = [
         "patterns": [r"^1Z[0-9A-Z]{16}$", r"^T\d{10}$"],
         "priority": 100,
     },
+    # --- France ---
     {
         "id": "chronopost",
         "name": "Chronopost",
@@ -24,6 +26,22 @@ CARRIERS: list[dict] = [
         "priority": 99,
     },
     {
+        "id": "shop2shop",
+        "name": "Shop2Shop",
+        "country": "FR",
+        "url": "https://www.chronoshop2shop.fr/fr/suivi-colis?listeNumerosLT={num}",
+        "patterns": [r"^S2S\d{9,14}$", r"^2S\d{11,13}$"],
+        "priority": 97,
+    },
+    {
+        "id": "pickup",
+        "name": "Pickup (La Poste)",
+        "country": "FR",
+        "url": "https://www.laposte.fr/outils/suivre-vos-envois?code={num}",
+        "patterns": [r"^PU\d{9,14}$", r"^PKP\d{8,14}$"],
+        "priority": 97,
+    },
+    {
         "id": "amazon",
         "name": "Amazon Logistics",
         "country": "INT",
@@ -31,6 +49,7 @@ CARRIERS: list[dict] = [
         "patterns": [r"^TBA\d{12}$", r"^TBC\d{12}$", r"^TBM\d{12}$", r"^FR[A-Z0-9]{10,12}$"],
         "priority": 96,
     },
+    # --- Asie / E-commerce ---
     {
         "id": "yunexpress",
         "name": "YunExpress",
@@ -56,14 +75,59 @@ CARRIERS: list[dict] = [
         "priority": 93,
     },
     {
+        "id": "sunyou",
+        "name": "SunYou",
+        "country": "CN",
+        "url": "https://www.sypost.net/search?orderNo={num}",
+        "patterns": [r"^SY[A-Z]{1,2}\d{9,12}$", r"^SY\d{11,14}$"],
+        "priority": 93,
+    },
+    {
+        "id": "cne",
+        "name": "CNE Express",
+        "country": "CN",
+        "url": "https://www.cne.com/en/tracking?no={num}",
+        "patterns": [r"^3A5V\d{9,12}$", r"^CNE\d{10,16}$"],
+        "priority": 93,
+    },
+    {
+        "id": "sfexpress",
+        "name": "SF Express",
+        "country": "CN",
+        "url": "https://www.sf-international.com/us/en/dynamic_function/waybill/#search/bill-number/{num}",
+        "patterns": [r"^SF\d{12,15}$"],
+        "priority": 93,
+    },
+    {
+        "id": "wanb",
+        "name": "Wanb Express",
+        "country": "CN",
+        "url": "https://www.wanbexpress.com/tracking?trackingNumber={num}",
+        "patterns": [r"^WNBAA\d{10,14}$", r"^WB\d{12,16}$"],
+        "priority": 93,
+    },
+    {
+        "id": "temu",
+        "name": "Temu / GOFO Express",
+        "country": "CN",
+        "url": "https://www.17track.net/fr/track?nums={num}",
+        "patterns": [r"^GF\d{12,18}$", r"^GOFO\d{10,16}$", r"^TEMU\d{8,16}$"],
+        "priority": 93,
+    },
+    {
+        "id": "ubi",
+        "name": "UBI Smart Parcel",
+        "country": "CN",
+        "url": "https://www.17track.net/fr/track?nums={num}",
+        "patterns": [r"^UBI\d{10,16}$"],
+        "priority": 92,
+    },
+    {
         "id": "colissimo",
         "name": "Colissimo",
         "country": "FR",
         "url": "https://www.laposte.fr/outils/suivre-vos-envois?code={num}",
-        "patterns": [
-            r"^[6789][A-Z]\d{11}$",
-            r"^C[A-Z]\d{9}FR$",
-        ],
+        "patterns": [r"^[6789][A-Z]\d{11}$", r"^C[A-Z]\d{9}FR$"],
         "priority": 92,
     },
     {
@@ -74,12 +138,21 @@ CARRIERS: list[dict] = [
         "patterns": [r"^4PX\d{12,18}$", r"^F\d{15,18}$"],
         "priority": 91,
     },
+    # --- Europe & Postes nationales (UPU S10 disjoints) ---
     {
         "id": "postnl",
         "name": "PostNL",
         "country": "NL",
         "url": "https://postnl.nl/tracktrace/?B={num}&D=FR",
         "patterns": [r"^3S[A-Z0-9]{11,16}$", r"^[A-Z]{2}\d{9}NL$"],
+        "priority": 90,
+    },
+    {
+        "id": "dhl_ecommerce",
+        "name": "DHL eCommerce",
+        "country": "INT",
+        "url": "https://webtrack.dhlglobalmail.com/?trackingnumber={num}",
+        "patterns": [r"^GM\d{16,20}$", r"^(LX|RX)\d{9}DE$"],
         "priority": 90,
     },
     {
@@ -96,6 +169,22 @@ CARRIERS: list[dict] = [
         "country": "GB",
         "url": "https://www.royalmail.com/track-your-item#/tracking-results/{num}",
         "patterns": [r"^[A-Z]{2}\d{9}GB$"],
+        "priority": 89,
+    },
+    {
+        "id": "parcelforce",
+        "name": "Parcelforce",
+        "country": "GB",
+        "url": "https://www.parcelforce.com/track-trace?trackNumber={num}",
+        "patterns": [r"^PF\d{9,14}$", r"^PB[A-Z]{2}\d{9,11}$", r"^[A-Z]{2}\d{7}GB$"],
+        "priority": 89,
+    },
+    {
+        "id": "yodel",
+        "name": "Yodel",
+        "country": "GB",
+        "url": "https://www.yodel.co.uk/track/{num}",
+        "patterns": [r"^JD00022\d{11,13}$", r"^YDL\d{10,14}$"],
         "priority": 89,
     },
     {
@@ -139,11 +228,107 @@ CARRIERS: list[dict] = [
         "priority": 89,
     },
     {
+        "id": "austrian_post",
+        "name": "Österreichische Post",
+        "country": "AT",
+        "url": "https://www.post.at/en/s/track-and-trace-search?pnum1={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}AT$", r"^10\d{20}$"],
+        "priority": 89,
+    },
+    {
+        "id": "ctt",
+        "name": "CTT (Portugal)",
+        "country": "PT",
+        "url": "https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}PT$"],
+        "priority": 89,
+    },
+    {
+        "id": "anpost",
+        "name": "An Post",
+        "country": "IE",
+        "url": "https://www.anpost.com/Post-Parcels/Track/History?item={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}IE$"],
+        "priority": 89,
+    },
+    {
+        "id": "postnord",
+        "name": "PostNord",
+        "country": "SE",
+        "url": "https://tracking.postnord.com/tracking.html?id={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}(SE|DK|NO)$"],
+        "priority": 89,
+    },
+    {
+        "id": "post_lu",
+        "name": "POST Luxembourg",
+        "country": "LU",
+        "url": "https://www.trackandtrace.lu/homepage.htm?id={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}LU$"],
+        "priority": 89,
+    },
+    {
+        "id": "poczta_polska",
+        "name": "Poczta Polska",
+        "country": "PL",
+        "url": "https://emonitoring.poczta-polska.pl/?numer={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}PL$"],
+        "priority": 89,
+    },
+    {
+        "id": "auspost",
+        "name": "Australia Post",
+        "country": "AU",
+        "url": "https://auspost.com.au/mypost/track/#/details/{num}",
+        "patterns": [r"^[A-Z]{2}\d{9}AU$"],
+        "priority": 89,
+    },
+    {
+        "id": "japanpost",
+        "name": "Japan Post",
+        "country": "JP",
+        "url": "https://trackings.post.japanpost.jp/services/srv/search/?requestNo1={num}&locale=en",
+        "patterns": [r"^[A-Z]{2}\d{9}JP$"],
+        "priority": 89,
+    },
+    {
+        "id": "chinapost",
+        "name": "China Post",
+        "country": "CN",
+        "url": "https://www.17track.net/fr/track?nums={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}CN$"],
+        "priority": 89,
+    },
+    {
+        "id": "singpost",
+        "name": "Singapore Post",
+        "country": "SG",
+        "url": "https://www.singpost.com/track-items?tracking_number={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}SG$"],
+        "priority": 89,
+    },
+    {
+        "id": "hongkongpost",
+        "name": "Hong Kong Post",
+        "country": "HK",
+        "url": "https://webapp.hongkongpost.hk/en/mail_tracking/index.html?item={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}HK$"],
+        "priority": 89,
+    },
+    {
+        "id": "koreapost",
+        "name": "Korea Post",
+        "country": "KR",
+        "url": "https://service.epost.go.kr/trace.RetrieveEmsRigiTraceList.comm?POST_CODE={num}",
+        "patterns": [r"^[A-Z]{2}\d{9}KR$"],
+        "priority": 89,
+    },
+    {
         "id": "vintedgo",
         "name": "Vinted Go",
         "country": "EU",
         "url": "https://vintedgo.com/fr/tracking/{num}",
-        "patterns": [r"^VG[0-9A-Z]{8,16}$", r"^VINT[0-9A-Z]{6,14}$", r"^H[1-9]\d{9,15}$"],
+        "patterns": [r"^VG[0-9A-Z]{8,16}$", r"^VINT[0-9A-Z]{6,14}$", r"^H\d{10,16}$"],
         "priority": 88,
     },
     {
@@ -153,14 +338,6 @@ CARRIERS: list[dict] = [
         "url": "https://www.dhl.de/en/privatkunden/pakete-empfangen/verfolgen.html?piececode={num}",
         "patterns": [r"^0034\d{16}$", r"^C[YL]\d{9}DE$"],
         "priority": 87,
-    },
-    {
-        "id": "dhl_express",
-        "name": "DHL Express",
-        "country": "INT",
-        "url": "https://www.dhl.com/fr-fr/home/tracking.html?tracking-id={num}",
-        "patterns": [r"^J{1,2}D\d{18}$", r"^\d{10}$"],
-        "priority": 70,
     },
     {
         "id": "inpost",
@@ -199,40 +376,160 @@ CARRIERS: list[dict] = [
         "name": "Relais Colis",
         "country": "FR",
         "url": "https://www.relaiscolis.com/suivi-de-colis/?code={num}",
-        "patterns": [r"^[A-Z]{1,2}\d{8,10}RC$", r"^RC\d{8,12}$", r"^5\d{13}$"],
+        "patterns": [r"^[A-Z]{1,2}\d{8,10}RC$", r"^RC\d{8,12}$", r"^\d{10}[A-Z]{2}$"],
         "priority": 82,
     },
     {
+        "id": "landmark",
+        "name": "Landmark Global",
+        "country": "INT",
+        "url": "https://track.landmarkglobal.com/?trck={num}",
+        "patterns": [r"^LTN\d{8,12}N\d?$"],
+        "priority": 81,
+    },
+    {
+        "id": "asendia",
+        "name": "Asendia",
+        "country": "INT",
+        "url": "https://a1.asendiausa.com/tracking/?trackingnumber={num}",
+        "patterns": [r"^A[A-Z]\d{9,14}AS$", r"^ASE\d{10,16}$"],
+        "priority": 81,
+    },
+    {
+        "id": "spring_gds",
+        "name": "Spring GDS",
+        "country": "EU",
+        "url": "https://www.mailingtechnology.com/tracking/?tn={num}",
+        "patterns": [r"^SPR\d{10,16}$"],
+        "priority": 81,
+    },
+    {
+        "id": "packeta",
+        "name": "Packeta / Zásilkovna",
+        "country": "EU",
+        "url": "https://tracking.packeta.com/fr/?id={num}",
+        "patterns": [r"^PKT\d{8,14}$", r"^P\d{10}Z$"],
+        "priority": 80,
+    },
+    {
+        "id": "seur",
+        "name": "SEUR",
+        "country": "ES",
+        "url": "https://www.seur.com/livetracking/?segOnlineIdentificador={num}",
+        "patterns": [r"^SEUR\d{8,14}$"],
+        "priority": 80,
+    },
+    {
+        "id": "mrw",
+        "name": "MRW",
+        "country": "ES",
+        "url": "https://www.mrw.es/seguimiento_envios/MRW_resultados_consultas.asp?modo=nacional&envio={num}",
+        "patterns": [r"^MRW\d{8,14}$"],
+        "priority": 80,
+    },
+    {
+        "id": "correos_express",
+        "name": "Correos Express",
+        "country": "ES",
+        "url": "https://s.correosexpress.com/c?n={num}",
+        "patterns": [r"^CEX\d{10,16}$", r"^323\d{13}$"],
+        "priority": 80,
+    },
+    {
+        "id": "nacex",
+        "name": "Nacex",
+        "country": "ES",
+        "url": "https://www.nacex.es/irSeguimiento.do?agencia_origen=&numero_albaran={num}",
+        "patterns": [r"^NX\d{10,14}$"],
+        "priority": 80,
+    },
+    {
+        "id": "brt",
+        "name": "BRT (Bartolini)",
+        "country": "IT",
+        "url": "https://vas.brt.it/vas/sped_det_show.hsm?referer=sped_numspe_par.htm&Nspediz={num}",
+        "patterns": [r"^BRT\d{10,16}$"],
+        "priority": 80,
+    },
+    {
+        "id": "sda",
+        "name": "SDA Express",
+        "country": "IT",
+        "url": "https://www.sda.it/wps/portal/Servizi_online/dettaglio-spedizione?locale=en&tracing.letteraVettura={num}",
+        "patterns": [r"^SDA\d{10,14}$", r"^28\d{11}$"],
+        "priority": 80,
+    },
+    {
+        "id": "aramex",
+        "name": "Aramex",
+        "country": "INT",
+        "url": "https://www.aramex.com/track/results?ShipmentNumber={num}",
+        "patterns": [r"^ARX\d{9,14}$"],
+        "priority": 80,
+    },
+    {
+        "id": "purolator",
+        "name": "Purolator",
+        "country": "CA",
+        "url": "https://www.purolator.com/en/shipping/tracker?pin={num}",
+        "patterns": [r"^PUR\d{9,14}$", r"^329\d{9}$"],
+        "priority": 80,
+    },
+    {
+        "id": "cchezvous",
+        "name": "Vir / C Chez Vous",
+        "country": "FR",
+        "url": "https://www.cchezvous.com/suivi-colis/?ref={num}",
+        "patterns": [r"^CCV\d{8,14}$", r"^VIR\d{8,14}$"],
+        "priority": 79,
+    },
+    {
+        "id": "heppner",
+        "name": "Heppner",
+        "country": "FR",
+        "url": "https://www.heppner-group.com/fr/suivi-de-colis/?ref={num}",
+        "patterns": [r"^HEP\d{8,14}$"],
+        "priority": 79,
+    },
+    {
+        "id": "stuart",
+        "name": "Stuart",
+        "country": "FR",
+        "url": "https://stuart.com/fr/",
+        "patterns": [r"^STU\d{8,14}$"],
+        "priority": 79,
+    },
+    {
+        "id": "urby",
+        "name": "Urby",
+        "country": "FR",
+        "url": "https://www.urby.fr/",
+        "patterns": [r"^URB\d{8,14}$"],
+        "priority": 79,
+    },
+    {
         "id": "evri",
-        "name": "Evri / Hermes",
+        "name": "Evri / Hermes UK",
         "country": "GB",
         "url": "https://www.evri.com/track/parcel/{num}",
-        "patterns": [r"^H0[0-9A-Z]{14}$", r"^\d{16}$"],
+        "patterns": [r"^H0[0-9A-Z]{14}$", r"^T00[0-9A-Z]{13}$"],
         "priority": 75,
     },
     {
-        "id": "dpd",
-        "name": "DPD",
-        "country": "EU",
-        "url": "https://trace.dpd.fr/fr/trace/{num}",
-        "patterns": [r"^\d{14}[A-Z]?$"],
-        "priority": 66,
+        "id": "hermes_de",
+        "name": "Hermes DE",
+        "country": "DE",
+        "url": "https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation#{num}",
+        "patterns": [r"^HERMES\d{8,14}$", r"^H\d{17,19}$"],
+        "priority": 74,
     },
     {
-        "id": "schenker",
-        "name": "DB Schenker",
-        "country": "EU",
-        "url": "https://www.dbschenker.com/app/tracking-public/?refNumber={num}",
-        "patterns": [r"^DE\d{10,16}$", r"^DBS[A-Z0-9]{8,14}$", r"^SC\d{8,14}$"],
-        "priority": 65,
-    },
-    {
-        "id": "fedex",
-        "name": "FedEx",
+        "id": "dhl_express",
+        "name": "DHL Express",
         "country": "INT",
-        "url": "https://www.fedex.com/fedextrack/?trknbr={num}",
-        "patterns": [r"^DT\d{12}$", r"^\d{15}$", r"^\d{20}$", r"^\d{12}$"],
-        "priority": 62,
+        "url": "https://www.dhl.com/fr-fr/home/tracking.html?tracking-id={num}",
+        "patterns": [r"^J{1,2}D\d{18}$", r"^\d{10}$"],
+        "priority": 70,
     },
     {
         "id": "gls",
@@ -241,6 +538,30 @@ CARRIERS: list[dict] = [
         "url": "https://gls-group.com/FR/fr/suivi-colis?match={num}",
         "patterns": [r"^Z\d{7,10}$", r"^\d{11}$"],
         "priority": 68,
+    },
+    {
+        "id": "dpd",
+        "name": "DPD",
+        "country": "EU",
+        "url": "https://trace.dpd.fr/fr/trace/{num}",
+        "patterns": [r"^\d{14}$"],
+        "priority": 66,
+    },
+    {
+        "id": "schenker",
+        "name": "DB Schenker",
+        "country": "EU",
+        "url": "https://www.dbschenker.com/app/tracking-public/?refNumber={num}",
+        "patterns": [r"^DB[A-Z0-9]{8,14}$", r"^SCH\d{8,14}$", r"^\d{18}$"],
+        "priority": 65,
+    },
+    {
+        "id": "fedex",
+        "name": "FedEx",
+        "country": "INT",
+        "url": "https://www.fedex.com/fedextrack/?trknbr={num}",
+        "patterns": [r"^\d{12}$", r"^\d{15}$", r"^\d{20}$", r"^DT\d{12}$"],
+        "priority": 62,
     },
     {
         "id": "laposte",
@@ -282,12 +603,16 @@ CARRIERS: list[dict] = [
 
 CARRIER_BY_ID = {c["id"]: c for c in CARRIERS}
 
-# Règles ordonnées par précision pour éviter toute collision (ex: Chronopost FR... vs Amazon, Evri H0... vs Vinted Go, GLS 11 ch. vs FedEx 12 ch.)
+# Règles ordonnées par précision pour éviter toute collision
 _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("ups", re.compile(r"^1Z[0-9A-Z]{16}$")),
     ("ups", re.compile(r"^T\d{10}$")),
     ("chronopost", re.compile(r"^(XT|XR|XW|XS|XL|XA|XB|XC|XD|XE|XF|XG|XH|XI|XJ|XK|XM|XN|XO|XP|XQ|XY|XZ|ET|EX)\d{9}[A-Z]{2}$")),
     ("chronopost", re.compile(r"^FR\d{11}[A-Z]{2}$")),
+    ("shop2shop", re.compile(r"^S2S\d{9,14}$")),
+    ("shop2shop", re.compile(r"^2S\d{11,13}$")),
+    ("pickup", re.compile(r"^PU\d{9,14}$")),
+    ("pickup", re.compile(r"^PKP\d{8,14}$")),
     ("amazon", re.compile(r"^TBA\d{12}$")),
     ("amazon", re.compile(r"^TBC\d{12}$")),
     ("amazon", re.compile(r"^TBM\d{12}$")),
@@ -303,15 +628,33 @@ _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("yanwen", re.compile(r"^UV\d{9}UZ$")),
     ("yanwen", re.compile(r"^UD\d{9}NL$")),
     ("yanwen", re.compile(r"^VR\d{9}YP$")),
+    ("sunyou", re.compile(r"^SY[A-Z]{1,2}\d{9,12}$")),
+    ("sunyou", re.compile(r"^SY\d{11,14}$")),
+    ("cne", re.compile(r"^3A5V\d{9,12}$")),
+    ("cne", re.compile(r"^CNE\d{10,16}$")),
+    ("sfexpress", re.compile(r"^SF\d{12,15}$")),
+    ("wanb", re.compile(r"^WNBAA\d{10,14}$")),
+    ("wanb", re.compile(r"^WB\d{12,16}$")),
+    ("temu", re.compile(r"^GF\d{12,18}$")),
+    ("temu", re.compile(r"^GOFO\d{10,16}$")),
+    ("temu", re.compile(r"^TEMU\d{8,16}$")),
+    ("ubi", re.compile(r"^UBI\d{10,16}$")),
     ("colissimo", re.compile(r"^[6789][A-Z]\d{11}$")),
     ("colissimo", re.compile(r"^C[A-Z]\d{9}FR$")),
     ("fourpx", re.compile(r"^4PX\d{12,18}$")),
     ("fourpx", re.compile(r"^F\d{15,18}$")),
     ("postnl", re.compile(r"^3S[A-Z0-9]{11,16}$")),
     ("postnl", re.compile(r"^[A-Z]{2}\d{9}NL$")),
+    ("dhl_ecommerce", re.compile(r"^GM\d{16,20}$")),
+    ("dhl_ecommerce", re.compile(r"^(LX|RX)\d{9}DE$")),
     ("usps", re.compile(r"^(94|93|92|95)\d{18,20}$")),
     ("usps", re.compile(r"^[A-Z]{2}\d{9}US$")),
+    ("parcelforce", re.compile(r"^PF\d{9,14}$")),
+    ("parcelforce", re.compile(r"^PB[A-Z]{2}\d{9,11}$")),
+    ("parcelforce", re.compile(r"^[A-Z]{2}\d{7}GB$")),
     ("royalmail", re.compile(r"^[A-Z]{2}\d{9}GB$")),
+    ("yodel", re.compile(r"^JD00022\d{11,13}$")),
+    ("yodel", re.compile(r"^YDL\d{10,14}$")),
     ("bpost", re.compile(r"^3232\d{18,22}$")),
     ("bpost", re.compile(r"^[A-Z]{2}\d{9}BE$")),
     ("correos", re.compile(r"^[A-Z]{2}\d{9}ES$")),
@@ -320,7 +663,23 @@ _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("swisspost", re.compile(r"^99\d{16}$")),
     ("swisspost", re.compile(r"^[A-Z]{2}\d{9}CH$")),
     ("canadapost", re.compile(r"^[A-Z]{2}\d{9}CA$")),
+    ("austrian_post", re.compile(r"^[A-Z]{2}\d{9}AT$")),
+    ("austrian_post", re.compile(r"^10\d{20}$")),
+    ("ctt", re.compile(r"^[A-Z]{2}\d{9}PT$")),
+    ("anpost", re.compile(r"^[A-Z]{2}\d{9}IE$")),
+    ("postnord", re.compile(r"^[A-Z]{2}\d{9}(SE|DK|NO)$")),
+    ("post_lu", re.compile(r"^[A-Z]{2}\d{9}LU$")),
+    ("poczta_polska", re.compile(r"^[A-Z]{2}\d{9}PL$")),
+    ("auspost", re.compile(r"^[A-Z]{2}\d{9}AU$")),
+    ("japanpost", re.compile(r"^[A-Z]{2}\d{9}JP$")),
+    ("chinapost", re.compile(r"^[A-Z]{2}\d{9}CN$")),
+    ("singpost", re.compile(r"^[A-Z]{2}\d{9}SG$")),
+    ("hongkongpost", re.compile(r"^[A-Z]{2}\d{9}HK$")),
+    ("koreapost", re.compile(r"^[A-Z]{2}\d{9}KR$")),
     ("evri", re.compile(r"^H0[0-9A-Z]{14}$")),
+    ("evri", re.compile(r"^T00[0-9A-Z]{13}$")),
+    ("hermes_de", re.compile(r"^HERMES\d{8,14}$")),
+    ("hermes_de", re.compile(r"^H\d{17,19}$")),
     ("vintedgo", re.compile(r"^VG[0-9A-Z]{8,16}$")),
     ("vintedgo", re.compile(r"^VINT[0-9A-Z]{6,14}$")),
     ("dhl_paket", re.compile(r"^0034\d{16}$")),
@@ -337,77 +696,111 @@ _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("colisprive", re.compile(r"^5\d{16}$")),
     ("relaiscolis", re.compile(r"^[A-Z]{1,2}\d{8,10}RC$")),
     ("relaiscolis", re.compile(r"^RC\d{8,12}$")),
-    ("relaiscolis", re.compile(r"^5\d{13}$")),
+    ("relaiscolis", re.compile(r"^\d{10}[A-Z]{2}$")),
+    ("landmark", re.compile(r"^LTN\d{8,12}N\d?$")),
+    ("asendia", re.compile(r"^A[A-Z]\d{9,14}AS$")),
+    ("asendia", re.compile(r"^ASE\d{10,16}$")),
+    ("spring_gds", re.compile(r"^SPR\d{10,16}$")),
+    ("packeta", re.compile(r"^PKT\d{8,14}$")),
+    ("packeta", re.compile(r"^P\d{10}Z$")),
+    ("seur", re.compile(r"^SEUR\d{8,14}$")),
+    ("mrw", re.compile(r"^MRW\d{8,14}$")),
+    ("correos_express", re.compile(r"^CEX\d{10,16}$")),
+    ("correos_express", re.compile(r"^323\d{13}$")),
+    ("nacex", re.compile(r"^NX\d{10,14}$")),
+    ("brt", re.compile(r"^BRT\d{10,16}$")),
+    ("sda", re.compile(r"^SDA\d{10,14}$")),
+    ("sda", re.compile(r"^28\d{11}$")),
+    ("aramex", re.compile(r"^ARX\d{9,14}$")),
+    ("purolator", re.compile(r"^PUR\d{9,14}$")),
+    ("purolator", re.compile(r"^329\d{9}$")),
+    ("cchezvous", re.compile(r"^CCV\d{8,14}$")),
+    ("cchezvous", re.compile(r"^VIR\d{8,14}$")),
+    ("heppner", re.compile(r"^HEP\d{8,14}$")),
+    ("stuart", re.compile(r"^STU\d{8,14}$")),
+    ("urby", re.compile(r"^URB\d{8,14}$")),
+    ("vintedgo", re.compile(r"^H\d{10,16}$")),
+    ("fedex", re.compile(r"^DT\d{12}$")),
+    ("schenker", re.compile(r"^DB[A-Z0-9]{8,14}$")),
+    ("schenker", re.compile(r"^SCH\d{8,14}$")),
     ("mondialrelay", re.compile(r"^MR\d{8,10}$")),
     ("tnt", re.compile(r"^GE\d{9}WW$")),
-    ("fedex", re.compile(r"^DT\d{12}$")),
-    ("schenker", re.compile(r"^DE\d{10,16}$")),
-    ("schenker", re.compile(r"^DBS[A-Z0-9]{8,14}$")),
-    ("schenker", re.compile(r"^SC\d{8,14}$")),
     ("geodis", re.compile(r"^(?:GEO|GD)[A-Z0-9]{7,14}$")),
     ("geodis", re.compile(r"^320\d{9,13}$")),
-    ("vintedgo", re.compile(r"^H[1-9]\d{9,15}$")),
-    ("evri", re.compile(r"^\d{16}$")),
-    ("dpd", re.compile(r"^\d{14}[A-Z]?$")),
-    ("fedex", re.compile(r"^\d{15}$")),
-    ("fedex", re.compile(r"^\d{20}$")),
-    ("fedex", re.compile(r"^\d{12}$")),
-    ("gls", re.compile(r"^\d{11}$")),
-    ("dhl_express", re.compile(r"^\d{10}$")),
-    ("laposte", re.compile(r"^[A-Z]{2}\d{9}[A-Z]{2}$")),
     ("laposte", re.compile(r"^(1K|1H|1D|2C|2K|2L|3C|3D|3K|3S|4G|4N|5A|5B|5C|5D|5K|5R)\d{11}$")),
     ("laposte", re.compile(r"^\d[A-Z]\d{11}$")),
-    ("mondialrelay", re.compile(r"^\d{8}$")),
+    ("laposte", re.compile(r"^[A-Z]{2}\d{9}[A-Z]{2}$")),
+    ("dhl_express", re.compile(r"^\d{10}$")),
+    ("gls", re.compile(r"^\d{11}$")),
+    ("dpd", re.compile(r"^\d{14}$")),
+    ("fedex", re.compile(r"^\d{12}$")),
+    ("fedex", re.compile(r"^\d{15}$")),
+    ("fedex", re.compile(r"^\d{20}$")),
+    ("schenker", re.compile(r"^\d{18}$")),
     ("tnt", re.compile(r"^\d{9}$")),
+    ("mondialrelay", re.compile(r"^\d{8}$")),
     ("geodis", re.compile(r"^[A-Z]{2}\d{10,12}$")),
 ]
 
-_CHRONO_PREFIXES = {
-    "XT", "XR", "XW", "XS", "XL", "XA", "XB", "XC", "XD", "XE", "XF", "XG",
-    "XH", "XI", "XJ", "XK", "XM", "XN", "XO", "XP", "XQ", "XY", "XZ", "ET", "EX",
-}
-
-_FALLBACK = {
-    "id": "other",
-    "name": "Autre transporteur",
-    "country": "INT",
-    "url": "https://www.17track.net/fr/track?nums={num}",
-    "patterns": [],
-    "priority": 0,
-}
-
 
 def normalize_number(raw: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]", "", raw or "").upper()
-
-
-def get_carrier(carrier_id: Optional[str]) -> dict:
-    if not carrier_id:
-        return _FALLBACK
-    return CARRIER_BY_ID.get(carrier_id.lower().strip(), _FALLBACK)
+    return re.sub(r"[^A-Za-z0-9]", "", (raw or "")).upper()
 
 
 def detect_carrier(raw_number: str) -> dict:
     num = normalize_number(raw_number)
-    if not num or len(num) < 8:
-        return _FALLBACK
+    if not num:
+        return {
+            "id": "other",
+            "name": "Autre transporteur",
+            "country": "INT",
+            "url": "https://www.17track.net/fr/track?nums={num}",
+            "patterns": [],
+            "priority": 0,
+        }
+    # Cas particulier FR en S10 : préfixes Chronopost vs Colissimo/La Poste
     if re.match(r"^[A-Z]{2}\d{9}FR$", num):
-        return (
-            CARRIER_BY_ID["chronopost"]
-            if num[:2] in _CHRONO_PREFIXES
-            else CARRIER_BY_ID["colissimo"]
-        )
+        prefix = num[:2]
+        if prefix in {
+            "XT", "XR", "XW", "XS", "XL", "XA", "XB", "XC", "XD", "XE", "XF", "XG",
+            "XH", "XI", "XJ", "XK", "XM", "XN", "XO", "XP", "XQ", "XY", "XZ", "ET", "EX",
+        }:
+            return CARRIER_BY_ID["chronopost"]
+        return CARRIER_BY_ID["colissimo"]
     for cid, rx in _ORDERED_RULES:
         if rx.match(num):
             return CARRIER_BY_ID[cid]
-    return _FALLBACK
+    return {
+        "id": "other",
+        "name": "Autre transporteur",
+        "country": "INT",
+        "url": "https://www.17track.net/fr/track?nums={num}",
+        "patterns": [],
+        "priority": 0,
+    }
 
 
-def tracking_url(number: str, carrier_id: Optional[str] = None) -> str:
-    num = normalize_number(number)
-    c = get_carrier(carrier_id) if carrier_id else detect_carrier(num)
-    return c["url"].format(num=num)
+def get_carrier(carrier_id: Optional[str]) -> dict:
+    if carrier_id and carrier_id in CARRIER_BY_ID:
+        return CARRIER_BY_ID[carrier_id]
+    return {
+        "id": "other",
+        "name": "Autre transporteur",
+        "country": "INT",
+        "url": "https://www.17track.net/fr/track?nums={num}",
+        "patterns": [],
+        "priority": 0,
+    }
+
+
+def tracking_url(raw_number: str, carrier_id: Optional[str] = None) -> str:
+    num = normalize_number(raw_number)
+    c = get_carrier(carrier_id) if carrier_id and carrier_id != "auto" else detect_carrier(num)
+    return c["url"].replace("{num}", num)
 
 
 def public_catalog() -> list[dict]:
-    return [{"id": c["id"], "name": c["name"], "country": c["country"]} for c in CARRIERS]
+    return [
+        {"id": c["id"], "name": c["name"], "country": c["country"], "url": c["url"]}
+        for c in CARRIERS
+    ]

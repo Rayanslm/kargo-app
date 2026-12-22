@@ -50,12 +50,10 @@ struct ColisEditSheet: View {
                 Section("Informations") {
                     TextField("Nom du colis", text: $nom)
                     TextField("Marchand / boutique", text: $marchand)
-                    Picker("Transporteur", selection: $transporteurId) {
-                        ForEach(Transporteur.tous) { tr in
-                            Text("\(tr.nom) (\(tr.pays))").tag(tr.id)
-                        }
-                        Text("Autre transporteur").tag("other")
-                    }
+                    TransporteurPickerRow(
+                        selection: $transporteurId,
+                        autoriserAuto: false
+                    )
                 }
 
                 Section {

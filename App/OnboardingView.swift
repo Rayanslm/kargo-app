@@ -20,7 +20,7 @@ struct OnboardingView: View {
             icone: "map.fill",
             couleur: KargoPalette.cobalt,
             titre: "Suivi universel & carte précise",
-            description: "Suis plus de 33 transporteurs en un seul endroit et localise chaque colis et point relais avec une précision de rue.",
+            description: "Suis plus de \(Transporteur.tous.count) transporteurs en un seul endroit et localise chaque colis et point relais avec une précision de rue.",
             points: [
                 ("shippingbox.fill", "Auto-détection Colissimo, Chronopost, Mondial Relay, UPS, DHL…"),
                 ("location.fill.viewfinder", "Zoom précis, trajet complet et itinéraire Plans en 1 tap"),
