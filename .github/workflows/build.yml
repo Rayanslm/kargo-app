@@ -127,7 +127,7 @@ jobs:
             build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" sim.log
 
-      - name: Capturer Accueil, Fiche, Carte, Réglages
+      - name: Capturer toutes les pages
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl boot "$SIM_UDID" || true
@@ -135,7 +135,7 @@ jobs:
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$SIM_UDID" "$APP"
           mkdir -p captures
-          for ecran in accueil detail carte reglages; do
+          for ecran in accueil detail carte reglages archives ajouter transporteurs; do
             xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
             if [ "$ecran" = "carte" ] || [ "$ecran" = "accueil" ]; then
