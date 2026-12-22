@@ -15,6 +15,7 @@ MAX_PROOF_BYTES = 10 * 1024 * 1024  # 10 Mo
 _PROOF_FILENAME_RX = re.compile(r"^[A-Za-z0-9._-]{4,120}\.jpg$")
 _lock = threading.Lock()
 _proofs_lock = threading.Lock()
+PROOFS_META_PATH = os.environ.get("KARGO_PROOFS_META", "/var/lib/kargo-server/proofs_meta.json")
 
 
 def _parse_iso(ts: Optional[str]) -> float:
@@ -76,7 +77,7 @@ def save_sync_state(parcels: list[dict], deleted_ids: dict[str, str]) -> dict:
         }
         _save_unlocked(state)
         try:
-            purge_orphan_proofs(final_parcels)
+            purge_orphan_proofs(parcels)
         except Exception:
             pass
         return state
@@ -133,7 +134,11 @@ def merge_parcels(incoming_parcels: list[dict], incoming_deleted: dict[str, str]
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         _save_unlocked(state)
-        return state
+    try:
+        purge_orphan_proofs(final_parcels)
+    except Exception:
+        pass
+    return {**state, "proofs": proofs_status()}
 
 
 # --- Preuves photo de dépôt chiffrées (Fernet) ---
@@ -237,4 +242,47 @@ def purge_orphan_proofs(parcels: list[dict]) -> list[str]:
                 removed.append(base)
             except OSError:
                 pass
+    _write_proofs_meta(len(removed))
     return removed
+
+
+def _count_proofs() -> int:
+    if not os.path.isdir(PROOFS_DIR):
+        return 0
+    return sum(1 for n in os.listdir(PROOFS_DIR) if n.endswith(".enc"))
+
+
+def _read_proofs_meta() -> dict:
+    try:
+        with open(PROOFS_META_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_proofs_meta(removed: int) -> None:
+    meta = {
+        "derniere_purge": datetime.now(timezone.utc).isoformat(),
+        "derniere_purge_supprimes": int(removed),
+        "nb_preuves": _count_proofs(),
+    }
+    try:
+        os.makedirs(os.path.dirname(PROOFS_META_PATH), exist_ok=True)
+        tmp = PROOFS_META_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, PROOFS_META_PATH)
+    except OSError:
+        pass
+
+
+def proofs_status() -> dict:
+    """Métadonnées non sensibles de la file des preuves (aucun nom de fichier)."""
+    meta = _read_proofs_meta()
+    return {
+        "derniere_purge": meta.get("derniere_purge"),
+        "derniere_purge_supprimes": int(meta.get("derniere_purge_supprimes") or 0),
+        "nb_preuves": _count_proofs(),
+    }

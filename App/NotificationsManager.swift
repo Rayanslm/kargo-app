@@ -36,6 +36,22 @@ final class NotificationsManager {
         UNUserNotificationCenter.current().add(req)
     }
 
+    func notifierDecalageIA(colis: Colis, libelle: String, iso: String) {
+        let enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        guard enabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Livraison décalée · \(colis.nom)"
+        content.body = "Gemini estime désormais une arrivée \(libelle.lowercased().hasPrefix("le ") ? "" : "le ")\(libelle) (\(colis.transporteur.nom))."
+        content.sound = .default
+        content.userInfo = ["colisId": colis.id.uuidString]
+        let req = UNNotificationRequest(
+            identifier: "kargo-ia-decalage-\(colis.id.uuidString)-\(iso)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        UNUserNotificationCenter.current().add(req)
+    }
+
     func programmerRappelRetrait(colis: Colis) async -> String? {
         let notifId = "kargo-pickup-\(colis.id.uuidString)"
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notifId])

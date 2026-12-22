@@ -166,7 +166,12 @@ struct KargoWidgetView: View {
                     .tint(estPleineCouleur ? first.statut.couleur : .primary)
                     .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(.quaternary), in: .capsule)
                     .widgetAccentable()
-                Text(first.eta.isEmpty ? first.lieu : first.eta)
+                HStack(spacing: 3) {
+                    if first.etaIA != nil {
+                        Image(systemName: "sparkles").font(.system(size: 8, weight: .semibold))
+                    }
+                    Text(first.etaAffichee.isEmpty ? first.lieu : first.etaAffichee)
+                }
                     .font(.caption2)
                     .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
                     .lineLimit(1)
@@ -237,7 +242,12 @@ struct KargoWidgetView: View {
                                             .widgetAccentable()
                                     }
                                     Spacer(minLength: 2)
-                                    Text(item.eta.isEmpty ? item.statutLibelle : item.eta)
+                                    HStack(spacing: 2) {
+                                        if item.etaIA != nil {
+                                            Image(systemName: "sparkles").font(.system(size: 8, weight: .semibold))
+                                        }
+                                        Text(item.etaAffichee.isEmpty ? item.statutLibelle : item.etaAffichee)
+                                    }
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.8) : .secondary)
                                         .lineLimit(1)
@@ -277,7 +287,7 @@ struct KargoWidgetView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else {
-                    Text("\(first.statutLibelle) · \(first.eta.isEmpty ? first.lieu : first.eta)")
+                    Text("\(first.etaIA != nil ? "✦ " : "")\(first.statutLibelle) · \(first.etaAffichee.isEmpty ? first.lieu : first.etaAffichee)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

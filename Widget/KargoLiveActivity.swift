@@ -31,6 +31,14 @@ struct KargoLiveActivity: Widget {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(s.statut.couleur.opacity(0.14), in: .capsule)
+                    } else if let ia = s.etaIA, !ia.isEmpty {
+                        Label(ia, systemImage: "sparkles")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .foregroundStyle(s.statut.couleur)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(s.statut.couleur.opacity(0.14), in: .capsule)
                     } else if !s.etaTexte.isEmpty {
                         Text(s.etaTexte)
                             .font(.caption.weight(.semibold))
@@ -98,6 +106,11 @@ struct KargoLiveActivity: Widget {
                             if let pin = s.codeRetrait, !pin.isEmpty {
                                 Label(pin, systemImage: "lock.open.fill")
                                     .font(.caption2.monospaced().weight(.bold))
+                                    .foregroundStyle(s.statut.couleur)
+                            } else if let ia = s.etaIA, !ia.isEmpty {
+                                Label(ia, systemImage: "sparkles")
+                                    .font(.caption2.weight(.semibold))
+                                    .lineLimit(1)
                                     .foregroundStyle(s.statut.couleur)
                             } else if !s.etaTexte.isEmpty {
                                 Text(s.etaTexte)

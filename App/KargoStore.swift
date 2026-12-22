@@ -30,6 +30,12 @@ final class KargoStore {
     var colisSelectionnePourDetail: UUID?
     var dernierScanGmailCount = 0
     var preuvesRevision = 0
+    var pendingUploadCount = 0
+    var pendingDeleteCount = 0
+    var dernierePurgePreuves: Date? = UserDefaults.standard.object(forKey: "kargo_derniere_purge_preuves") as? Date
+    var dernierNombrePurges: Int? = UserDefaults.standard.object(forKey: "kargo_dernier_nb_purges") as? Int
+    var nbPreuvesServeur: Int? = UserDefaults.standard.object(forKey: "kargo_nb_preuves_serveur") as? Int
+    var enRelancepreuves = false
 
     private let client = TrackingClient()
     private var preuvesEnTelechargement: Set<String> = []
@@ -112,6 +118,7 @@ final class KargoStore {
         if let data = try? JSONEncoder().encode(colis) {
             try? data.write(to: fileURL, options: .atomic)
         }
+        HistoriquePredictionsIA.mesurerLivraisons(colis)
         synchroniserWidget()
     }
 
@@ -137,8 +144,10 @@ final class KargoStore {
     }
 
     func synchroniserWidget() {
+        let suivisIA = HistoriquePredictionsIA.suivis()
         let items = colisActifs.prefix(5).map { c in
-            WidgetColisItem(
+            let ia = suivisIA[c.id.uuidString]
+            return WidgetColisItem(
                 id: c.id.uuidString,
                 nom: c.nom,
                 transporteur: c.transporteur.nom,
@@ -150,7 +159,10 @@ final class KargoStore {
                 eta: c.etaTexte ?? "",
                 codeRetrait: c.codeRetrait,
                 relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
-                relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude
+                relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
+                etaIA: ia?.dernierLibelle,
+                etaIAISO: ia?.derniereISO,
+                confianceIA: ia?.confiance
             )
         }
         let urgentRetract = colis
@@ -293,6 +305,7 @@ final class KargoStore {
             authErreur = false
             lastAutoSyncAt = Date()
             derniereSynchroMultiAppareils = Date()
+            appliquerStatutPreuves(res.sync.proofs)
             Task { await self.rejouerFileAttentePreuves() }
 
             // Fusionne l'état canonique retourné avec d'éventuelles démos encore présentes localement
@@ -1026,11 +1039,15 @@ final class KargoStore {
 
     /// Prédiction IA d'arrivée (cache local puis minipc / Gemini).
     func predictionIA(pour c: Colis, force: Bool = false) async -> PredictionIA? {
-        if !force, let cache = PredictionIACache.charger(pour: c) { return cache }
+        if !force, let cache = PredictionIACache.charger(pour: c) {
+            noterPrediction(cache, pour: c)
+            return cache
+        }
         do {
             let res = try await client.predireArrivee(baseURL: urlServeurActive ?? serveurURL, colis: c, force: force)
             urlServeurActive = res.usedBaseURL
             PredictionIACache.enregistrer(res.prediction, pour: c)
+            noterPrediction(res.prediction, pour: c)
             return res.prediction
         } catch TrackingClientError.unauthorized {
             authErreur = true
@@ -1040,10 +1057,71 @@ final class KargoStore {
         }
     }
 
-    /// Rejoue les envois / suppressions de preuves échoués hors ligne.
-    func rejouerFileAttentePreuves() async {
+    /// Mémorise la prédiction, alerte si la date recule d'au moins 1 jour, et rafraîchit widget + Live Activity.
+    func noterPrediction(_ p: PredictionIA, pour c: Colis) {
+        guard c.estActif, let iso = p.dateEstimeeISO, iso.count >= 10 else { return }
+        let precedente = HistoriquePredictionsIA.suivi(c.id)
+        HistoriquePredictionsIA.enregistrer(p, colisId: c.id, transporteur: c.transporteur.nom)
+        if let ancienISO = precedente?.derniereISO, ancienISO != iso,
+           let ancienne = PredictionIA(dateEstimeeIA: "", dateEstimeeISO: ancienISO, confiance: 0, resume: "", impactFetes: nil, etapes: [], conseil: nil, source: "").dateISO,
+           let nouvelle = p.dateISO,
+           nouvelle.timeIntervalSince(ancienne) >= 20 * 3600,
+           !HistoriquePredictionsIA.dejaNotifie(colisId: c.id, iso: iso) {
+            HistoriquePredictionsIA.marquerNotifie(colisId: c.id, iso: iso)
+            let jour = nouvelle.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide).day().month(.abbreviated))
+            NotificationsManager.shared.notifierDecalageIA(colis: c, libelle: jour, iso: iso)
+        }
+        if precedente?.derniereISO != iso || precedente?.dernierLibelle != p.dateEstimeeIA {
+            synchroniserWidget()
+            Task { await LiveActivityManager.shared.mettreAJour(colis: c) }
+        }
+    }
+
+    // --- File d'attente des preuves ---
+
+    func rafraichirFilePreuves() {
         let ops = FileAttentePreuves.charger()
-        guard !ops.isEmpty else { return }
+        pendingUploadCount = ops.filter { $0.nature == .upload }.count
+        pendingDeleteCount = ops.filter { $0.nature == .suppression }.count
+    }
+
+    private func appliquerStatutPreuves(_ s: ServerProofsStatus?) {
+        guard let s else { return }
+        if let iso = s.derniere_purge {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+            dernierePurgePreuves = d
+            UserDefaults.standard.set(d, forKey: "kargo_derniere_purge_preuves")
+        }
+        dernierNombrePurges = s.derniere_purge_supprimes
+        nbPreuvesServeur = s.nb_preuves
+        UserDefaults.standard.set(s.derniere_purge_supprimes, forKey: "kargo_dernier_nb_purges")
+        UserDefaults.standard.set(s.nb_preuves, forKey: "kargo_nb_preuves_serveur")
+    }
+
+    /// Bouton Réglages : synchro + rejoue immédiatement la file, renvoie un message de retour.
+    func relancerSynchroPreuves() async -> String {
+        guard !enRelancepreuves else { return "" }
+        enRelancepreuves = true
+        defer { enRelancepreuves = false }
+        await synchroniserMultiAppareils(silencieux: true)
+        let ok = await rejouerFileAttentePreuves()
+        rafraichirFilePreuves()
+        let restant = pendingUploadCount + pendingDeleteCount
+        if ok && restant == 0 {
+            KargoHaptics.success()
+            return "Preuves synchronisées avec le mini-PC."
+        }
+        return "\(restant) opération\(restant > 1 ? "s" : "") toujours en attente : mini-PC injoignable."
+    }
+
+    /// Rejoue les envois / suppressions de preuves échoués hors ligne.
+    @discardableResult
+    func rejouerFileAttentePreuves() async -> Bool {
+        defer { rafraichirFilePreuves() }
+        let ops = FileAttentePreuves.charger()
+        guard !ops.isEmpty else { return true }
         for op in ops {
             do {
                 switch op.nature {
@@ -1059,9 +1137,10 @@ final class KargoStore {
                     FileAttentePreuves.retirer(op)
                 }
             } catch {
-                return
+                return false
             }
         }
+        return true
     }
 
     func supprimerPreuveDepot(colisId: UUID) {

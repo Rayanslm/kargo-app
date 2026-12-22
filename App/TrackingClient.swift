@@ -58,6 +58,13 @@ struct ServerSyncResponse: Decodable {
     let parcels: [Colis]
     let deleted_ids: [String: String]
     let updated_at: String?
+    var proofs: ServerProofsStatus? = nil
+}
+
+struct ServerProofsStatus: Decodable, Hashable {
+    let derniere_purge: String?
+    let derniere_purge_supprimes: Int?
+    let nb_preuves: Int?
 }
 
 struct ServerEvent: Decodable {
@@ -431,6 +438,16 @@ actor TrackingClient {
             }
         ]
         if let d = c.dateLivraisonEstimee { payload["dateLivraisonEstimee"] = iso.string(from: d) }
+        var envoi: [String: Any] = ["colis": payload, "force": force]
+        if let h = HistoriquePredictionsIA.historique(transporteur: c.transporteur.nom) {
+            envoi["historiqueTransporteur"] = [
+                "transporteur": h.transporteur,
+                "nbLivraisons": h.nbLivraisons,
+                "ecartMoyenHeures": h.ecartMoyenHeures,
+                "tauxExact24h": h.tauxExact24h
+            ]
+        }
+        payload = envoi
         let body = try JSONSerialization.data(withJSONObject: payload)
         let res = try await executeWithFallback(baseURL: baseURL) { base in
             var req = try makeRequest(base, path: "/ai/predict", method: "POST", timeout: 60)

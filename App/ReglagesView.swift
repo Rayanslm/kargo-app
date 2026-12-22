@@ -320,6 +320,39 @@ struct ReglagesView: View {
                     }
                     .disabled(store.enSyncMultiAppareils)
 
+                    VStack(alignment: .leading, spacing: 4) {
+                        let attente = store.pendingUploadCount + store.pendingDeleteCount
+                        Label(
+                            attente == 0 ? "Preuves photo : tout est synchronisé" : "Preuves photo : \(store.pendingUploadCount) envoi\(store.pendingUploadCount > 1 ? "s" : "") · \(store.pendingDeleteCount) suppression\(store.pendingDeleteCount > 1 ? "s" : "") en attente",
+                            systemImage: attente == 0 ? "checkmark.icloud" : "clock.arrow.circlepath"
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(attente == 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                        .contentTransition(.numericText())
+                        if let d = store.dernierePurgePreuves {
+                            Text("Dernière purge serveur : \(d.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute())) · \(store.dernierNombrePurges ?? 0) supprimée\((store.dernierNombrePurges ?? 0) > 1 ? "s" : "")\(store.nbPreuvesServeur.map { " · \($0) stockée\($0 > 1 ? "s" : "")" } ?? "")")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Button {
+                        Task {
+                            let msg = await store.relancerSynchroPreuves()
+                            withAnimation(.easeInOut(duration: 0.25)) { syncMessage = msg.isEmpty ? nil : msg }
+                        }
+                    } label: {
+                        if store.enRelancepreuves {
+                            HStack {
+                                ProgressView()
+                                Text("Relance en cours…")
+                            }
+                        } else {
+                            Label("Relancer la synchro des preuves", systemImage: "arrow.up.doc")
+                        }
+                    }
+                    .disabled(store.enRelancepreuves)
+
                     if let exportURL {
                         ShareLink(item: exportURL) {
                             Label("Exporter mes colis (JSON)", systemImage: "square.and.arrow.up")
@@ -422,11 +455,12 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.10")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.11")
                 }
             }
             .navigationTitle("Réglages")
             .onAppear {
+                store.rafraichirFilePreuves()
                 chargerEtatWatcherLocal()
                 preparerExportURL()
             }

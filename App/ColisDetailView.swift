@@ -826,6 +826,7 @@ struct ColisDetailView: View {
         guard !chargementIA else { return }
         if !force, predictionIA == nil, let cache = PredictionIACache.charger(pour: c) {
             predictionIA = cache
+            store.noterPrediction(cache, pour: c)
             return
         }
         chargementIA = true
@@ -879,7 +880,7 @@ struct ColisDetailView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(detailIAOuvert ? nil : 2)
                 }
-                if !p.etapes.isEmpty || p.conseil != nil {
+                if !p.etapes.isEmpty || p.conseil != nil || p.historique != nil {
                     Button {
                         KargoHaptics.selection()
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { detailIAOuvert.toggle() }
@@ -912,6 +913,11 @@ struct ColisDetailView: View {
                             Label(conseil, systemImage: "lightbulb")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                        }
+                        if let h = p.historique ?? HistoriquePredictionsIA.historique(transporteur: c.transporteur.nom), h.nbLivraisons > 0 {
+                            Label(h.libelleCalibrage, systemImage: "scope")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
                         }
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))

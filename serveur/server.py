@@ -27,7 +27,7 @@ import ai_predict
 
 HOST = os.environ.get("KARGO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KARGO_PORT", "8795"))
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 TRACK_CACHE_TTL = 300  # 5 minutes
 
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
@@ -779,6 +779,11 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(200, security.keys_status())
             elif path == "/sync/parcels":
                 self._send_json(200, sync_store.get_sync_state())
+            elif path == "/sync/proofs/status":
+                if not self._require_auth():
+                    return
+                self._send_json(200, sync_store.proofs_status())
+                return
             elif path == "/watcher/status":
                 self._send_json(200, watcher.get_status())
             elif (proof_name := self._extract_proof_filename(self.path.split("?")[0])) is not None:
@@ -821,7 +826,8 @@ class KargoHandler(BaseHTTPRequestHandler):
 
             if path == "/ai/predict":
                 colis = data.get("colis") if isinstance(data.get("colis"), dict) else data
-                self._send_json(200, ai_predict.predire(colis, force=bool(data.get("force"))))
+                hist = data.get("historiqueTransporteur") if isinstance(data.get("historiqueTransporteur"), dict) else None
+                self._send_json(200, ai_predict.predire(colis, force=bool(data.get("force")), historique=hist))
                 return
 
             if path == "/track":

@@ -96,7 +96,7 @@ def heuristique(c: dict, now: datetime, raison: str = "") -> dict:
     if date(d.year, 12, 10) <= now.date() <= date(d.year, 12, 31):
         impact = "Période de fêtes : risque de +24 h sur le tri et la distribution."
     return {
-        "dateEstimeeIA": label, "confiance": 45,
+        "dateEstimeeIA": label, "dateEstimeeISO": d.isoformat(), "confiance": 45,
         "resume": "Estimation calculée sans IA à partir du statut, des dimanches et des jours fériés.",
         "impactFetes": impact, "etapes": [], "conseil": None,
         "source": "heuristique", "raison": raison or None,
@@ -107,9 +107,12 @@ PROMPT = """Tu es un expert de la logistique colis en France. Analyse ce colis e
 Tiens compte : position actuelle vs destination/point relais, transporteur (rythmes de tri, pas de distribution le dimanche, samedi variable), jours fériés français et périodes de forte affluence fournis.
 Calcule la durée réelle de chaque étape passée à partir des horodatages des événements, et estime la durée des étapes restantes.
 Réponds UNIQUEMENT en JSON valide, en français, avec exactement ces clés :
-{"dateEstimeeIA": string courte (ex. "Demain matin (23 déc.)"), "confiance": entier 0-100, "resume": 1 à 2 phrases, "impactFetes": string ou null, "etapes": [{"nom": string, "duree": string, "statut": "fait"|"en_cours"|"a_venir", "detail": string}], "conseil": string courte ou null}
+{"dateEstimeeIA": string courte (ex. "Demain matin (23 déc.)"), "dateEstimeeISO": "AAAA-MM-JJ", "confiance": entier 0-100, "resume": 1 à 2 phrases, "impactFetes": string ou null, "etapes": [{"nom": string, "duree": string, "statut": "fait"|"en_cours"|"a_venir", "detail": string}], "conseil": string courte ou null}
 
 Contexte calendrier : {cal}
+
+Fiabilité historique mesurée chez cet utilisateur pour ce transporteur (écart = date réelle - date prédite ; positif = retard) : {hist}
+Si des livraisons ont été mesurées, corrige ta date dans le sens de l'écart moyen constaté et ajuste "confiance" selon le taux d'exactitude à ±24 h (moins de 3 mesures = ajustement prudent).
 
 Colis : {colis}
 """
@@ -157,8 +160,14 @@ def _nettoyer(d: dict) -> dict:
             etapes.append({"nom": str(e.get("nom") or "Étape"), "duree": str(e.get("duree") or ""), "statut": st, "detail": str(e.get("detail") or "")})
     impact = d.get("impactFetes")
     conseil = d.get("conseil")
+    iso = str(d.get("dateEstimeeISO") or "").strip()[:10]
+    try:
+        iso = date.fromisoformat(iso).isoformat() if iso else None
+    except ValueError:
+        iso = None
     return {
         "dateEstimeeIA": str(d.get("dateEstimeeIA") or "Inconnue"),
+        "dateEstimeeISO": iso,
         "confiance": max(0, min(100, conf)),
         "resume": str(d.get("resume") or ""),
         "impactFetes": str(impact) if impact else None,
@@ -169,9 +178,62 @@ def _nettoyer(d: dict) -> dict:
     }
 
 
-def predire(colis: dict, force: bool = False) -> dict:
+ACCURACY_PATH = os.environ.get("KARGO_AI_ACCURACY", "/var/lib/kargo-server/ai_accuracy.json")
+
+
+def _nettoyer_hist(h) -> dict | None:
+    if not isinstance(h, dict):
+        return None
+    try:
+        n = int(h.get("nbLivraisons") or 0)
+        if n <= 0:
+            return None
+        return {
+            "transporteur": str(h.get("transporteur") or "")[:40],
+            "nbLivraisons": n,
+            "ecartMoyenHeures": round(float(h.get("ecartMoyenHeures") or 0), 1),
+            "tauxExact24h": max(0, min(100, int(h.get("tauxExact24h") or 0))),
+        }
+    except (TypeError, ValueError):
+        return None
+
+
+def _enregistrer_hist(h: dict) -> None:
+    try:
+        try:
+            with open(ACCURACY_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data[h["transporteur"] or "inconnu"] = {**h, "maj": datetime.now(PARIS).isoformat()}
+        tmp = ACCURACY_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, ACCURACY_PATH)
+    except OSError:
+        pass
+
+
+def _hist_serveur(transporteur: str) -> dict | None:
+    try:
+        with open(ACCURACY_PATH, "r", encoding="utf-8") as f:
+            return _nettoyer_hist((json.load(f) or {}).get(transporteur))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def predire(colis: dict, force: bool = False, historique: dict | None = None) -> dict:
     now = datetime.now(PARIS)
-    cle_cache = _cle_cache(colis)
+    hist = _nettoyer_hist(historique)
+    if hist:
+        hist["transporteur"] = hist["transporteur"] or str(colis.get("transporteur") or "")
+        _enregistrer_hist(hist)
+    else:
+        hist = _hist_serveur(str(colis.get("transporteur") or ""))
+    cle_cache = _cle_cache(colis) + (f"|{hist['nbLivraisons']}|{hist['ecartMoyenHeures']}" if hist else "")
     if not force:
         with _lock:
             hit = _cache.get(cle_cache)
@@ -179,19 +241,20 @@ def predire(colis: dict, force: bool = False) -> dict:
                 return {**hit[1], "cache": True}
     cle = (os.environ.get("GEMINI_API_KEY") or os.environ.get("LLM_API_KEY") or "").strip()
     if not cle:
-        return heuristique(colis, now, "Clé Gemini absente sur le serveur.")
+        return {**heuristique(colis, now, "Clé Gemini absente sur le serveur."), "historique": hist}
     champs = ["nom", "transporteur", "statut", "numeroSuivi", "dateCommande", "dateLivraisonEstimee", "lieuActuel", "adresseRelais", "marchand", "estRetour"]
     resume = {k: colis.get(k) for k in champs}
     resume["evenements"] = [
         {"date": e.get("date"), "lieu": e.get("lieu"), "description": e.get("description")}
         for e in (colis.get("evenements") or [])[:25] if isinstance(e, dict)
     ]
-    prompt = PROMPT.replace("{cal}", json.dumps(contexte_calendrier(now), ensure_ascii=False)).replace("{colis}", json.dumps(resume, ensure_ascii=False, default=str))
+    prompt = PROMPT.replace("{cal}", json.dumps(contexte_calendrier(now), ensure_ascii=False)).replace("{colis}", json.dumps(resume, ensure_ascii=False, default=str)).replace("{hist}", json.dumps(hist, ensure_ascii=False) if hist else "aucune mesure pour l'instant")
     try:
         res = _nettoyer(_appel_gemini(cle, prompt))
     except Exception as e:  # noqa: BLE001
-        return heuristique(colis, now, f"Gemini indisponible ({e}).")
+        return {**heuristique(colis, now, f"Gemini indisponible ({e})."), "historique": hist}
     res["genereLe"] = now.isoformat()
+    res["historique"] = hist
     with _lock:
         _cache[cle_cache] = (time.time(), res)
         if len(_cache) > 300:

@@ -97,7 +97,8 @@ final class LiveActivityManager {
             lieuActuel: colis.lieuExactAffiche,
             etaTexte: colis.etaTexte ?? "",
             derniereMaj: colis.derniereMaj,
-            codeRetrait: colis.codeRetrait
+            codeRetrait: colis.codeRetrait,
+            etaIA: HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle
         )
     }
 }

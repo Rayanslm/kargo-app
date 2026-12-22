@@ -13,10 +13,16 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     var codeRetrait: String? = nil
     var relaisLatitude: Double? = nil
     var relaisLongitude: Double? = nil
+    var etaIA: String? = nil
+    var etaIAISO: String? = nil
+    var confianceIA: Int? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude
+        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude, etaIA, etaIAISO, confianceIA
     }
+
+    /// Texte d'arrivée à afficher : prédiction IA prioritaire, sinon ETA transporteur.
+    var etaAffichee: String { etaIA ?? eta }
 
     init(
         id: String,
@@ -30,7 +36,10 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         eta: String,
         codeRetrait: String? = nil,
         relaisLatitude: Double? = nil,
-        relaisLongitude: Double? = nil
+        relaisLongitude: Double? = nil,
+        etaIA: String? = nil,
+        etaIAISO: String? = nil,
+        confianceIA: Int? = nil
     ) {
         self.id = id
         self.nom = nom
@@ -44,6 +53,9 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         self.codeRetrait = codeRetrait
         self.relaisLatitude = relaisLatitude
         self.relaisLongitude = relaisLongitude
+        self.etaIA = etaIA
+        self.etaIAISO = etaIAISO
+        self.confianceIA = confianceIA
     }
 
     init(from decoder: Decoder) throws {
@@ -60,6 +72,9 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
         relaisLatitude = try c.decodeIfPresent(Double.self, forKey: .relaisLatitude)
         relaisLongitude = try c.decodeIfPresent(Double.self, forKey: .relaisLongitude)
+        etaIA = try c.decodeIfPresent(String.self, forKey: .etaIA)
+        etaIAISO = try c.decodeIfPresent(String.self, forKey: .etaIAISO)
+        confianceIA = try c.decodeIfPresent(Int.self, forKey: .confianceIA)
     }
 
     var statut: StatutColis {

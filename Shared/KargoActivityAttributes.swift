@@ -14,6 +14,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         var etaTexte: String
         var derniereMaj: Date
         var codeRetrait: String? = nil
+        var etaIA: String? = nil
 
         var statut: StatutColis {
             StatutColis(rawValue: statutRaw) ?? .inTransit
