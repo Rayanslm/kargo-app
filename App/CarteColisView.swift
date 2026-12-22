@@ -3,6 +3,14 @@ import MapKit
 
 struct CarteColisView: View {
     @Environment(KargoStore.self) private var store
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
+    private var estPaysageCompact: Bool { verticalSizeClass == .compact }
+    private var estIPad: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
+    private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 320 : 340) }
+    private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 92 : (estIPad ? 118 : nil) }
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 46.8, longitude: 2.4),
@@ -164,7 +172,7 @@ struct CarteColisView: View {
                         ForEach(geolocalises) { c in
                             carteCarrousel(c)
                                 .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
-                                .frame(maxWidth: 340)
+                                .frame(maxWidth: largeurMaxCarte, maxHeight: hauteurMaxCarte, alignment: .top)
                                 .id(c.id)
                         }
                     }
@@ -261,6 +269,7 @@ struct CarteColisView: View {
                                                     .accessibilityHidden(true)
                                             }
                                         }
+                                        if !estPaysageCompact {
                                         ProgressView(value: min(max(c.progression, 0.05), 1.0))
                                             .tint(c.statut.couleur)
                                         HStack {
@@ -283,7 +292,8 @@ struct CarteColisView: View {
                                                     .lineLimit(1)
                                             }
                                         }
-                                        if estActif {
+                                        }
+                                        if estActif && !estPaysageCompact && !estIPad {
                                             HStack(spacing: 8) {
                                                 Button {
                                                     centrerPrecisement(c)
@@ -324,7 +334,7 @@ struct CarteColisView: View {
                                             }
                                         }
                                     }
-                                    .padding(14)
+                                    .padding(estPaysageCompact ? 10 : 14)
                                     .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)

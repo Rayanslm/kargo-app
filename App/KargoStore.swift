@@ -20,6 +20,11 @@ final class KargoStore {
     var enSyncGmail = false
     var enSyncMultiAppareils = false
     var serveurEnLigne: Bool?
+    var latenceServeurMs: Int?
+    var routeServeurActive: String?
+    var versionServeur: String?
+    var nbTransporteursServeur: Int?
+    var derniereVerificationServeur: Date?
     var authProtected = false
     var authErreur = false
     var apiKeysStatus = ServerAPIKeysStatus(laposte_configured: false, track17_configured: false)
@@ -188,6 +193,11 @@ final class KargoStore {
             let res = try await client.health(baseURL: serveurURL)
             serveurEnLigne = true
             urlServeurActive = res.usedBaseURL
+            latenceServeurMs = res.latenceMs
+            routeServeurActive = res.route
+            versionServeur = res.health.version
+            nbTransporteursServeur = res.health.carriers
+            derniereVerificationServeur = Date()
             authProtected = res.health.protected ?? false
             authErreur = false
 
@@ -211,6 +221,9 @@ final class KargoStore {
         } catch {
             serveurEnLigne = false
             urlServeurActive = nil
+            latenceServeurMs = nil
+            routeServeurActive = nil
+            derniereVerificationServeur = Date()
         }
     }
 

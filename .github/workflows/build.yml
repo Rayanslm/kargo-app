@@ -98,3 +98,66 @@ jobs:
             Kargo.ipa
             source.json
           make_latest: true
+
+  visual-screenshots:
+    name: Captures visuelles (simulateur)
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choisir Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Générer le projet Xcode (XcodeGen)
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp
+            (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
+          fi
+          xcodegen generate
+
+      - name: Choisir un simulateur iPhone
+        run: |
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "::notice::Simulateur choisi : $UDID"
+
+      - name: Compiler pour le simulateur
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Debug \
+            -sdk iphonesimulator SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" sim.log
+
+      - name: Capturer Accueil, Fiche, Carte, Réglages
+        run: |
+          APP=simbuild/Debug-iphonesimulator/Kargo.app
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$SIM_UDID" "$APP"
+          mkdir -p captures
+          for ecran in accueil detail carte reglages; do
+            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+            xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
+            sleep 12
+            xcrun simctl io "$SIM_UDID" screenshot "captures/kargo-$ecran.png"
+          done
+          ls -la captures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Kargo-captures
+          path: captures/*.png
+          retention-days: 14
+          if-no-files-found: warn

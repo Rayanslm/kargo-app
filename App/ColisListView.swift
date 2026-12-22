@@ -30,6 +30,8 @@ struct ColisListView: View {
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
     @State private var liveManager = LiveActivityManager.shared
+    @State private var afficherEtatServeur = false
+    @State private var testServeurEnCours = false
     @State private var gmailCandidats: [GmailParcelDTO] = []
     @State private var gmailScanned = 0
     @State private var afficherApercuGmail = false
@@ -510,10 +512,15 @@ struct ColisListView: View {
         }
     }
 
-    private var pastilleServeur: some View {
+    private var couleurPastille: Color {
+        if store.authErreur { return KargoPalette.ambre }
+        return store.serveurEnLigne == true ? KargoPalette.emeraude : (store.serveurEnLigne == false ? KargoPalette.ambre : Color.secondary)
+    }
+
+    private var contenuPastille: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(store.serveurEnLigne == true ? KargoPalette.emeraude : (store.serveurEnLigne == false ? KargoPalette.ambre : Color.secondary))
+                .fill(couleurPastille)
                 .frame(width: 7, height: 7)
             Text("\(store.colisActifs.count) en cours")
                 .font(.caption.monospacedDigit())
@@ -521,8 +528,116 @@ struct ColisListView: View {
                 .contentTransition(.numericText(value: Double(store.colisActifs.count)))
                 .animation(animKargo, value: store.colisActifs.count)
         }
+    }
+
+    private var pastilleServeur: some View {
+        Button {
+            KargoHaptics.selection()
+            afficherEtatServeur = true
+        } label: {
+            contenuPastille
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .popover(isPresented: $afficherEtatServeur, arrowEdge: .top) {
+            panneauEtatServeur
+                .presentationCompactAdaptation(.popover)
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(store.colisActifs.count) colis en cours, serveur \(store.serveurEnLigne == true ? "en ligne" : "hors ligne")")
+        .accessibilityLabel("\(store.colisActifs.count) colis en cours, serveur \(libelleEtatServeur.lowercased())")
+        .accessibilityHint("Affiche l'état du serveur Kargo")
+    }
+
+    private var libelleEtatServeur: String {
+        if store.authErreur { return "Auth requise" }
+        switch store.serveurEnLigne {
+        case true: return "Connecté"
+        case false: return "Hors ligne"
+        default: return "Vérification…"
+        }
+    }
+
+    private func couleurLatence(_ ms: Int) -> Color {
+        ms < 80 ? KargoPalette.emeraude : (ms < 250 ? KargoPalette.ambre : KargoPalette.carmin)
+    }
+
+    private var urlActiveCourte: String {
+        guard let u = store.urlServeurActive else { return "—" }
+        return u.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+    }
+
+    private var panneauEtatServeur: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle().fill(couleurPastille).frame(width: 9, height: 9)
+                Text(libelleEtatServeur).font(.headline)
+                Spacer(minLength: 8)
+                if let route = store.routeServeurActive {
+                    Text(route)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .glassEffect(.regular.tint(Color.accentColor.opacity(0.18)), in: .capsule)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledContent("Adresse") {
+                    Text(urlActiveCourte)
+                        .font(.caption.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                LabeledContent("Latence") {
+                    if let ms = store.latenceServeurMs {
+                        Text("\(ms) ms")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(couleurLatence(ms))
+                            .contentTransition(.numericText(value: Double(ms)))
+                    } else {
+                        Text("—").foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent("Dernière vérif.") {
+                    Text(store.derniereVerificationServeur.map { $0.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute().second()) } ?? "—")
+                        .font(.subheadline.monospacedDigit())
+                }
+                LabeledContent("kargo-server") {
+                    Text(store.versionServeur.map { "v\($0)" } ?? "—")
+                        .font(.subheadline.monospacedDigit())
+                }
+                LabeledContent("Transporteurs") {
+                    Text(store.nbTransporteursServeur.map { "\($0)" } ?? "—")
+                        .font(.subheadline.monospacedDigit())
+                }
+            }
+            .font(.subheadline)
+            Button {
+                KargoHaptics.selection()
+                testServeurEnCours = true
+                Task {
+                    await store.verifierServeur()
+                    testServeurEnCours = false
+                    if store.serveurEnLigne == true { KargoHaptics.success() }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if testServeurEnCours {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "bolt.horizontal.circle")
+                    }
+                    Text("Tester maintenant").font(.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.glass)
+            .disabled(testServeurEnCours)
+        }
+        .padding(16)
+        .frame(width: 300)
+        .animation(animKargo, value: store.latenceServeurMs)
     }
 
     @ViewBuilder
@@ -538,7 +653,10 @@ struct ColisListView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color.accentColor)
                         Spacer()
-                        pastilleServeur
+                        contenuPastille
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .hidden()
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(c.nom)
@@ -566,6 +684,11 @@ struct ColisListView: View {
             }
             .buttonStyle(CartePressionStyle())
             .accessibilityHint("Ouvre la fiche du colis")
+            .overlay(alignment: .topTrailing) {
+                pastilleServeur
+                    .padding(.top, 14)
+                    .padding(.trailing, 14)
+            }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {

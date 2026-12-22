@@ -302,16 +302,29 @@ actor TrackingClient {
 
     // --- Santé & Auth ---
 
-    func health(baseURL: String) async throws -> (health: ServerHealth, usedBaseURL: String) {
+    func health(baseURL: String) async throws -> (health: ServerHealth, usedBaseURL: String, latenceMs: Int, route: String) {
+        let horloge = ContinuousClock()
+        var latence = 0
         let res = try await executeWithFallback(baseURL: baseURL) { base in
             let req = try makeRequest(base, path: "/health", timeout: 5)
+            let debut = horloge.now
             let (data, resp) = try await session.data(for: req)
+            let duree = horloge.now - debut
+            latence = Int(Double(duree.components.seconds) * 1000 + Double(duree.components.attoseconds) / 1e15)
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
                 throw TrackingClientError.badURL
             }
             return try JSONDecoder().decode(ServerHealth.self, from: data)
         }
-        return (res.value, res.usedBaseURL)
+        return (res.value, res.usedBaseURL, max(latence, 1), Self.routePour(res.usedBaseURL))
+    }
+
+    /// Route réseau dérivée de l'URL active : LAN, Tailscale ou Personnalisée.
+    static func routePour(_ url: String) -> String {
+        let hote = (URL(string: url)?.host ?? url).lowercased()
+        if hote.hasPrefix("100.") || hote.hasSuffix(".ts.net") { return "Tailscale" }
+        if hote.hasPrefix("192.168.") || hote.hasPrefix("10.") || hote.hasPrefix("172.") || hote.hasSuffix(".local") { return "LAN" }
+        return "Personnalisée"
     }
 
     func authStatus(baseURL: String) async throws -> (status: ServerAuthStatus, usedBaseURL: String) {

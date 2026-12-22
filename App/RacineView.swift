@@ -36,5 +36,23 @@ struct RacineView: View {
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             if newValue != nil { onglet = 0 }
         }
+        .task { appliquerOngletCapture() }
+    }
+
+    /// Uniquement pour les captures CI : --screenshot-tab accueil|carte|reglages|detail.
+    /// Sans ce flag en ligne de commande, aucun effet pour les utilisateurs.
+    private func appliquerOngletCapture() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "--screenshot-tab"), i + 1 < args.count else { return }
+        switch args[i + 1] {
+        case "carte": onglet = 1
+        case "reglages": onglet = 3
+        case "detail":
+            onglet = 0
+            if let premier = store.colisActifs.first ?? store.colis.first {
+                store.colisSelectionnePourDetail = premier.id
+            }
+        default: onglet = 0
+        }
     }
 }
