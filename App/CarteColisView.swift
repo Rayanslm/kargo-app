@@ -9,6 +9,11 @@ struct CarteColisView: View {
     /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
     private var estIPad: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
+    private var estCaptureCarteCI: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "--screenshot-tab"), i + 1 < args.count else { return false }
+        return args[i + 1] == "carte"
+    }
     private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 320 : 360) }
     private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 92 : (estIPad ? 118 : nil) }
     @State private var position: MapCameraPosition = .region(
@@ -106,7 +111,6 @@ struct CarteColisView: View {
                 .mapControls { MapCompass().mapControlVisibility(.hidden) }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     panneauBas
-                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 8)
                 }
                 .ignoresSafeArea(edges: .top)
@@ -142,7 +146,10 @@ struct CarteColisView: View {
             }
             .onAppear {
                 locationManager.rafraichirSiAutorise()
-                if !geolocalises.isEmpty && selectionId == nil {
+                if estCaptureCarteCI, selectionId == nil, let premier = geolocalises.first {
+                    selectionId = premier.id
+                    centrerTrajet(premier)
+                } else if !geolocalises.isEmpty && selectionId == nil {
                     ajusterTout()
                 }
             }
@@ -168,22 +175,25 @@ struct CarteColisView: View {
                 .padding()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .bottom, spacing: 12) {
+                    HStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
                             carteCarrousel(c)
                                 .containerRelativeFrame(.horizontal) { length, _ in
                                     min(max(length - 32, 260), largeurMaxCarte)
                                 }
-                                .frame(maxHeight: hauteurMaxCarte, alignment: .top)
+                                .frame(maxHeight: selectionId == c.id ? nil : hauteurMaxCarte, alignment: .top)
                                 .id(c.id)
                         }
                     }
+                    .padding(.vertical, 2)
                     .scrollTargetLayout()
                 }
+                .scrollClipDisabled(true)
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
                 .contentMargins(.horizontal, 16, for: .scrollContent)
+                .animation(.snappy(duration: 0.25), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
                     KargoHaptics.selection()

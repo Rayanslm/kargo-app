@@ -2,18 +2,21 @@ name: Compiler Kargo (IPA SideStore)
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'verify/**'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: build
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    name: Compiler IPA
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
@@ -85,25 +88,10 @@ jobs:
             Kargo.ipa
             source.json
 
-      - name: Publier dans la release « latest »
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Kargo — dernière version
-          body: |
-            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS).
-            Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
-          files: |
-            Kargo.ipa
-            source.json
-          make_latest: true
-
   visual-screenshots:
     name: Captures visuelles (simulateur)
     runs-on: macos-26-intel
-    timeout-minutes: 45
-    continue-on-error: true
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -112,6 +100,13 @@ jobs:
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
+
+      - name: Choisir un simulateur iPhone
+        run: |
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "::notice::Simulateur choisi : $UDID"
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
@@ -122,18 +117,12 @@ jobs:
           fi
           xcodegen generate
 
-      - name: Choisir un simulateur iPhone
-        run: |
-          xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          echo "::notice::Simulateur choisi : $UDID"
-
       - name: Compiler pour le simulateur
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Debug \
-            -sdk iphonesimulator SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=NO \
+            -sdk iphonesimulator \
+            SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" sim.log
@@ -149,10 +138,16 @@ jobs:
           for ecran in accueil detail carte reglages; do
             xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-            sleep 12
+            if [ "$ecran" = "carte" ] || [ "$ecran" = "accueil" ]; then
+              sleep 10
+            else
+              sleep 6
+            fi
             xcrun simctl io "$SIM_UDID" screenshot "captures/kargo-$ecran.png"
+            test -s "captures/kargo-$ecran.png"
           done
-          ls -la captures
+          ls -lh captures
+          xcrun simctl shutdown "$SIM_UDID" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -160,4 +155,28 @@ jobs:
           name: Kargo-captures
           path: captures/*.png
           retention-days: 14
-          if-no-files-found: warn
+          if-no-files-found: error
+
+  publish:
+    name: Publier sur SideStore (main uniquement)
+    needs: [build, visual-screenshots]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: release-files
+
+      - name: Publier dans la release « latest »
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Kargo — dernière version
+          body: |
+            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS).
+            Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
+          files: |
+            release-files/Kargo.ipa
+            release-files/source.json
+          make_latest: true
