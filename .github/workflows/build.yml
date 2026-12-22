@@ -28,7 +28,10 @@ jobs:
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen || brew install xcodegen
+          fi
+          xcodegen --version
           xcodegen generate
 
       - name: Compiler Kargo
