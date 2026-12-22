@@ -355,7 +355,7 @@ struct Transporteur: Identifiable, Hashable, Codable {
         return inconnu
     }
 
-    static func extraireDepuisEntree(_ raw: String) -> (numero: String, transporteurId: String?) {
+    static func extraireDepuisTexteOuURL(_ raw: String) -> (numero: String, transporteurId: String?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://"),
               let components = URLComponents(string: trimmed)
