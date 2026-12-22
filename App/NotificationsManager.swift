@@ -81,7 +81,7 @@ final class NotificationsManager {
         let req = UNNotificationRequest(identifier: notifId, content: content, trigger: trigger)
         do {
             try await UNUserNotificationCenter.current().add(req)
-            return "Rappel programmé le \(target.formatted(.dateTime.day().month(.abbreviated).hour().minute()))."
+            return "Rappel programmé le \(target.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))."
         } catch {
             return "Rappel impossible : \(error.localizedDescription)"
         }
@@ -120,7 +120,7 @@ final class NotificationsManager {
 
         let content = UNMutableNotificationContent()
         content.title = "Rétractation · \(colis.nom)"
-        let jourStr = deadline.formatted(.dateTime.day().month(.wide))
+        let jourStr = deadline.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide))
         content.body = "Fin du délai légal de 14 jours le \(jourStr) (\(colis.marchand)). Pense à initier un retour si besoin."
         content.sound = .default
         content.userInfo = ["colisId": colis.id.uuidString]
@@ -130,7 +130,7 @@ final class NotificationsManager {
         let req = UNNotificationRequest(identifier: notifId, content: content, trigger: trigger)
         do {
             try await UNUserNotificationCenter.current().add(req)
-            return "Rappel rétractation programmé le \(target.formatted(.dateTime.day().month(.abbreviated).hour().minute()))."
+            return "Rappel rétractation programmé le \(target.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))."
         } catch {
             return "Rappel impossible : \(error.localizedDescription)"
         }

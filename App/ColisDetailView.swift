@@ -96,6 +96,133 @@ struct ColisDetailView: View {
 
         ScrollView {
             VStack(spacing: 16) {
+                // Carte principale statut & progression
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(c.nom)
+                                .font(.title2.weight(.semibold))
+                            Text("\(c.transporteur.nom) · \(c.marchand)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        StatutBadge(statut: c.statut)
+                    }
+
+                    BarreEtapes(statut: c.statut, progression: c.progression)
+
+                    HStack {
+                        if let countdown = c.compteAReboursETA {
+                            Label(countdown, systemImage: "clock.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(c.statut.couleur)
+                        } else if let duree = c.dureeDepuisExpedition {
+                            Label(duree, systemImage: "calendar")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(Int(c.progression * 100)) %")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let duree = c.dureeDepuisExpedition, c.compteAReboursETA != nil {
+                        HStack(spacing: 6) {
+                            Image(systemName: "shippingbox")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(duree)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("MàJ \(c.derniereMaj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .padding(18)
+                .kargoGlassCard(cornerRadius: 24)
+
+                // Mini-carte interactive haute précision
+                if let coord = c.coordonneeActuelle {
+                    let route = c.itineraire
+                    let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
+                    Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
+                        if route.count >= 2 {
+                            MapPolyline(coordinates: route)
+                                .stroke(c.statut.couleur, style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round, dash: [8, 6]))
+                        }
+                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
+                            if idx < route.count - 1 {
+                                Annotation("", coordinate: pt) {
+                                    Circle()
+                                        .fill(Color.accentColor.opacity(0.9))
+                                        .frame(width: 11, height: 11)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                                }
+                            }
+                        }
+                        Annotation("", coordinate: coord, anchor: .bottom) {
+                            VStack(spacing: 3) {
+                                ZStack {
+                                    Circle()
+                                        .fill(c.statut.couleur.opacity(0.28))
+                                        .frame(width: 48, height: 48)
+                                    Circle()
+                                        .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                                        .frame(width: 32, height: 32)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 250)
+                    .clipShape(.rect(cornerRadius: 24, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        VStack(spacing: 8) {
+                            Button {
+                                KargoHaptics.impact(.light)
+                                let spanVal: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
+                                withAnimation(.snappy) {
+                                    positionCarte = .region(MKCoordinateRegion(
+                                        center: coord,
+                                        span: MKCoordinateSpan(latitudeDelta: spanVal, longitudeDelta: spanVal)
+                                    ))
+                                }
+                            } label: {
+                                Image(systemName: "scope")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(width: 36, height: 36)
+                            }
+                            .kargoGlassCapsule(interactive: true)
+                            .accessibilityLabel("Centrer précisément")
+
+                        }
+                        .padding(12)
+                    }
+                    .task(id: "\(c.etapes.count)-\(c.pickupLat ?? 0)-\(c.pickupLon ?? 0)") {
+                        ajusterCamera(route: route, current: coord, exactRelay: c.coordonneePointRelais != nil)
+                        await chargerDistanceEtETA(vers: coord)
+                    }
+                    .task(id: locationManager.dernierePosition?.coordinate.latitude ?? 0) {
+                        await chargerDistanceEtETA(vers: coord)
+                    }
+                    if !estRelaisBanner {
+                        Label(c.lieuExactAffiche, systemImage: "mappin.and.ellipse")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
+                }
+
                 // Bannière Point Relais / Code de retrait en priorité tout en haut
                 if estRelaisBanner {
                     VStack(alignment: .leading, spacing: 12) {
@@ -159,7 +286,7 @@ struct ColisDetailView: View {
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(.primary)
                                     if let deadline = c.dateLimiteRetrait {
-                                        Text("À retirer avant le \(deadline.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
+                                        Text("À retirer avant le \(deadline.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide).day().month(.wide)))")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -205,222 +332,25 @@ struct ColisDetailView: View {
                                     .foregroundStyle(.secondary)
                             }
 
-                            HStack(spacing: 8) {
-                                Button {
-                                    ouvrirDansPlans(c, mode: .pied)
-                                } label: {
+                            Menu {
+                                Button { ouvrirDansPlans(c, mode: .pied) } label: {
                                     Label("À pied", systemImage: "figure.walk")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
                                 }
-                                .buttonStyle(.bordered)
-
-                                Button {
-                                    ouvrirDansPlans(c, mode: .voiture)
-                                } label: {
+                                Button { ouvrirDansPlans(c, mode: .voiture) } label: {
                                     Label("En voiture", systemImage: "car.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
                                 }
-                                .buttonStyle(.bordered)
-
-                                Button {
-                                    KargoHaptics.impact(.light)
-                                    withAnimation(.snappy) {
-                                        positionCarte = .region(MKCoordinateRegion(
-                                            center: coord,
-                                            span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
-                                        ))
-                                    }
-                                } label: {
-                                    Image(systemName: "scope")
-                                        .font(.subheadline.weight(.medium))
-                                        .padding(.vertical, 8)
-                                        .padding(.horizontal, 4)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("Centrer sur le point relais")
+                            } label: {
+                                Label("Itinéraire", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
                             }
+                            .buttonStyle(.bordered)
                         }
                     }
                     .padding(18)
                     .kargoGlassCard(cornerRadius: 24)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .stroke(Color.accentColor.opacity(0.35), lineWidth: 1.5)
-                    )
                 }
-
-                // Mini-carte interactive haute précision
-                if let coord = c.coordonneeActuelle {
-                    let route = c.itineraire
-                    let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
-                    Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
-                        if route.count >= 2 {
-                            MapPolyline(coordinates: route)
-                                .stroke(c.statut.couleur, style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round, dash: [8, 6]))
-                        }
-                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                            if idx < route.count - 1 {
-                                Annotation("", coordinate: pt) {
-                                    Circle()
-                                        .fill(Color.accentColor.opacity(0.9))
-                                        .frame(width: 11, height: 11)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                                }
-                            }
-                        }
-                        Annotation("", coordinate: coord, anchor: .bottom) {
-                            VStack(spacing: 3) {
-                                Text(c.lieuExactAffiche)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .glassEffect(.regular, in: .capsule)
-                                ZStack {
-                                    Circle()
-                                        .fill(c.statut.couleur.opacity(0.28))
-                                        .frame(width: 48, height: 48)
-                                    Circle()
-                                        .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
-                                        .frame(width: 32, height: 32)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2.5))
-                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                        }
-                    }
-                    .frame(height: 250)
-                    .clipShape(.rect(cornerRadius: 24, style: .continuous))
-                    .overlay(alignment: .bottomLeading) {
-                        HStack(spacing: 6) {
-                            Image(systemName: estRelaisPin ? "mappin.circle.fill" : "mappin.and.ellipse")
-                                .foregroundStyle(c.statut.couleur)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(c.lieuExactAffiche)
-                                    .font(.caption2.weight(.semibold))
-                                    .lineLimit(1)
-                                HStack(spacing: 5) {
-                                    Text(c.dateDernierePosition.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                    if let dist = trajetEstimation?.distanceTexte ?? locationManager.distanceFormatee(vers: coord) {
-                                        Text("· \(dist)")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(Color.accentColor)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .glassEffect(.regular, in: .capsule)
-                        .padding(12)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        VStack(spacing: 8) {
-                            Button {
-                                KargoHaptics.impact(.light)
-                                let spanVal: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
-                                withAnimation(.snappy) {
-                                    positionCarte = .region(MKCoordinateRegion(
-                                        center: coord,
-                                        span: MKCoordinateSpan(latitudeDelta: spanVal, longitudeDelta: spanVal)
-                                    ))
-                                }
-                            } label: {
-                                Image(systemName: "scope")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(width: 36, height: 36)
-                            }
-                            .kargoGlassCapsule(interactive: true)
-                            .accessibilityLabel("Centrer précisément")
-
-                            Menu {
-                                Button {
-                                    ouvrirDansPlans(c, mode: .pied)
-                                } label: {
-                                    Label("Itinéraire à pied", systemImage: "figure.walk")
-                                }
-                                Button {
-                                    ouvrirDansPlans(c, mode: .voiture)
-                                } label: {
-                                    Label("Itinéraire en voiture", systemImage: "car.fill")
-                                }
-                            } label: {
-                                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(width: 36, height: 36)
-                            }
-                            .kargoGlassCapsule(interactive: true)
-                            .accessibilityLabel("Ouvrir dans Plans")
-                        }
-                        .padding(12)
-                    }
-                    .task(id: "\(c.etapes.count)-\(c.pickupLat ?? 0)-\(c.pickupLon ?? 0)") {
-                        ajusterCamera(route: route, current: coord, exactRelay: c.coordonneePointRelais != nil)
-                        await chargerDistanceEtETA(vers: coord)
-                    }
-                    .task(id: locationManager.dernierePosition?.coordinate.latitude ?? 0) {
-                        await chargerDistanceEtETA(vers: coord)
-                    }
-                }
-
-                // Carte principale statut & progression
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(c.nom)
-                                .font(.title2.weight(.semibold))
-                            Text("\(c.transporteur.nom) · \(c.marchand)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        StatutBadge(statut: c.statut)
-                    }
-
-                    BarreEtapes(statut: c.statut, progression: c.progression)
-
-                    HStack {
-                        if let countdown = c.compteAReboursETA {
-                            Label(countdown, systemImage: "clock.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(c.statut.couleur)
-                        } else if let duree = c.dureeDepuisExpedition {
-                            Label(duree, systemImage: "calendar")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text("\(Int(c.progression * 100)) %")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let duree = c.dureeDepuisExpedition, c.compteAReboursETA != nil {
-                        HStack(spacing: 6) {
-                            Image(systemName: "shippingbox")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(duree)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("MàJ \(c.derniereMaj.formatted(.relative(presentation: .named)))")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                .padding(18)
-                .kargoGlassCard(cornerRadius: 24)
 
                 // Actions rapides
                 GlassEffectContainer(spacing: 10) {
@@ -535,7 +465,7 @@ struct ColisDetailView: View {
                                 .padding(.vertical, 3)
                                 .background((jours <= 3 ? KargoPalette.ambre : Color.accentColor).opacity(0.14), in: .capsule)
                         }
-                        Text("Rétractation : \(jours == 0 ? "dernier jour" : "encore \(jours) jour\(jours > 1 ? "s" : "")") (jusqu'au \(limite.formatted(.dateTime.day().month(.wide)))).")
+                        Text("Rétractation : \(jours == 0 ? "dernier jour" : "encore \(jours) jour\(jours > 1 ? "s" : "")") (jusqu'au \(limite.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide)))).")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Toggle(
@@ -734,7 +664,7 @@ struct ColisDetailView: View {
                                         .font(.subheadline.weight(idx == 0 ? .semibold : .medium))
                                         .foregroundStyle(idx == 0 ? .primary : .secondary)
                                     Spacer()
-                                    Text(ev.date.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                                    Text(ev.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.tertiary)
                                 }

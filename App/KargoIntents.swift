@@ -238,7 +238,7 @@ struct CopierCodeRetraitIntent: AppIntent {
         }
         phrase += "."
         if let deadline = colis.dateLimiteRetrait {
-            let jour = deadline.formatted(.dateTime.day().month(.wide))
+            let jour = deadline.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide))
             phrase += " À retirer avant le \(jour)."
         }
         return .result(dialog: IntentDialog(stringLiteral: phrase))

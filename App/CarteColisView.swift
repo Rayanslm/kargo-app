@@ -12,6 +12,7 @@ struct CarteColisView: View {
     @State private var selectionId: UUID?
     @State private var ouvrirDetailId: UUID?
     @State private var locationManager = KargoLocationManager.shared
+    @Namespace private var carteScope
 
     private var geolocalises: [Colis] {
         store.colisActifs.filter { $0.coordonneeActuelle != nil }
@@ -25,7 +26,7 @@ struct CarteColisView: View {
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                Map(position: $position) {
+                Map(position: $position, scope: carteScope) {
                     ForEach(geolocalises) { c in
                         let route = c.itineraire
                         let isSelected = selectionId == nil || selectionId == c.id
@@ -65,7 +66,7 @@ struct CarteColisView: View {
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
-                                                Text(c.dateDernierePosition.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                                                Text(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))
                                                     .font(.caption2.monospacedDigit())
                                                     .foregroundStyle(.secondary)
                                             }
@@ -94,11 +95,9 @@ struct CarteColisView: View {
                     }
                 }
                 .mapStyle(.standard(elevation: .realistic))
-                .mapControls {
-                    MapCompass()
-                    MapScaleView()
-                    MapUserLocationButton()
-                }
+                // Aucun contrôle MapKit flottant : sous iOS 26, avec .ignoresSafeArea(edges: .top),
+                // ils se plaçaient sous la barre d'état / la barre de navigation.
+                .mapControls { MapCompass().mapControlVisibility(.hidden) }
                 .ignoresSafeArea(edges: .top)
 
                 if geolocalises.isEmpty {
@@ -135,7 +134,7 @@ struct CarteColisView: View {
                                                     .font(.subheadline.weight(.semibold))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
-                                                Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(.dateTime.hour().minute()))")
+                                                Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
                                                     .font(.caption2.monospacedDigit())
                                                     .foregroundStyle(.secondary)
                                             }
@@ -241,6 +240,15 @@ struct CarteColisView: View {
                     }
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                VStack(alignment: .trailing, spacing: 8) {
+                    MapCompass(scope: carteScope)
+                    MapScaleView(scope: carteScope)
+                }
+                .padding(.top, 8)
+                .padding(.trailing, 12)
+            }
+            .mapScope(carteScope)
             .navigationTitle("Carte")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -254,6 +262,16 @@ struct CarteColisView: View {
                             }
                             .accessibilityLabel("Centrer précisément")
                         }
+        Button {
+                            KargoHaptics.impact(.light)
+                            locationManager.rafraichirSiAutorise()
+                            withAnimation(.snappy) {
+                                position = .userLocation(fallback: position)
+                            }
+                        } label: {
+                            Image(systemName: "location")
+                        }
+                        .accessibilityLabel("Ma position")
                         Button {
                             KargoHaptics.impact(.light)
                             selectionId = nil

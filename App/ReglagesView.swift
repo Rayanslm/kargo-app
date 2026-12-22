@@ -276,7 +276,7 @@ struct ReglagesView: View {
 
                     if let ws = store.watcherStatus, let last = ws.last_run {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Dernière passe : \(TrackingClient.parseDate(last).formatted(.dateTime.day().month(.abbreviated).hour().minute()))")
+                            Text("Dernière passe : \(TrackingClient.parseDate(last).formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                             if let summary = ws.last_summary {
@@ -301,7 +301,7 @@ struct ReglagesView: View {
                 // Synchro multi-appareils & Export/Import JSON
                 Section {
                     if let d = store.derniereSynchroMultiAppareils {
-                        LabeledContent("Dernière synchro", value: d.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                        LabeledContent("Dernière synchro", value: d.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))
                     } else {
                         LabeledContent("Dernière synchro", value: "Jamais")
                     }
@@ -422,7 +422,7 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.8")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.9")
                 }
             }
             .navigationTitle("Réglages")

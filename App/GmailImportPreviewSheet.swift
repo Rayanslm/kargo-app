@@ -101,7 +101,7 @@ struct GmailImportPreviewSheet: View {
                                                         .foregroundStyle(.secondary)
                                                         .lineLimit(1)
                                                     Spacer()
-                                                    Text(TrackingClient.parseDate(item.email_date).formatted(.dateTime.day().month(.abbreviated)))
+                                                    Text(TrackingClient.parseDate(item.email_date).formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))
                                                         .font(.caption2)
                                                         .foregroundStyle(.tertiary)
                                                 }
@@ -119,7 +119,7 @@ struct GmailImportPreviewSheet: View {
                                                         .background(Color.accentColor.opacity(0.12), in: .capsule)
                                                 }
                                                 if let dl = item.pickup_deadline, !dl.isEmpty {
-                                                    Label(TrackingClient.parseDate(dl).formatted(.dateTime.day().month(.abbreviated)), systemImage: "calendar")
+                                                    Label(TrackingClient.parseDate(dl).formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)), systemImage: "calendar")
                                                         .font(.caption2.weight(.semibold))
                                                         .foregroundStyle(KargoPalette.ambre)
                                                 }

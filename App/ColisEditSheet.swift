@@ -138,7 +138,7 @@ struct ColisEditSheet: View {
                     Section {
                         LabeledContent(
                             "Délai légal (14 j)",
-                            value: jours == 0 ? "Dernier jour" : "Encore \(jours) j (\(limite.formatted(.dateTime.day().month(.abbreviated))))"
+                            value: jours == 0 ? "Dernier jour" : "Encore \(jours) j (\(limite.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated))))"
                         )
                         Toggle("Rappel 2 jours avant la fin", isOn: $rappelRetractationActif)
                     } header: {
