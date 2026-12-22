@@ -178,8 +178,8 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
         let destLoc = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
         let distance = origine.distance(from: destLoc)
 
-        let sourceItem = MKMapItem(placemark: MKPlacemark(coordinate: origine.coordinate))
-        let destItem = MKMapItem(placemark: MKPlacemark(coordinate: coord))
+        let sourceItem = MKMapItem(location: origine, address: nil)
+        let destItem = MKMapItem(location: destLoc, address: nil)
 
         async let pied = calculerDureeETA(source: sourceItem, destination: destItem, type: .walking)
         async let voiture = calculerDureeETA(source: sourceItem, destination: destItem, type: .automobile)
@@ -215,8 +215,7 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
 
     static func ouvrirDansPlans(coord: CLLocationCoordinate2D, nom: String, mode: ModeTrajet) {
         KargoHaptics.impact(.light)
-        let placemark = MKPlacemark(coordinate: coord)
-        let item = MKMapItem(placemark: placemark)
+        let item = MKMapItem(location: CLLocation(latitude: coord.latitude, longitude: coord.longitude), address: nil)
         item.name = nom
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.launchOption])
     }

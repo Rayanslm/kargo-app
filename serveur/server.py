@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kargo backend server v1.1.0 — sécurité Bearer, clés API La Poste / 17TRACK, Gmail enrichi + géocodage point relais, synchro multi-appareils et watcher push."""
+"""Kargo backend server v1.2.0 — sécurité Bearer, clés API La Poste / 17TRACK, Gmail enrichi + géocodage point relais, synchro multi-appareils + preuves photo chiffrées et watcher push."""
 from __future__ import annotations
 import json
 import os
@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
+from urllib.parse import unquote
 import requests
 from requests.adapters import HTTPAdapter
 
@@ -25,7 +26,7 @@ import watcher
 
 HOST = os.environ.get("KARGO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KARGO_PORT", "8795"))
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 TRACK_CACHE_TTL = 300  # 5 minutes
 
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
@@ -687,6 +688,51 @@ class KargoHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_bytes(self, code: int, body: bytes, content_type: str = "application/octet-stream") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_raw_body(self, max_bytes: int = sync_store.MAX_PROOF_BYTES) -> bytes:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            raise ValueError("En-tête Content-Length manquant.")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            raise ValueError("En-tête Content-Length invalide.")
+        if length <= 0:
+            raise ValueError("Contenu image vide.")
+        if length > max_bytes:
+            raise OverflowError("Image trop volumineuse (maximum 10 Mo).")
+        data = self.rfile.read(length)
+        if len(data) != length:
+            raise ValueError("Corps de requête incomplet.")
+        return data
+
+    def _extract_proof_filename(self, raw_path: str) -> Optional[str]:
+        """Retourne le nom brut si la route vise /sync/proofs/..., sinon None."""
+        prefix = "/sync/proofs/"
+        if not raw_path.startswith(prefix):
+            return None
+        return unquote(raw_path[len(prefix):])
+
+    def _handle_proof_upload(self, filename: str) -> None:
+        if not self._require_auth():
+            return
+        try:
+            clean = sync_store.validate_proof_filename(filename)
+            raw = self._read_raw_body(sync_store.MAX_PROOF_BYTES)
+            res = sync_store.save_proof(clean, raw)
+            self._send_json(200, res)
+        except OverflowError as oe:
+            self._send_json(413, {"error": str(oe)})
+        except ValueError as ve:
+            self._send_json(400, {"error": str(ve)})
+
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or "0")
         if length <= 0 or length > 5_000_000:
@@ -734,14 +780,30 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(200, sync_store.get_sync_state())
             elif path == "/watcher/status":
                 self._send_json(200, watcher.get_status())
+            elif (proof_name := self._extract_proof_filename(self.path.split("?")[0])) is not None:
+                try:
+                    data = sync_store.load_proof(proof_name)
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                    return
+                if data is None:
+                    self._send_json(404, {"error": "Preuve introuvable."})
+                    return
+                self._send_bytes(200, data, "image/jpeg")
             else:
                 self._send_json(404, {"error": "Not found"})
         except Exception as exc:
             self._send_json(500, {"error": str(exc)[:200]})
 
     def do_POST(self) -> None:
-        path = self.path.split("?")[0].rstrip("/")
+        raw_path = self.path.split("?")[0]
+        path = raw_path.rstrip("/")
         try:
+            proof_name = self._extract_proof_filename(raw_path)
+            if proof_name is not None:
+                self._handle_proof_upload(proof_name)
+                return
+
             data = self._read_json()
 
             if path == "/auth/configure":
@@ -823,6 +885,38 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": "Not found"})
         except ValueError as ve:
             self._send_json(400, {"error": str(ve)})
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json(500, {"error": str(exc)[:200]})
+
+
+    def do_PUT(self) -> None:
+        raw_path = self.path.split("?")[0]
+        try:
+            proof_name = self._extract_proof_filename(raw_path)
+            if proof_name is not None:
+                self._handle_proof_upload(proof_name)
+                return
+            self._send_json(404, {"error": "Not found"})
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json(500, {"error": str(exc)[:200]})
+
+    def do_DELETE(self) -> None:
+        raw_path = self.path.split("?")[0]
+        try:
+            proof_name = self._extract_proof_filename(raw_path)
+            if proof_name is not None:
+                if not self._require_auth():
+                    return
+                try:
+                    clean = sync_store.validate_proof_filename(proof_name)
+                    deleted = sync_store.delete_proof(clean)
+                    self._send_json(200, {"ok": True, "filename": clean, "deleted": deleted})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+            self._send_json(404, {"error": "Not found"})
         except Exception as exc:
             traceback.print_exc()
             self._send_json(500, {"error": str(exc)[:200]})

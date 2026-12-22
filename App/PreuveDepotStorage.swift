@@ -16,6 +16,29 @@ enum PreuveDepotStorage {
         return dossierURL.appendingPathComponent(propre)
     }
 
+    static func existe(nomFichier: String?) -> Bool {
+        guard let nomFichier, !nomFichier.isEmpty else { return false }
+        return FileManager.default.fileExists(atPath: url(pour: nomFichier).path)
+    }
+
+    static func lireData(nomFichier: String?) -> Data? {
+        guard let nomFichier, !nomFichier.isEmpty else { return nil }
+        return try? Data(contentsOf: url(pour: nomFichier))
+    }
+
+    @discardableResult
+    static func enregistrerData(_ data: Data, nomFichier: String) -> Bool {
+        let propre = (nomFichier as NSString).lastPathComponent
+        guard !propre.isEmpty, propre.hasSuffix(".jpg"), !data.isEmpty else { return false }
+        assurerDossier()
+        do {
+            try data.write(to: url(pour: propre), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     static func sauvegarder(data: Data, colisId: UUID) -> String? {
         guard let image = UIImage(data: data) else { return nil }
         let redim = redimensionner(image, maxCote: 1600)
@@ -31,9 +54,7 @@ enum PreuveDepotStorage {
     }
 
     static func charger(nomFichier: String?) -> UIImage? {
-        guard let nomFichier, !nomFichier.isEmpty else { return nil }
-        let fileURL = url(pour: nomFichier)
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let data = lireData(nomFichier: nomFichier) else { return nil }
         return UIImage(data: data)
     }
 

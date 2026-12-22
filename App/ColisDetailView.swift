@@ -556,6 +556,7 @@ struct ColisDetailView: View {
                 // Carte Retour / Colis d'origine & preuve de dépôt
                 let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
                 let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
+                let _ = store.preuvesRevision
                 let preuveImage = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier)
 
                 if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
@@ -845,7 +846,11 @@ struct ColisDetailView: View {
                 colisOrigineIdInitial: c.id
             )
         }
+        .task(id: c.preuveDepotFichier) {
+            await store.assurerPreuveLocale(pour: c.preuveDepotFichier)
+        }
         .sheet(isPresented: $afficherPreuvePleinEcran) {
+            let _ = store.preuvesRevision
             if let img = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier) {
                 NavigationStack {
                     ZStack {

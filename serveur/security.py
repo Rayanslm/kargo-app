@@ -34,6 +34,14 @@ def _write_encrypted(path: str, payload: dict) -> None:
     os.replace(tmp, path)
 
 
+def encrypt_bytes(raw: bytes) -> bytes:
+    return _get_fernet().encrypt(raw)
+
+
+def decrypt_bytes(enc: bytes) -> bytes:
+    return _get_fernet().decrypt(enc)
+
+
 def _read_encrypted(path: str) -> dict:
     if not os.path.exists(path):
         return {}

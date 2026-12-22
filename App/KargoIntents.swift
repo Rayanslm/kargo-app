@@ -10,6 +10,31 @@ private struct KargoIntentParcelSummary: Sendable {
     let eta: String?
     let codeRetrait: String?
     let dateLimiteRetrait: Date?
+    let lat: Double?
+    let lon: Double?
+}
+
+enum KargoIntentError: LocalizedError, CustomLocalizedStringResourceConvertible {
+    case aucunPointRelais
+    case urlInvalide
+
+    var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .aucunPointRelais:
+            return "Aucun colis actif avec une position géolocalisée n'a été trouvé dans Kargo."
+        case .urlInvalide:
+            return "Impossible d'ouvrir l'itinéraire dans Plans."
+        }
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .aucunPointRelais:
+            return "Aucun colis actif avec une position géolocalisée n'a été trouvé dans Kargo."
+        case .urlInvalide:
+            return "Impossible d'ouvrir l'itinéraire dans Plans."
+        }
+    }
 }
 
 private enum KargoIntentLoader {
@@ -44,7 +69,9 @@ private enum KargoIntentLoader {
                     lieu: best.lieuExactAffiche,
                     eta: best.compteAReboursETA,
                     codeRetrait: best.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
-                    dateLimiteRetrait: best.dateLimiteRetrait
+                    dateLimiteRetrait: best.dateLimiteRetrait,
+                    lat: best.coordonneeActuelle?.latitude,
+                    lon: best.coordonneeActuelle?.longitude
                 )
             }
         }
@@ -65,7 +92,9 @@ private enum KargoIntentLoader {
             lieu: item.lieu,
             eta: item.eta.isEmpty ? nil : item.eta,
             codeRetrait: item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
-            dateLimiteRetrait: nil
+            dateLimiteRetrait: nil,
+            lat: nil,
+            lon: nil
         )
     }
 
@@ -91,7 +120,9 @@ private enum KargoIntentLoader {
                     lieu: best.lieuExactAffiche,
                     eta: best.compteAReboursETA,
                     codeRetrait: pin,
-                    dateLimiteRetrait: best.dateLimiteRetrait
+                    dateLimiteRetrait: best.dateLimiteRetrait,
+                    lat: best.coordonneeActuelle?.latitude,
+                    lon: best.coordonneeActuelle?.longitude
                 )
             }
         }
@@ -108,7 +139,36 @@ private enum KargoIntentLoader {
             lieu: item.lieu,
             eta: item.eta.isEmpty ? nil : item.eta,
             codeRetrait: pin,
-            dateLimiteRetrait: nil
+            dateLimiteRetrait: nil,
+            lat: nil,
+            lon: nil
+        )
+    }
+
+    static func colisPourItineraire() -> KargoIntentParcelSummary? {
+        guard let tous = chargerColisLocaux() else { return nil }
+        let candidats = tous.filter { $0.estActif && $0.coordonneeActuelle != nil }
+        guard let best = candidats.sorted(by: { a, b in
+            let rA = a.coordonneePointRelais != nil ? 0 : 1
+            let rB = b.coordonneePointRelais != nil ? 0 : 1
+            if rA != rB { return rA < rB }
+            let pA = prioriteProchain(a)
+            let pB = prioriteProchain(b)
+            if pA != pB { return pA < pB }
+            return a.derniereMaj > b.derniereMaj
+        }).first, let coord = best.coordonneeActuelle else {
+            return nil
+        }
+        return KargoIntentParcelSummary(
+            nom: best.nom,
+            transporteur: best.transporteur.nom,
+            statut: best.statut.libelle,
+            lieu: best.lieuExactAffiche,
+            eta: best.compteAReboursETA,
+            codeRetrait: best.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
+            dateLimiteRetrait: best.dateLimiteRetrait,
+            lat: coord.latitude,
+            lon: coord.longitude
         )
     }
 
@@ -185,6 +245,36 @@ struct CopierCodeRetraitIntent: AppIntent {
     }
 }
 
+struct ItineraireRelaisIntent: AppIntent {
+    static let title: LocalizedStringResource = "Itinéraire vers mon point relais"
+    static let description = IntentDescription("Ouvre l'itinéraire à pied dans Plans vers le point relais ou la dernière position de ton colis.")
+    static let openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog & OpensIntent {
+        guard let colis = KargoIntentLoader.colisPourItineraire(),
+              let lat = colis.lat, let lon = colis.lon else {
+            throw KargoIntentError.aucunPointRelais
+        }
+        let nomEnc = colis.lieu.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let urlStr = nomEnc.isEmpty
+            ? "maps://?daddr=\(lat),\(lon)&dirflg=w"
+            : "maps://?daddr=\(lat),\(lon)&dirflg=w&q=\(nomEnc)"
+        guard let url = URL(string: urlStr) else {
+            throw KargoIntentError.urlInvalide
+        }
+        var phrase = "Itinéraire ouvert vers « \(colis.nom) »"
+        if !colis.lieu.isEmpty {
+            phrase += " (\(colis.lieu))"
+        }
+        phrase += "."
+        if let pin = colis.codeRetrait, !pin.isEmpty {
+            phrase += " Code de retrait : \(pin)."
+        }
+        return .result(opensIntent: OpenURLIntent(url), dialog: IntentDialog(stringLiteral: phrase))
+    }
+}
+
 struct KargoShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -206,6 +296,16 @@ struct KargoShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Code de retrait",
             systemImageName: "lock.open.fill"
+        )
+        AppShortcut(
+            intent: ItineraireRelaisIntent(),
+            phrases: [
+                "Itinéraire vers mon point relais dans \(.applicationName)",
+                "Itinéraire point relais \(.applicationName)",
+                "Guide-moi vers mon colis dans \(.applicationName)",
+            ],
+            shortTitle: "Itinéraire relais",
+            systemImageName: "map.fill"
         )
     }
 }

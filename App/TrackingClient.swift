@@ -411,6 +411,65 @@ actor TrackingClient {
         return (res.value, res.usedBaseURL)
     }
 
+    // --- Preuves photo de dépôt chiffrées ---
+
+    private func proofPath(_ nomFichier: String) -> String {
+        let propre = (nomFichier as NSString).lastPathComponent
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "._-")
+        let enc = propre.addingPercentEncoding(withAllowedCharacters: allowed) ?? propre
+        return "/sync/proofs/\(enc)"
+    }
+
+    func uploadPreuve(baseURL: String, nomFichier: String, data: Data) async throws -> (ok: Bool, usedBaseURL: String) {
+        let path = proofPath(nomFichier)
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: path, method: "POST", timeout: 30)
+            req.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            req.httpBody = data
+            let (respData, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(respData, fallback: "Envoi de la preuve impossible."))
+            }
+            return true
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func telechargerPreuve(baseURL: String, nomFichier: String) async throws -> (data: Data?, usedBaseURL: String) {
+        let path = proofPath(nomFichier)
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            let req = try makeRequest(base, path: path, method: "GET", timeout: 30)
+            let (respData, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            if http.statusCode == 404 { return nil as Data? }
+            guard http.statusCode == 200, !respData.isEmpty else {
+                throw TrackingClientError.serverError(decodeError(respData, fallback: "Téléchargement de la preuve impossible."))
+            }
+            return respData
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func supprimerPreuveServeur(baseURL: String, nomFichier: String) async throws -> (ok: Bool, usedBaseURL: String) {
+        let path = proofPath(nomFichier)
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            let req = try makeRequest(base, path: path, method: "DELETE", timeout: 20)
+            let (respData, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            if http.statusCode == 404 { return true }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(respData, fallback: "Suppression distante de la preuve impossible."))
+            }
+            return true
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
     // --- Watcher push 15 min ---
 
     func watcherStatus(baseURL: String) async throws -> (status: ServerWatcherStatus, usedBaseURL: String) {

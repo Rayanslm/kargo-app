@@ -2,12 +2,19 @@
 from __future__ import annotations
 import json
 import os
+import re
 import threading
 from datetime import datetime, timezone
 from typing import Optional
 
+import security
+
 SYNC_PATH = os.environ.get("KARGO_SYNC_STORE", "/var/lib/kargo-server/parcels_sync.json")
+PROOFS_DIR = os.environ.get("KARGO_PROOFS_DIR", "/var/lib/kargo-server/proofs")
+MAX_PROOF_BYTES = 10 * 1024 * 1024  # 10 Mo
+_PROOF_FILENAME_RX = re.compile(r"^[A-Za-z0-9._-]{4,120}\.jpg$")
 _lock = threading.Lock()
+_proofs_lock = threading.Lock()
 
 
 def _parse_iso(ts: Optional[str]) -> float:
@@ -123,3 +130,74 @@ def merge_parcels(incoming_parcels: list[dict], incoming_deleted: dict[str, str]
         }
         _save_unlocked(state)
         return state
+
+
+# --- Preuves photo de dépôt chiffrées (Fernet) ---
+
+def validate_proof_filename(filename: str) -> str:
+    """Valide strictement le nom d'une preuve JPEG (zéro traversée de chemin)."""
+    if not filename or not isinstance(filename, str):
+        raise ValueError("Nom de fichier invalide.")
+    if ".." in filename or "/" in filename or "\\" in filename or "\x00" in filename:
+        raise ValueError("Nom de fichier invalide.")
+    if not _PROOF_FILENAME_RX.fullmatch(filename):
+        raise ValueError("Nom de fichier invalide (format attendu : .jpg alphanumérique, 4 à 120 caractères).")
+    return filename
+
+
+def _ensure_proofs_dir() -> str:
+    os.makedirs(PROOFS_DIR, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(PROOFS_DIR, 0o700)
+    except OSError:
+        pass
+    return PROOFS_DIR
+
+
+def _proof_path(filename: str) -> str:
+    clean = validate_proof_filename(filename)
+    base_dir = os.path.realpath(_ensure_proofs_dir())
+    target = os.path.realpath(os.path.join(base_dir, f"{clean}.enc"))
+    if os.path.dirname(target) != base_dir:
+        raise ValueError("Chemin de preuve non autorisé.")
+    return target
+
+
+def save_proof(filename: str, data: bytes) -> dict:
+    clean = validate_proof_filename(filename)
+    if not data:
+        raise ValueError("Contenu image vide.")
+    if len(data) > MAX_PROOF_BYTES:
+        raise ValueError("Image trop volumineuse (maximum 10 Mo).")
+    with _proofs_lock:
+        path = _proof_path(clean)
+        enc = security.encrypt_bytes(data)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(enc)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    return {"ok": True, "filename": clean, "size": len(data)}
+
+
+def load_proof(filename: str) -> Optional[bytes]:
+    clean = validate_proof_filename(filename)
+    with _proofs_lock:
+        path = _proof_path(clean)
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
+            enc = f.read()
+        if not enc:
+            return None
+        return security.decrypt_bytes(enc)
+
+
+def delete_proof(filename: str) -> bool:
+    clean = validate_proof_filename(filename)
+    with _proofs_lock:
+        path = _proof_path(clean)
+        if not os.path.exists(path):
+            return False
+        os.remove(path)
+        return True

@@ -160,6 +160,15 @@ struct ColisEditSheet: View {
             }
             .navigationTitle("Modifier le colis")
             .navigationBarTitleDisplayMode(.inline)
+            .task(id: colis.preuveDepotFichier) {
+                await store.assurerPreuveLocale(pour: colis.preuveDepotFichier)
+                let current = store.colis.first(where: { $0.id == colis.id })
+                preuvePreview = PreuveDepotStorage.charger(nomFichier: current?.preuveDepotFichier)
+            }
+            .onChange(of: store.preuvesRevision) { _, _ in
+                let current = store.colis.first(where: { $0.id == colis.id })
+                preuvePreview = PreuveDepotStorage.charger(nomFichier: current?.preuveDepotFichier)
+            }
             .onChange(of: photoSelection) { _, newItem in
                 guard let newItem else { return }
                 Task {

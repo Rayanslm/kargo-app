@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import WidgetKit
 import CoreLocation
+import MapKit
 
 @MainActor
 @Observable
@@ -28,8 +29,10 @@ final class KargoStore {
     var bandeau: String?
     var colisSelectionnePourDetail: UUID?
     var dernierScanGmailCount = 0
+    var preuvesRevision = 0
 
     private let client = TrackingClient()
+    private var preuvesEnTelechargement: Set<String> = []
     private let fileURL: URL
     private let tombstonesURL: URL
     private var tombstones: [String: String] = [:]
@@ -301,6 +304,17 @@ final class KargoStore {
                 colis = merged
                 sauvegarder()
             }
+            let preuvesManquantes = merged
+                .filter { !$0.estDemo }
+                .compactMap(\.preuveDepotFichier)
+                .filter { !$0.isEmpty && !PreuveDepotStorage.existe(nomFichier: $0) }
+            if !preuvesManquantes.isEmpty {
+                Task {
+                    for nom in preuvesManquantes {
+                        await self.assurerPreuveLocale(pour: nom)
+                    }
+                }
+            }
             if !silencieux {
                 KargoHaptics.success()
                 afficherBandeau("Synchro réussie (\(res.sync.parcels.count) colis partagé(s)).")
@@ -363,10 +377,10 @@ final class KargoStore {
             return (res.coords.lat, res.coords.lon)
         }
 
-        // 2) Fallback natif Apple CLGeocoder (fonctionne même hors ligne du mini-PC)
-        let geocoder = CLGeocoder()
-        if let placemarks = try? await geocoder.geocodeAddressString(propre),
-           let loc = placemarks.first?.location?.coordinate {
+        // 2) Fallback natif Apple MKGeocodingRequest (iOS 26, fonctionne même hors ligne du mini-PC)
+        if let request = MKGeocodingRequest(addressString: propre),
+           let mapItems = try? await request.mapItems,
+           let loc = mapItems.first?.location.coordinate {
             return (loc.latitude, loc.longitude)
         }
         return nil
@@ -930,6 +944,30 @@ final class KargoStore {
         return colis.first { $0.id == oid }
     }
 
+    func assurerPreuveLocale(pour nomFichier: String?) async {
+        guard let nom = nomFichier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !nom.isEmpty,
+              !PreuveDepotStorage.existe(nomFichier: nom),
+              !preuvesEnTelechargement.contains(nom) else {
+            return
+        }
+        preuvesEnTelechargement.insert(nom)
+        defer { preuvesEnTelechargement.remove(nom) }
+        do {
+            let res = try await client.telechargerPreuve(baseURL: urlServeurActive ?? serveurURL, nomFichier: nom)
+            urlServeurActive = res.usedBaseURL
+            serveurEnLigne = true
+            authErreur = false
+            if let data = res.data, PreuveDepotStorage.enregistrerData(data, nomFichier: nom) {
+                preuvesRevision += 1
+            }
+        } catch TrackingClientError.unauthorized {
+            authErreur = true
+        } catch {
+            // Silencieux : le téléchargement pourra être retenté à la prochaine ouverture
+        }
+    }
+
     func enregistrerPreuveDepot(colisId: UUID, data: Data) {
         guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
         guard let nouveauFichier = PreuveDepotStorage.sauvegarder(data: data, colisId: colisId) else {
@@ -937,26 +975,80 @@ final class KargoStore {
             afficherBandeau("Impossible d'enregistrer cette photo.")
             return
         }
-        if let ancien = colis[i].preuveDepotFichier, ancien != nouveauFichier {
-            PreuveDepotStorage.supprimer(nomFichier: ancien)
+        let ancienFichier = colis[i].preuveDepotFichier
+        let estDemo = colis[i].estDemo
+        if let ancienFichier, ancienFichier != nouveauFichier {
+            PreuveDepotStorage.supprimer(nomFichier: ancienFichier)
         }
         colis[i].preuveDepotFichier = nouveauFichier
         colis[i].derniereMaj = Date()
         sauvegarder()
+        preuvesRevision += 1
         KargoHaptics.success()
         afficherBandeau("Preuve de dépôt enregistrée.")
+
+        if let jpegData = PreuveDepotStorage.lireData(nomFichier: nouveauFichier) {
+            Task {
+                do {
+                    let res = try await client.uploadPreuve(
+                        baseURL: urlServeurActive ?? serveurURL,
+                        nomFichier: nouveauFichier,
+                        data: jpegData
+                    )
+                    urlServeurActive = res.usedBaseURL
+                    serveurEnLigne = true
+                    authErreur = false
+                    if let ancienFichier, ancienFichier != nouveauFichier {
+                        _ = try? await client.supprimerPreuveServeur(
+                            baseURL: urlServeurActive ?? serveurURL,
+                            nomFichier: ancienFichier
+                        )
+                    }
+                    if !estDemo {
+                        await synchroniserMultiAppareils(silencieux: true)
+                    }
+                } catch TrackingClientError.unauthorized {
+                    authErreur = true
+                } catch {
+                    // Sauvegardé localement ; sera retenté ultérieurement si besoin
+                }
+            }
+        }
     }
 
     func supprimerPreuveDepot(colisId: UUID) {
         guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
-        if let ancien = colis[i].preuveDepotFichier {
-            PreuveDepotStorage.supprimer(nomFichier: ancien)
+        let ancienFichier = colis[i].preuveDepotFichier
+        let estDemo = colis[i].estDemo
+        if let ancienFichier {
+            PreuveDepotStorage.supprimer(nomFichier: ancienFichier)
         }
         colis[i].preuveDepotFichier = nil
         colis[i].derniereMaj = Date()
         sauvegarder()
+        preuvesRevision += 1
         KargoHaptics.impact(.light)
         afficherBandeau("Preuve de dépôt supprimée.")
+
+        if let ancienFichier {
+            Task {
+                do {
+                    let res = try await client.supprimerPreuveServeur(
+                        baseURL: urlServeurActive ?? serveurURL,
+                        nomFichier: ancienFichier
+                    )
+                    urlServeurActive = res.usedBaseURL
+                    serveurEnLigne = true
+                    authErreur = false
+                } catch TrackingClientError.unauthorized {
+                    authErreur = true
+                } catch {
+                }
+                if !estDemo {
+                    await synchroniserMultiAppareils(silencieux: true)
+                }
+            }
+        }
     }
 
     func basculerRappelRetractation(colisId: UUID, actif: Bool) async {
@@ -981,8 +1073,10 @@ final class KargoStore {
     func supprimer(_ id: UUID) {
         let cible = colis.first(where: { $0.id == id })
         let wasDemo = cible?.estDemo ?? false
-        if let preuve = cible?.preuveDepotFichier {
-            PreuveDepotStorage.supprimer(nomFichier: preuve)
+        let preuveASupprimer = cible?.preuveDepotFichier
+        if let preuveASupprimer {
+            PreuveDepotStorage.supprimer(nomFichier: preuveASupprimer)
+            preuvesRevision += 1
         }
         colis.removeAll { $0.id == id }
         NotificationsManager.shared.annulerRappelRetrait(colisId: id)
@@ -994,6 +1088,12 @@ final class KargoStore {
         KargoHaptics.impact(.medium)
         Task {
             await LiveActivityManager.shared.desepingler(colisId: id.uuidString)
+            if let preuveASupprimer, !wasDemo {
+                _ = try? await client.supprimerPreuveServeur(
+                    baseURL: urlServeurActive ?? serveurURL,
+                    nomFichier: preuveASupprimer
+                )
+            }
             if !wasDemo {
                 await synchroniserMultiAppareils(silencieux: true)
             }

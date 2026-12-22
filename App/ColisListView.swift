@@ -13,6 +13,7 @@ private enum SousFiltrePill: String, CaseIterable, Identifiable {
     case enTransit = "En transit"
     case enLivraison = "Livraison / Relais"
     case incidents = "Incidents"
+    case retours = "Retours"
     var id: String { rawValue }
 }
 
@@ -40,22 +41,36 @@ struct ColisListView: View {
     @State private var gmailScanned = 0
     @State private var afficherApercuGmail = false
 
+    private var nbRetractationUrgents: Int {
+        store.colis.filter {
+            !$0.archive && $0.estDansFenetreRetractation && ($0.joursRestantsRetractation ?? 99) < 3
+        }.count
+    }
+
     private var liste: [Colis] {
         var base: [Colis]
-        switch filtre {
-        case .actifs: base = store.colisActifs
-        case .livres: base = store.colisLivres
-        case .tous: base = store.colis.filter { !$0.archive }
-        }
+        if pill == .retours {
+            base = store.colis.filter {
+                !$0.archive && ($0.estRetour || $0.estDansFenetreRetractation)
+            }
+        } else {
+            switch filtre {
+            case .actifs: base = store.colisActifs
+            case .livres: base = store.colisLivres
+            case .tous: base = store.colis.filter { !$0.archive }
+            }
 
-        switch pill {
-        case .tous: break
-        case .enLivraison:
-            base = base.filter { $0.statut == .outForDelivery || $0.aUnCodeRetrait }
-        case .enTransit:
-            base = base.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }
-        case .incidents:
-            base = base.filter { $0.statut == .exception }
+            switch pill {
+            case .tous: break
+            case .enLivraison:
+                base = base.filter { $0.statut == .outForDelivery || $0.aUnCodeRetrait }
+            case .enTransit:
+                base = base.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }
+            case .incidents:
+                base = base.filter { $0.statut == .exception }
+            case .retours:
+                break
+            }
         }
 
         let q = recherche.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -216,22 +231,42 @@ struct ColisListView: View {
                             HStack(spacing: 8) {
                                 ForEach(SousFiltrePill.allCases) { p in
                                     let actif = pill == p
+                                    let urgenceRetours = p == .retours && nbRetractationUrgents > 0
+                                    let couleurActif: Color = {
+                                        if p == .incidents { return KargoPalette.carmin }
+                                        if urgenceRetours { return KargoPalette.ambre }
+                                        return Color.accentColor
+                                    }()
                                     Button {
                                         KargoHaptics.selection()
                                         withAnimation(.snappy) { pill = p }
                                     } label: {
-                                        Text(p.rawValue)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(actif ? .white : .primary)
-                                            .padding(.horizontal, 13)
-                                            .padding(.vertical, 7)
-                                            .background {
-                                                if actif {
-                                                    Capsule().fill(p == .incidents ? KargoPalette.carmin : Color.accentColor)
-                                                } else {
-                                                    Capsule().fill(Color.primary.opacity(0.06))
-                                                }
+                                        HStack(spacing: 5) {
+                                            Text(p.rawValue)
+                                                .font(.caption.weight(.semibold))
+                                            if urgenceRetours {
+                                                Text("\(nbRetractationUrgents)")
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(actif ? couleurActif : .white)
+                                                    .padding(.horizontal, 5)
+                                                    .padding(.vertical, 1)
+                                                    .background(actif ? Color.white : KargoPalette.carmin, in: .capsule)
                                             }
+                                        }
+                                        .foregroundStyle(actif ? .white : (urgenceRetours ? KargoPalette.ambre : .primary))
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 7)
+                                        .background {
+                                            if actif {
+                                                Capsule().fill(couleurActif)
+                                            } else if urgenceRetours {
+                                                Capsule()
+                                                    .fill(KargoPalette.ambre.opacity(0.14))
+                                                    .overlay(Capsule().stroke(KargoPalette.ambre.opacity(0.45), lineWidth: 1))
+                                            } else {
+                                                Capsule().fill(Color.primary.opacity(0.06))
+                                            }
+                                        }
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -578,6 +613,15 @@ struct ColisListView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                        } else if c.estDansFenetreRetractation, let jours = c.joursRestantsRetractation, jours < 3 || pill == .retours {
+                            let couleurRetract: Color = jours <= 1 ? KargoPalette.carmin : (jours < 3 ? KargoPalette.ambre : KargoPalette.indigo)
+                            let labelJours = jours == 0 ? "Dernier j." : "Rétract. \(jours)j"
+                            Label(labelJours, systemImage: jours < 3 ? "exclamationmark.circle.fill" : "clock")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(couleurRetract)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(couleurRetract.opacity(0.14), in: .capsule)
                         }
                     }
                     Text("\(c.transporteur.nom) · \(c.marchand)")
