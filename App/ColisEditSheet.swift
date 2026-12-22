@@ -48,8 +48,13 @@ struct ColisEditSheet: View {
                         .font(.body.monospaced())
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
-                    TextField("Note ou adresse point relais", text: $noteRelais, axis: .vertical)
+                    TextField("Nom et adresse complète du point relais", text: $noteRelais, axis: .vertical)
                         .lineLimit(2...4)
+                    if colis.coordonneePointRelais != nil && noteRelais.trimmingCharacters(in: .whitespacesAndNewlines) == (colis.noteRelais ?? "") {
+                        Label("Point relais géolocalisé avec précision sur la carte", systemImage: "mappin.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(KargoPalette.emeraude)
+                    }
                     Toggle("Date limite de retrait", isOn: $aUneDateLimite)
                     if aUneDateLimite {
                         DatePicker(
@@ -62,7 +67,7 @@ struct ColisEditSheet: View {
                 } header: {
                     Text("Point relais & retrait")
                 } footer: {
-                    Text("Le rappel déclenche une notification locale la veille à 18h (ou le matin même à 9h) avec ton code de retrait.")
+                    Text("Kargo géocode automatiquement l'adresse du point relais pour l'épingler exactement sur la carte, et envoie un rappel la veille à 18h avec ton code de retrait.")
                 }
 
                 if colis.statut != .delivered {
@@ -84,7 +89,7 @@ struct ColisEditSheet: View {
                     Button("Annuler") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Enregistrer") {
+                    Button {
                         Task {
                             enSauvegarde = true
                             await store.modifierColis(
@@ -100,8 +105,13 @@ struct ColisEditSheet: View {
                             enSauvegarde = false
                             dismiss()
                         }
+                    } label: {
+                        if enSauvegarde {
+                            ProgressView()
+                        } else {
+                            Text("Enregistrer").fontWeight(.semibold)
+                        }
                     }
-                    .fontWeight(.semibold)
                     .disabled(enSauvegarde || nom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

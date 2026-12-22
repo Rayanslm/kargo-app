@@ -1,0 +1,174 @@
+"""Sécurité Bearer et stockage chiffré Fernet des clés API transporteurs pour kargo-server."""
+from __future__ import annotations
+import hmac
+import json
+import os
+from datetime import datetime, timezone
+from typing import Optional
+from cryptography.fernet import Fernet
+
+KEY_PATH = os.environ.get("KARGO_SECRET_KEY", "/opt/kargo-server/secret.key")
+AUTH_PATH = os.environ.get("KARGO_AUTH_STORE", "/var/lib/kargo-server/auth.enc")
+API_KEYS_PATH = os.environ.get("KARGO_API_KEYS_STORE", "/var/lib/kargo-server/api_keys.enc")
+
+
+def _get_fernet() -> Fernet:
+    os.makedirs(os.path.dirname(KEY_PATH), exist_ok=True)
+    if not os.path.exists(KEY_PATH):
+        key = Fernet.generate_key()
+        with open(KEY_PATH, "wb") as f:
+            f.write(key)
+        os.chmod(KEY_PATH, 0o600)
+    with open(KEY_PATH, "rb") as f:
+        return Fernet(f.read().strip())
+
+
+def _write_encrypted(path: str, payload: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    enc = _get_fernet().encrypt(raw)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(enc)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def _read_encrypted(path: str) -> dict:
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "rb") as f:
+            enc = f.read()
+        if not enc:
+            return {}
+        raw = _get_fernet().decrypt(enc)
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+# --- Authentification Bearer optionnelle ---
+
+def _load_auth() -> dict:
+    return _read_encrypted(AUTH_PATH)
+
+
+def is_protected() -> bool:
+    data = _load_auth()
+    return bool(data.get("enabled") and data.get("token"))
+
+
+def get_auth_token() -> Optional[str]:
+    data = _load_auth()
+    if data.get("enabled") and data.get("token"):
+        return str(data["token"])
+    return None
+
+
+def extract_bearer(auth_header: Optional[str]) -> Optional[str]:
+    if not auth_header:
+        return None
+    parts = auth_header.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    tok = parts[1].strip()
+    return tok if tok else None
+
+
+def verify_bearer(auth_header: Optional[str]) -> bool:
+    expected = get_auth_token()
+    if not expected:
+        return True
+    provided = extract_bearer(auth_header)
+    if not provided:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
+def auth_status() -> dict:
+    data = _load_auth()
+    protected = bool(data.get("enabled") and data.get("token"))
+    return {
+        "protected": protected,
+        "updated_at": data.get("updated_at") if protected else None,
+    }
+
+
+def configure_auth(action: str, token: Optional[str] = None, auth_header: Optional[str] = None) -> tuple[int, dict]:
+    act = (action or "").strip().lower()
+    if act not in ("enable", "disable", "rotate"):
+        return 400, {"error": "Action invalide (enable, disable ou rotate)."}
+
+    currently_protected = is_protected()
+
+    if act == "enable":
+        if currently_protected and not verify_bearer(auth_header):
+            return 401, {"error": "Authentification requise pour modifier le jeton actif."}
+        clean = (token or "").strip()
+        if len(clean) < 16:
+            return 400, {"error": "Le jeton Bearer doit contenir au moins 16 caractères."}
+        _write_encrypted(AUTH_PATH, {
+            "enabled": True,
+            "token": clean,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return 200, auth_status()
+
+    # disable / rotate exigent le jeton courant si protégé
+    if currently_protected and not verify_bearer(auth_header):
+        return 401, {"error": "Jeton Bearer invalide ou manquant."}
+
+    if act == "disable":
+        _write_encrypted(AUTH_PATH, {
+            "enabled": False,
+            "token": "",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return 200, auth_status()
+
+    # rotate
+    clean = (token or "").strip()
+    if len(clean) < 16:
+        return 400, {"error": "Le nouveau jeton Bearer doit contenir au moins 16 caractères."}
+    _write_encrypted(AUTH_PATH, {
+        "enabled": True,
+        "token": clean,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return 200, auth_status()
+
+
+# --- Clés API transporteurs optionnelles (La Poste / 17TRACK) ---
+
+def _load_api_keys() -> dict:
+    return _read_encrypted(API_KEYS_PATH)
+
+
+def get_laposte_key() -> str:
+    val = str(_load_api_keys().get("laposte_key") or "").strip()
+    return val or os.environ.get("LAPOSTE_API_KEY", "").strip()
+
+
+def get_track17_key() -> str:
+    val = str(_load_api_keys().get("track17_key") or "").strip()
+    return val or os.environ.get("TRACK17_API_KEY", "").strip()
+
+
+def keys_status() -> dict:
+    return {
+        "laposte_configured": bool(get_laposte_key()),
+        "track17_configured": bool(get_track17_key()),
+    }
+
+
+def set_api_keys(laposte_key: Optional[str] = None, track17_key: Optional[str] = None) -> dict:
+    data = _load_api_keys()
+    if laposte_key is not None:
+        data["laposte_key"] = str(laposte_key).strip()
+    if track17_key is not None:
+        data["track17_key"] = str(track17_key).strip()
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    _write_encrypted(API_KEYS_PATH, data)
+    return keys_status()

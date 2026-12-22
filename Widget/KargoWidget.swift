@@ -24,8 +24,9 @@ struct KargoTimelineProvider: TimelineProvider {
                         statutRaw: StatutColis.outForDelivery.rawValue,
                         statutLibelle: "En livraison",
                         progression: 0.88,
-                        lieu: "Paris",
-                        eta: "Avant 18h"
+                        lieu: "42 rue de Rennes, Paris",
+                        eta: "Avant 18h",
+                        codeRetrait: "482910"
                     ),
                     WidgetColisItem(
                         id: "preview-2",
@@ -63,7 +64,7 @@ struct KargoWidget: Widget {
             KargoWidgetView(entry: entry)
         }
         .configurationDisplayName("Suivi Kargo")
-        .description("Tes prochains colis et leur progression en un coup d'œil.")
+        .description("Tes prochains colis, progression et codes de retrait en un coup d'œil.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
     }
 }
@@ -119,7 +120,7 @@ struct KargoWidgetView: View {
 
     private var smallView: some View {
         let first = entry.snapshot.items.first
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label("Kargo", systemImage: "shippingbox.fill")
                     .font(.caption.weight(.semibold))
@@ -138,7 +139,7 @@ struct KargoWidgetView: View {
 
             if let first {
                 Spacer(minLength: 0)
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: first.statut.symbole)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(estPleineCouleur ? first.statut.couleur : .primary)
@@ -146,11 +147,21 @@ struct KargoWidgetView: View {
                     Text(first.statutLibelle)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.9) : .secondary)
+                        .lineLimit(1)
                 }
                 Text(first.nom)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(estPleineCouleur ? .white : .primary)
                     .lineLimit(2)
+                if let pin = first.codeRetrait, !pin.isEmpty {
+                    Label(pin, systemImage: "lock.open.fill")
+                        .font(.caption2.monospaced().weight(.bold))
+                        .foregroundStyle(estPleineCouleur ? .white : .primary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+                        .widgetAccentable()
+                }
                 ProgressView(value: min(max(first.progression, 0.05), 1.0))
                     .tint(estPleineCouleur ? first.statut.couleur : .primary)
                     .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(.quaternary), in: .capsule)
@@ -211,12 +222,21 @@ struct KargoWidgetView: View {
                                 )
                                 .widgetAccentable()
                             VStack(alignment: .leading, spacing: 3) {
-                                HStack {
+                                HStack(spacing: 6) {
                                     Text(item.nom)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(estPleineCouleur ? .white : .primary)
                                         .lineLimit(1)
-                                    Spacer()
+                                    if let pin = item.codeRetrait, !pin.isEmpty {
+                                        Text("PIN \(pin)")
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.2)) : AnyShapeStyle(.quaternary), in: .capsule)
+                                            .widgetAccentable()
+                                    }
+                                    Spacer(minLength: 2)
                                     Text(item.eta.isEmpty ? item.statutLibelle : item.eta)
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.8) : .secondary)
@@ -246,10 +266,17 @@ struct KargoWidgetView: View {
                 }
                 ProgressView(value: min(max(first.progression, 0.05), 1.0))
                     .widgetAccentable()
-                Text("\(first.statutLibelle) · \(first.eta.isEmpty ? first.lieu : first.eta)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let pin = first.codeRetrait, !pin.isEmpty {
+                    Text("PIN \(pin) · \(first.statutLibelle)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else {
+                    Text("\(first.statutLibelle) · \(first.eta.isEmpty ? first.lieu : first.eta)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             } else {
                 HStack(spacing: 4) {
                     Image(systemName: "shippingbox.fill")

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import WidgetKit
+import CoreLocation
 
 @MainActor
 @Observable
@@ -16,18 +17,29 @@ final class KargoStore {
     var urlServeurActive: String?
     var enChargement = false
     var enSyncGmail = false
+    var enSyncMultiAppareils = false
     var serveurEnLigne: Bool?
+    var authProtected = false
+    var authErreur = false
+    var apiKeysStatus = ServerAPIKeysStatus(laposte_configured: false, track17_configured: false)
+    var watcherStatus: ServerWatcherStatus?
     var gmailStatus: GmailStatusResponse = GmailStatusResponse(connected: false, email_masked: nil, last_sync: nil, found_count: 0, error: nil)
+    var derniereSynchroMultiAppareils: Date?
     var bandeau: String?
     var colisSelectionnePourDetail: UUID?
     var dernierScanGmailCount = 0
 
     private let client = TrackingClient()
     private let fileURL: URL
+    private let tombstonesURL: URL
+    private var tombstones: [String: String] = [:]
+    private var lastAutoSyncAt: Date?
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.fileURL = docs.appendingPathComponent("kargo_colis_v1.json")
+        self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
+        chargerTombstones()
         charger()
         if colis.isEmpty {
             colis = Colis.exemplesDemo()
@@ -71,6 +83,10 @@ final class KargoStore {
         return "mini-PC"
     }
 
+    var aUnTokenLocal: Bool {
+        !(KeychainHelper.chargerToken()?.isEmpty ?? true)
+    }
+
     func afficherBandeau(_ msg: String) {
         bandeau = msg
         Task {
@@ -96,6 +112,27 @@ final class KargoStore {
         synchroniserWidget()
     }
 
+    private func chargerTombstones() {
+        guard let data = try? Data(contentsOf: tombstonesURL),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return
+        }
+        tombstones = decoded
+    }
+
+    private func sauvegarderTombstones() {
+        if let data = try? JSONEncoder().encode(tombstones) {
+            try? data.write(to: tombstonesURL, options: .atomic)
+        }
+    }
+
+    private func enregistrerTombstone(_ id: UUID) {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        tombstones[id.uuidString.uppercased()] = fmt.string(from: Date())
+        sauvegarderTombstones()
+    }
+
     func synchroniserWidget() {
         let items = colisActifs.prefix(5).map { c in
             WidgetColisItem(
@@ -106,8 +143,9 @@ final class KargoStore {
                 statutRaw: c.statut.rawValue,
                 statutLibelle: c.statut.libelle,
                 progression: c.progression,
-                lieu: c.lieuActuel,
-                eta: c.etaTexte ?? ""
+                lieu: c.lieuExactAffiche,
+                eta: c.etaTexte ?? "",
+                codeRetrait: c.codeRetrait
             )
         }
         let snap = WidgetSnapshot(
@@ -121,13 +159,32 @@ final class KargoStore {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    func verifierServeur() async {
+    // --- Santé, Auth, Clés API, Watcher ---
+
+    func verifierServeur(synchroAuto: Bool = false) async {
         do {
             let res = try await client.health(baseURL: serveurURL)
             serveurEnLigne = true
             urlServeurActive = res.usedBaseURL
-            if let st = try? await client.gmailStatus(baseURL: res.usedBaseURL) {
+            authProtected = res.health.protected ?? false
+            authErreur = false
+
+            do {
+                let st = try await client.gmailStatus(baseURL: res.usedBaseURL)
                 gmailStatus = st.status
+            } catch TrackingClientError.unauthorized {
+                authErreur = true
+                return
+            } catch {}
+
+            if let keys = try? await client.keysStatus(baseURL: res.usedBaseURL) {
+                apiKeysStatus = keys.status
+            }
+            if let ws = try? await client.watcherStatus(baseURL: res.usedBaseURL) {
+                watcherStatus = ws.status
+            }
+            if synchroAuto {
+                await synchroniserMultiAppareils(silencieux: true)
             }
         } catch {
             serveurEnLigne = false
@@ -135,11 +192,194 @@ final class KargoStore {
         }
     }
 
+    func activerProtectionServeur(tokenManuel: String? = nil) async throws {
+        let token = (tokenManuel?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? KeychainHelper.genererTokenAleatoire()
+        let currentToken = KeychainHelper.chargerToken()
+        let action = authProtected ? "rotate" : "enable"
+        let res = try await client.configureAuth(baseURL: urlServeurActive ?? serveurURL, action: action, token: token, currentToken: currentToken)
+        KeychainHelper.sauvegarderToken(token)
+        authProtected = res.status.protected
+        authErreur = false
+        urlServeurActive = res.usedBaseURL
+        KargoHaptics.success()
+        afficherBandeau(action == "rotate" ? "Jeton Bearer renouvelé et enregistré." : "Serveur protégé par jeton Bearer !")
+        await verifierServeur()
+    }
+
+    func appairerTokenExistant(_ token: String) async throws {
+        let propre = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard propre.count >= 16 else {
+            throw TrackingClientError.serverError("Le jeton doit contenir au moins 16 caractères.")
+        }
+        KeychainHelper.sauvegarderToken(propre)
+        authErreur = false
+        await verifierServeur(synchroAuto: true)
+        if authErreur {
+            KargoHaptics.error()
+            throw TrackingClientError.unauthorized
+        }
+        KargoHaptics.success()
+        afficherBandeau("Appareil appairé au serveur Kargo !")
+    }
+
+    func desactiverProtectionServeur() async throws {
+        let res = try await client.configureAuth(baseURL: urlServeurActive ?? serveurURL, action: "disable", token: nil, currentToken: KeychainHelper.chargerToken())
+        KeychainHelper.supprimerToken()
+        authProtected = res.status.protected
+        authErreur = false
+        urlServeurActive = res.usedBaseURL
+        KargoHaptics.success()
+        afficherBandeau("Protection Bearer désactivée.")
+    }
+
+    func enregistrerClesAPI(laposteKey: String?, track17Key: String?) async throws {
+        let res = try await client.setAPIKeys(baseURL: urlServeurActive ?? serveurURL, laposteKey: laposteKey, track17Key: track17Key)
+        apiKeysStatus = res.status
+        urlServeurActive = res.usedBaseURL
+        KargoHaptics.success()
+        afficherBandeau("Clés API enregistrées (chiffrées sur mini-PC).")
+    }
+
+    func enregistrerConfigWatcher(enabled: Bool, ntfyURL: String, webhookURL: String, checkGmail: Bool, checkParcels: Bool) async throws {
+        let res = try await client.configureWatcher(
+            baseURL: urlServeurActive ?? serveurURL,
+            enabled: enabled,
+            ntfyURL: ntfyURL,
+            webhookURL: webhookURL,
+            checkGmail: checkGmail,
+            checkParcels: checkParcels
+        )
+        watcherStatus = res.status
+        urlServeurActive = res.usedBaseURL
+        KargoHaptics.success()
+        afficherBandeau(enabled ? "Surveillance 15 min activée !" : "Configuration enregistrée.")
+    }
+
+    func lancerWatcherMaintenant() async throws -> ServerWatcherRunResult {
+        let res = try await client.runWatcherNow(baseURL: urlServeurActive ?? serveurURL)
+        urlServeurActive = res.usedBaseURL
+        if let ws = try? await client.watcherStatus(baseURL: res.usedBaseURL) {
+            watcherStatus = ws.status
+        }
+        KargoHaptics.success()
+        return res.result
+    }
+
+    // --- Synchro multi-appareils iPhone <-> iPad ---
+
+    func synchroniserMultiAppareils(silencieux: Bool = false) async {
+        guard !enSyncMultiAppareils else { return }
+        enSyncMultiAppareils = true
+        defer { enSyncMultiAppareils = false }
+
+        let base = urlServeurActive ?? serveurURL
+        // On ne synchronise pas les colis de démonstration sur le serveur partagé
+        let reelsLocaux = colis.filter { !$0.estDemo }
+        do {
+            let res = try await client.syncParcels(baseURL: base, parcels: reelsLocaux, deletedIds: tombstones)
+            urlServeurActive = res.usedBaseURL
+            serveurEnLigne = true
+            authErreur = false
+            lastAutoSyncAt = Date()
+            derniereSynchroMultiAppareils = Date()
+
+            // Fusionne l'état canonique retourné avec d'éventuelles démos encore présentes localement
+            let demosLocales = colis.filter { $0.estDemo }
+            let serverIds = Set(res.sync.parcels.map { $0.id.uuidString.uppercased() })
+            var merged = res.sync.parcels
+            for d in demosLocales where !serverIds.contains(d.id.uuidString.uppercased()) {
+                merged.append(d)
+            }
+            merged.sort { $0.derniereMaj > $1.derniereMaj }
+
+            // Garde au moins les tombstones fusionnés
+            tombstones = res.sync.deleted_ids
+            sauvegarderTombstones()
+
+            if !merged.isEmpty || !reelsLocaux.isEmpty {
+                colis = merged
+                sauvegarder()
+            }
+            if !silencieux {
+                KargoHaptics.success()
+                afficherBandeau("Synchro réussie (\(res.sync.parcels.count) colis partagé(s)).")
+            }
+        } catch TrackingClientError.unauthorized {
+            authErreur = true
+            if !silencieux {
+                KargoHaptics.error()
+                afficherBandeau("Jeton Bearer requis pour la synchronisation.")
+            }
+        } catch {
+            if !silencieux {
+                afficherBandeau("Synchronisation multi-appareils indisponible.")
+            }
+        }
+    }
+
+    func synchroSiNecessaire() async {
+        if let last = lastAutoSyncAt, Date().timeIntervalSince(last) < 20 {
+            return
+        }
+        await synchroniserMultiAppareils(silencieux: true)
+    }
+
+    // --- Export / Import JSON ---
+
+    func exporterColisJSON() throws -> Data {
+        try TrackingClient.isoEncoder().encode(colis.filter { !$0.estDemo })
+    }
+
+    func importerColisJSON(_ data: Data) throws -> Int {
+        let imported = try TrackingClient.isoDecoder().decode([Colis].self, from: data)
+        var ajoutes = 0
+        for item in imported {
+            if let idx = colis.firstIndex(where: { $0.id == item.id || $0.numeroSuivi == item.numeroSuivi }) {
+                if item.derniereMaj > colis[idx].derniereMaj {
+                    colis[idx] = item
+                }
+            } else {
+                colis.insert(item, at: 0)
+                ajoutes += 1
+            }
+        }
+        sauvegarder()
+        KargoHaptics.success()
+        Task { await synchroniserMultiAppareils(silencieux: true) }
+        return ajoutes
+    }
+
+    // --- Géocodage exact d'un point relais ---
+
+    func geocoderLieuExact(_ place: String) async -> (lat: Double, lon: Double)? {
+        let propre = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard propre.count >= 4 else { return nil }
+
+        // 1) Serveur kargo-server (Nominatim haute précision avec exact=true)
+        if let res = try? await client.geocode(baseURL: urlServeurActive ?? serveurURL, place: propre, exact: true) {
+            urlServeurActive = res.usedBaseURL
+            serveurEnLigne = true
+            return (res.coords.lat, res.coords.lon)
+        }
+
+        // 2) Fallback natif Apple CLGeocoder (fonctionne même hors ligne du mini-PC)
+        let geocoder = CLGeocoder()
+        if let placemarks = try? await geocoder.geocodeAddressString(propre),
+           let loc = placemarks.first?.location?.coordinate {
+            return (loc.latitude, loc.longitude)
+        }
+        return nil
+    }
+
+    // --- Gestion colis ---
+
     func ajouterColis(numeroRaw: String, nom: String, marchand: String, transporteurId: String) async {
         let numero = Transporteur.normaliser(numeroRaw)
         guard !numero.isEmpty else { return }
 
         if colis.contains(where: { $0.numeroSuivi == numero }) {
+            KargoHaptics.warning()
             afficherBandeau("Ce colis est déjà suivi.")
             return
         }
@@ -165,8 +405,10 @@ final class KargoStore {
         )
         colis.insert(nouveau, at: 0)
         sauvegarder()
+        KargoHaptics.success()
         afficherBandeau("Colis ajouté · actualisation…")
         await rafraichir(colisId: nouveau.id, force: true)
+        await synchroniserMultiAppareils(silencieux: true)
     }
 
     func rafraichirTout(silencieux: Bool = false) async {
@@ -176,6 +418,7 @@ final class KargoStore {
 
         let cibles = colisActifs.filter { !$0.estDemo }
         guard !cibles.isEmpty else {
+            await synchroniserMultiAppareils(silencieux: true)
             if !silencieux {
                 afficherBandeau(serveurEnLigne == true ? "Serveur Kargo connecté (\(nomConnexionServeur))." : "Hors ligne — données locales.")
             }
@@ -204,15 +447,19 @@ final class KargoStore {
                         echecs += 1
                     }
                 }
+            } catch TrackingClientError.unauthorized {
+                authErreur = true
+                if !silencieux {
+                    KargoHaptics.error()
+                    afficherBandeau("Jeton Bearer requis — vérifie Réglages › Sécurité.")
+                }
+                return
             } catch {
-                // Fallback TaskGroup individuel (et Cainiao direct si mini-PC tombe)
                 serveurEnLigne = false
                 let ids = cibles.map(\.id)
                 let resultats = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
                     for id in ids {
-                        group.addTask {
-                            await self.rafraichir(colisId: id, force: true)
-                        }
+                        group.addTask { await self.rafraichir(colisId: id, force: true) }
                     }
                     var acc: [Bool] = []
                     for await ok in group { acc.append(ok) }
@@ -222,13 +469,10 @@ final class KargoStore {
                 echecs = resultats.filter { !$0 }.count
             }
         } else {
-            // Hors ligne : tente le fallback direct en parallèle
             let ids = cibles.map(\.id)
             let resultats = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
                 for id in ids {
-                    group.addTask {
-                        await self.rafraichir(colisId: id, force: true)
-                    }
+                    group.addTask { await self.rafraichir(colisId: id, force: true) }
                 }
                 var acc: [Bool] = []
                 for await ok in group { acc.append(ok) }
@@ -238,12 +482,28 @@ final class KargoStore {
             echecs = resultats.filter { !$0 }.count
         }
 
+        // Si un colis possède une adresse de point relais mais pas encore de coordonnées exactes, on géocode
+        for c in colisActifs where !c.estDemo {
+            if let note = c.noteRelais, !note.isEmpty, c.pickupLat == nil || c.pickupLon == nil {
+                if let coords = await geocoderLieuExact(note),
+                   let idx = colis.firstIndex(where: { $0.id == c.id }) {
+                    colis[idx].pickupLat = coords.lat
+                    colis[idx].pickupLon = coords.lon
+                    sauvegarder()
+                }
+            }
+        }
+
+        await synchroniserMultiAppareils(silencieux: true)
+
         if !silencieux {
             if majOk > 0 && echecs == 0 {
+                KargoHaptics.success()
                 afficherBandeau("\(majOk) colis actualisé(s).")
             } else if majOk > 0 && echecs > 0 {
                 afficherBandeau("\(majOk) actualisé(s), \(echecs) hors ligne.")
             } else {
+                KargoHaptics.error()
                 afficherBandeau("Actualisation impossible — vérifie Tailscale ou le Wi-Fi.")
             }
         }
@@ -302,9 +562,11 @@ final class KargoStore {
             urlServeurActive = res.usedBaseURL
             await appliquerReponseServeur(res.response, colisId: colisId)
             return true
+        } catch TrackingClientError.unauthorized {
+            authErreur = true
+            return false
         } catch {
             serveurEnLigne = false
-            // Fallback direct Cainiao
             if ["cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress"].contains(carrierId) {
                 let events = await client.trackCainiaoDirect(number: numero)
                 if !events.isEmpty, let i = colis.firstIndex(where: { $0.id == colisId }) {
@@ -327,11 +589,14 @@ final class KargoStore {
         }
     }
 
+    // --- Gmail + enrichissement auto des codes de retrait & géocodage point relais ---
+
     func connecterGmail(email: String, appPassword: String) async throws {
         let res = try await client.gmailConnect(baseURL: urlServeurActive ?? serveurURL, email: email, appPassword: appPassword)
         gmailStatus = res.status
         urlServeurActive = res.usedBaseURL
         serveurEnLigne = true
+        KargoHaptics.success()
         afficherBandeau("Gmail connecté !")
     }
 
@@ -342,7 +607,6 @@ final class KargoStore {
         afficherBandeau("Gmail déconnecté.")
     }
 
-    /// Analyse la boîte Gmail et renvoie les colis détectés pour prévisualisation sélective avant import.
     func analyserGmail(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
         enSyncGmail = true
         defer { enSyncGmail = false }
@@ -353,6 +617,11 @@ final class KargoStore {
         if let st = try? await client.gmailStatus(baseURL: res.usedBaseURL) {
             gmailStatus = st.status
         }
+        // Enrichit automatiquement les colis déjà suivis avec les codes de retrait / dates limites / lieux point relais détectés
+        let enrichis = await enrichirExistantsDepuisGmail(res.sync.parcels)
+        if enrichis > 0 {
+            afficherBandeau("\(enrichis) colis enrichi(s) avec code/point relais !")
+        }
         return (res.sync.parcels, res.sync.scanned)
     }
 
@@ -361,7 +630,66 @@ final class KargoStore {
         return colis.contains { $0.numeroSuivi == code }
     }
 
-    /// Importe les colis sélectionnés depuis l'aperçu Gmail et déclenche automatiquement leur suivi live.
+    func peutEnrichir(_ dto: GmailParcelDTO) -> Bool {
+        let code = Transporteur.normaliser(dto.tracking_number)
+        guard let existing = colis.first(where: { $0.numeroSuivi == code }) else { return false }
+        let hasNewPin = !(dto.pickup_code?.isEmpty ?? true) && existing.codeRetrait != dto.pickup_code
+        let hasNewDeadline = !(dto.pickup_deadline?.isEmpty ?? true) && existing.dateLimiteRetrait == nil
+        let hasNewLoc = !(dto.pickup_location?.isEmpty ?? true) && (existing.noteRelais?.isEmpty ?? true || existing.pickupLat == nil)
+        return hasNewPin || hasNewDeadline || hasNewLoc
+    }
+
+    @discardableResult
+    func enrichirExistantsDepuisGmail(_ parcels: [GmailParcelDTO]) async -> Int {
+        var count = 0
+        for dto in parcels {
+            let code = Transporteur.normaliser(dto.tracking_number)
+            guard let i = colis.firstIndex(where: { $0.numeroSuivi == code }) else { continue }
+            var changed = false
+
+            if let pin = dto.pickup_code?.trimmingCharacters(in: .whitespacesAndNewlines), !pin.isEmpty,
+               colis[i].codeRetrait != pin {
+                colis[i].codeRetrait = pin
+                changed = true
+            }
+            if let loc = dto.pickup_location?.trimmingCharacters(in: .whitespacesAndNewlines), !loc.isEmpty {
+                if colis[i].noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                    colis[i].noteRelais = loc
+                    changed = true
+                }
+                if let lat = dto.pickup_lat, let lon = dto.pickup_lon {
+                    colis[i].pickupLat = lat
+                    colis[i].pickupLon = lon
+                    changed = true
+                } else if colis[i].pickupLat == nil || colis[i].pickupLon == nil {
+                    if let coords = await geocoderLieuExact(loc) {
+                        colis[i].pickupLat = coords.lat
+                        colis[i].pickupLon = coords.lon
+                        changed = true
+                    }
+                }
+            }
+            if let dl = dto.pickup_deadline, !dl.isEmpty, colis[i].dateLimiteRetrait == nil {
+                colis[i].dateLimiteRetrait = TrackingClient.parseDate(dl)
+                colis[i].rappelRetraitActif = true
+                changed = true
+            }
+
+            if changed {
+                colis[i].derniereMaj = Date()
+                let updated = colis[i]
+                count += 1
+                _ = await NotificationsManager.shared.programmerRappelRetrait(colis: updated)
+                await LiveActivityManager.shared.mettreAJour(colis: updated)
+            }
+        }
+        if count > 0 {
+            sauvegarder()
+            await synchroniserMultiAppareils(silencieux: true)
+        }
+        return count
+    }
+
     func importerColisGmail(_ selection: [GmailParcelDTO]) async -> Int {
         var nouveauxIds: [UUID] = []
         for dto in selection {
@@ -369,44 +697,64 @@ final class KargoStore {
             if colis.contains(where: { $0.numeroSuivi == code }) {
                 continue
             }
+            let deadlineDate = dto.pickup_deadline.map { TrackingClient.parseDate($0) }
+            var pLat = dto.pickup_lat
+            var pLon = dto.pickup_lon
+            if (pLat == nil || pLon == nil), let loc = dto.pickup_location, !loc.isEmpty {
+                if let coords = await geocoderLieuExact(loc) {
+                    pLat = coords.lat
+                    pLon = coords.lon
+                }
+            }
             let c = Colis(
                 numeroSuivi: code,
                 nom: dto.title.isEmpty ? "Colis \(dto.merchant)" : dto.title,
                 marchand: dto.merchant,
                 transporteurId: dto.carrier,
-                statut: .shipped,
-                progression: 0.30,
+                statut: (dto.pickup_code != nil) ? .outForDelivery : .shipped,
+                progression: (dto.pickup_code != nil) ? 0.88 : 0.30,
                 etaTexte: nil,
-                lieuActuel: "",
-                latitude: nil,
-                longitude: nil,
+                lieuActuel: dto.pickup_location ?? "",
+                latitude: pLat,
+                longitude: pLon,
                 etapes: [
                     EtapeColis(
                         date: TrackingClient.parseDate(dto.email_date),
-                        titre: "Détecté dans Gmail",
+                        titre: (dto.pickup_code != nil) ? "Disponible en point relais (Gmail)" : "Détecté dans Gmail",
                         detail: dto.email_subject,
-                        lieu: "",
-                        statut: .shipped
+                        lieu: dto.pickup_location ?? "",
+                        statut: (dto.pickup_code != nil) ? .outForDelivery : .shipped,
+                        latitude: pLat,
+                        longitude: pLon
                     )
                 ],
                 urlSuivi: dto.tracking_url,
                 sourceEmail: true,
                 estDemo: false,
-                dateAjout: TrackingClient.parseDate(dto.email_date)
+                dateAjout: TrackingClient.parseDate(dto.email_date),
+                codeRetrait: dto.pickup_code,
+                noteRelais: dto.pickup_location,
+                pickupLat: pLat,
+                pickupLon: pLon,
+                dateLimiteRetrait: deadlineDate,
+                rappelRetraitActif: deadlineDate != nil
             )
             colis.insert(c, at: 0)
             nouveauxIds.append(c.id)
+            if c.rappelRetraitActif {
+                _ = await NotificationsManager.shared.programmerRappelRetrait(colis: c)
+            }
         }
         sauvegarder()
         if !nouveauxIds.isEmpty {
+            KargoHaptics.success()
             afficherBandeau("\(nouveauxIds.count) colis importé(s) · actualisation…")
             await withTaskGroup(of: Void.self) { group in
                 for id in nouveauxIds {
-                    group.addTask {
-                        await self.rafraichir(colisId: id)
-                    }
+                    group.addTask { await self.rafraichir(colisId: id) }
                 }
             }
+            await synchroniserMultiAppareils(silencieux: true)
         }
         return nouveauxIds.count
     }
@@ -424,12 +772,15 @@ final class KargoStore {
     func archiver(_ id: UUID, archive: Bool = true) {
         guard let i = colis.firstIndex(where: { $0.id == id }) else { return }
         colis[i].archive = archive
+        colis[i].derniereMaj = Date()
         if archive {
             NotificationsManager.shared.annulerRappelRetrait(colisId: id)
             Task { await LiveActivityManager.shared.desepingler(colisId: id.uuidString) }
         }
         sauvegarder()
+        KargoHaptics.impact(.light)
         afficherBandeau(archive ? "Colis archivé." : "Colis restauré.")
+        Task { await synchroniserMultiAppareils(silencieux: true) }
     }
 
     func renommer(_ id: UUID, nouveauNom: String) {
@@ -437,9 +788,13 @@ final class KargoStore {
         let propre = nouveauNom.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !propre.isEmpty else { return }
         colis[i].nom = propre
+        colis[i].derniereMaj = Date()
         let updated = colis[i]
         sauvegarder()
-        Task { await LiveActivityManager.shared.mettreAJour(colis: updated) }
+        Task {
+            await LiveActivityManager.shared.mettreAJour(colis: updated)
+            await synchroniserMultiAppareils(silencieux: true)
+        }
     }
 
     func modifierColis(
@@ -457,6 +812,7 @@ final class KargoStore {
         let propreMarchand = marchand.trimmingCharacters(in: .whitespacesAndNewlines)
         let proprePin = codeRetrait.trimmingCharacters(in: .whitespacesAndNewlines)
         let propreNote = noteRelais.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ancienneNote = colis[i].noteRelais ?? ""
 
         if !propreNom.isEmpty { colis[i].nom = propreNom }
         colis[i].transporteurId = transporteurId
@@ -468,12 +824,29 @@ final class KargoStore {
         colis[i].rappelRetraitActif = rappelRetraitActif && dateLimiteRetrait != nil
         colis[i].derniereMaj = Date()
 
+        // Géocodage automatique haute précision si l'adresse du point relais a changé ou n'a pas encore de coordonnées
+        var geocodedRelay = false
+        if propreNote.isEmpty {
+            colis[i].pickupLat = nil
+            colis[i].pickupLon = nil
+        } else if propreNote != ancienneNote || colis[i].pickupLat == nil || colis[i].pickupLon == nil {
+            if let coords = await geocoderLieuExact(propreNote) {
+                colis[i].pickupLat = coords.lat
+                colis[i].pickupLon = coords.lon
+                geocodedRelay = true
+            }
+        }
+
         let updated = colis[i]
         sauvegarder()
+        KargoHaptics.success()
         await LiveActivityManager.shared.mettreAJour(colis: updated)
+        await synchroniserMultiAppareils(silencieux: true)
 
         if let msgRappel = await NotificationsManager.shared.programmerRappelRetrait(colis: updated) {
             afficherBandeau(msgRappel)
+        } else if geocodedRelay {
+            afficherBandeau("Modifications enregistrées · point relais épinglé sur la carte !")
         } else {
             afficherBandeau("Modifications enregistrées.")
         }
@@ -490,32 +863,47 @@ final class KargoStore {
                 date: Date(),
                 titre: "Marqué comme livré",
                 detail: "Validation manuelle depuis Kargo.",
-                lieu: colis[i].lieuActuel,
+                lieu: colis[i].lieuExactAffiche,
                 statut: .delivered,
-                latitude: colis[i].latitude,
-                longitude: colis[i].longitude
+                latitude: colis[i].coordonneeActuelle?.latitude,
+                longitude: colis[i].coordonneeActuelle?.longitude
             ),
             at: 0
         )
         let updated = colis[i]
         NotificationsManager.shared.annulerRappelRetrait(colisId: id)
         sauvegarder()
+        KargoHaptics.success()
         NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
-        Task { await LiveActivityManager.shared.mettreAJour(colis: updated) }
+        Task {
+            await LiveActivityManager.shared.mettreAJour(colis: updated)
+            await synchroniserMultiAppareils(silencieux: true)
+        }
         afficherBandeau("Colis marqué comme livré !")
     }
 
     func supprimer(_ id: UUID) {
+        let wasDemo = colis.first(where: { $0.id == id })?.estDemo ?? false
         colis.removeAll { $0.id == id }
         NotificationsManager.shared.annulerRappelRetrait(colisId: id)
+        if !wasDemo {
+            enregistrerTombstone(id)
+        }
         sauvegarder()
-        Task { await LiveActivityManager.shared.desepingler(colisId: id.uuidString) }
+        KargoHaptics.impact(.medium)
+        Task {
+            await LiveActivityManager.shared.desepingler(colisId: id.uuidString)
+            if !wasDemo {
+                await synchroniserMultiAppareils(silencieux: true)
+            }
+        }
     }
 
     func chargerDemos() {
         supprimerDemos()
         colis.append(contentsOf: Colis.exemplesDemo())
         sauvegarder()
+        KargoHaptics.success()
         afficherBandeau("3 colis de démonstration ajoutés.")
     }
 

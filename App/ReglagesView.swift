@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
@@ -7,6 +8,32 @@ struct ReglagesView: View {
 
     @State private var etatServeurTexte = ""
     @State private var testNotifMessage: String?
+
+    // Sécurité Bearer
+    @State private var tokenSaisie = ""
+    @State private var dernierTokenGenere: String?
+    @State private var authActionEnCours = false
+    @State private var authMessage: String?
+
+    // Clés API transporteurs
+    @State private var laposteKey = ""
+    @State private var track17Key = ""
+    @State private var keysEnCours = false
+    @State private var keysMessage: String?
+
+    // Watcher push 15 min
+    @State private var watcherEnabled = false
+    @State private var watcherNtfyURL = ""
+    @State private var watcherWebhookURL = ""
+    @State private var watcherCheckGmail = true
+    @State private var watcherCheckParcels = true
+    @State private var watcherEnCours = false
+    @State private var watcherMessage: String?
+
+    // Export / Import JSON
+    @State private var afficherImportJSON = false
+    @State private var exportURL: URL?
+    @State private var syncMessage: String?
 
     var body: some View {
         @Bindable var bindableStore = store
@@ -23,7 +50,7 @@ struct ReglagesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Boîte Gmail")
                                     .font(.body.weight(.medium))
-                                Text(store.gmailStatus.connected ? (store.gmailStatus.email_masked ?? "Connecté") : "Connecter pour importer tes colis")
+                                Text(store.gmailStatus.connected ? (store.gmailStatus.email_masked ?? "Connecté") : "Connecter pour importer tes colis et codes de retrait")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -72,10 +99,250 @@ struct ReglagesView: View {
                 } header: {
                     Text("Serveur Kargo (mini-PC)")
                 } footer: {
-                    Text("Bascule automatique entre Tailscale et LAN maison. Le serveur gère la synchro Gmail IMAP chiffrée, le suivi des transporteurs et le géocodage OpenStreetMap.")
+                    Text("Bascule automatique entre Tailscale et LAN maison. Le serveur gère Gmail IMAP chiffré, le suivi des transporteurs et le géocodage précis des points relais.")
                 }
 
-                Section("Notifications") {
+                // Sécurité Bearer
+                Section {
+                    HStack {
+                        Label("Protection Bearer", systemImage: store.authProtected ? "lock.shield.fill" : "shield")
+                            .foregroundStyle(store.authProtected ? KargoPalette.emeraude : .secondary)
+                        Spacer()
+                        Text(store.authProtected ? "Protégé" : "Non protégé")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background((store.authProtected ? KargoPalette.emeraude : KargoPalette.ambre).opacity(0.16), in: .capsule)
+                            .foregroundStyle(store.authProtected ? KargoPalette.emeraude : KargoPalette.ambre)
+                    }
+
+                    if !store.authProtected {
+                        Button {
+                            Task { await activerOuRenouvelerAuth() }
+                        } label: {
+                            Label("Activer la protection (1 tap)", systemImage: "key.fill")
+                        }
+                        .disabled(authActionEnCours)
+                    } else {
+                        Button {
+                            Task { await activerOuRenouvelerAuth() }
+                        } label: {
+                            Label("Renouveler le jeton Bearer", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .disabled(authActionEnCours)
+
+                        SecureField("Coller un jeton existant (ex: iPad)", text: $tokenSaisie)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.subheadline.monospaced())
+
+                        if !tokenSaisie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                Task { await appairerJeton() }
+                            } label: {
+                                Label("Appairer cet appareil", systemImage: "link.badge.plus")
+                            }
+                            .disabled(authActionEnCours)
+                        }
+
+                        Button(role: .destructive) {
+                            Task { await desactiverAuth() }
+                        } label: {
+                            Label("Désactiver la protection", systemImage: "lock.open")
+                        }
+                        .disabled(authActionEnCours)
+                    }
+
+                    if let gen = dernierTokenGenere {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Copie ce jeton pour appairer un 2e appareil (iPad) :")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            HStack {
+                                Text(gen)
+                                    .font(.caption2.monospaced())
+                                    .textSelection(.enabled)
+                                    .lineLimit(2)
+                                Spacer()
+                                Button {
+                                    UIPasteboard.general.string = gen
+                                    KargoHaptics.success()
+                                    store.afficherBandeau("Jeton copié !")
+                                } label: {
+                                    Image(systemName: "doc.on.doc")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+
+                    if let authMessage {
+                        Text(authMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Sécurité du serveur")
+                } footer: {
+                    Text("Le jeton Bearer est stocké dans le Trousseau iOS et chiffré (Fernet) sur ton mini-PC. Les routes /health et /auth/status restent publiques.")
+                }
+
+                // Clés API transporteurs
+                Section {
+                    HStack {
+                        Text("La Poste Suivi v2")
+                        Spacer()
+                        badgeStatutCle(store.apiKeysStatus.laposte_configured)
+                    }
+                    SecureField("X-Okapi-Key (Colissimo / Chronopost)", text: $laposteKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.subheadline.monospaced())
+
+                    HStack {
+                        Text("17TRACK API v2.2")
+                        Spacer()
+                        badgeStatutCle(store.apiKeysStatus.track17_configured)
+                    }
+                    SecureField("17token (DPD, GLS, Mondial Relay, UPS…)", text: $track17Key)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.subheadline.monospaced())
+
+                    HStack(spacing: 10) {
+                        Button("Enregistrer") {
+                            Task { await enregistrerCles() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(keysEnCours || (laposteKey.isEmpty && track17Key.isEmpty))
+
+                        if store.apiKeysStatus.laposte_configured || store.apiKeysStatus.track17_configured {
+                            Button("Effacer tout", role: .destructive) {
+                                Task { await effacerCles() }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(keysEnCours)
+                        }
+                    }
+
+                    if let keysMessage {
+                        Text(keysMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Clés API transporteurs (optionnel)")
+                } footer: {
+                    Text("Stockées chiffrées sur ton mini-PC (jamais renvoyées en clair). Débloque le suivi détaillé sur les transporteurs français et internationaux.")
+                }
+
+                // Alertes push (app fermée) — Watcher 15 min
+                Section {
+                    Toggle("Surveillance auto (15 min)", isOn: $watcherEnabled)
+                    Toggle("Vérifier les colis actifs", isOn: $watcherCheckParcels)
+                    Toggle("Vérifier Gmail", isOn: $watcherCheckGmail)
+                    TextField("URL ntfy (ex: https://ntfy.sh/mon-topic)", text: $watcherNtfyURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                    TextField("URL webhook JSON (optionnel)", text: $watcherWebhookURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+
+                    HStack(spacing: 10) {
+                        Button("Sauvegarder") {
+                            Task { await sauvegarderWatcher() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(watcherEnCours)
+
+                        Button {
+                            Task { await testerWatcher() }
+                        } label: {
+                            if watcherEnCours {
+                                ProgressView()
+                            } else {
+                                Text("Tester maintenant")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(watcherEnCours)
+                    }
+
+                    if let ws = store.watcherStatus, let last = ws.last_run {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Dernière passe : \(TrackingClient.parseDate(last).formatted(.dateTime.day().month(.abbreviated).hour().minute()))")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            if let summary = ws.last_summary {
+                                Text(summary)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    if let watcherMessage {
+                        Text(watcherMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Alertes push (app fermée)")
+                } footer: {
+                    Text("Le timer systemd du mini-PC vérifie tes colis et Gmail toutes les 15 min et envoie une alerte ntfy/webhook avec le code de retrait dès qu'un colis arrive en relais.")
+                }
+
+                // Synchro multi-appareils & Export/Import JSON
+                Section {
+                    if let d = store.derniereSynchroMultiAppareils {
+                        LabeledContent("Dernière synchro", value: d.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                    } else {
+                        LabeledContent("Dernière synchro", value: "Jamais")
+                    }
+
+                    Button {
+                        Task { await store.synchroniserMultiAppareils(silencieux: false) }
+                    } label: {
+                        if store.enSyncMultiAppareils {
+                            HStack {
+                                ProgressView()
+                                Text("Synchronisation…")
+                            }
+                        } else {
+                            Label("Synchroniser maintenant", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                    .disabled(store.enSyncMultiAppareils)
+
+                    if let exportURL {
+                        ShareLink(item: exportURL) {
+                            Label("Exporter mes colis (JSON)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+
+                    Button {
+                        afficherImportJSON = true
+                    } label: {
+                        Label("Importer des colis (JSON)", systemImage: "square.and.arrow.down")
+                    }
+
+                    if let syncMessage {
+                        Text(syncMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Synchro iPhone ↔ iPad & sauvegarde")
+                } footer: {
+                    Text("Compatible SideStore sans compte iCloud payant : la fusion par date de modification et suppressions passe directement par ton mini-PC.")
+                }
+
+                Section("Notifications locales") {
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
                         .onChange(of: notifsActives) { _, actif in
                             if actif {
@@ -132,19 +399,170 @@ struct ReglagesView: View {
                 Section("À propos") {
                     LabeledContent("Application", value: "Kargo")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)+")
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.5")
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.6")
                 }
             }
             .navigationTitle("Réglages")
+            .onAppear {
+                chargerEtatWatcherLocal()
+                preparerExportURL()
+            }
+            .onChange(of: store.colis.count) { _, _ in
+                preparerExportURL()
+            }
+            .fileImporter(isPresented: $afficherImportJSON, allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let url):
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let data = try Data(contentsOf: url)
+                        let n = try store.importerColisJSON(data)
+                        syncMessage = "\(n) nouveau(x) colis importé(s) avec succès."
+                    } catch {
+                        KargoHaptics.error()
+                        syncMessage = "Import impossible : \(error.localizedDescription)"
+                    }
+                case .failure(let err):
+                    syncMessage = "Sélection annulée : \(err.localizedDescription)"
+                }
+            }
         }
+    }
+
+    private func badgeStatutCle(_ configured: Bool) -> some View {
+        Text(configured ? "Actif" : "Non configuré")
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background((configured ? KargoPalette.emeraude : Color.secondary).opacity(0.14), in: .capsule)
+            .foregroundStyle(configured ? KargoPalette.emeraude : .secondary)
     }
 
     private func pingServeur() async {
         await store.verifierServeur()
+        chargerEtatWatcherLocal()
         if store.serveurEnLigne == true {
+            KargoHaptics.success()
             etatServeurTexte = "Connecté à kargo-server via \(store.nomConnexionServeur) (33 transporteurs prêts)."
         } else {
+            KargoHaptics.error()
             etatServeurTexte = "Serveur injoignable. Vérifie Tailscale ou ton réseau Wi-Fi."
+        }
+    }
+
+    private func activerOuRenouvelerAuth() async {
+        authActionEnCours = true
+        defer { authActionEnCours = false }
+        let nouveau = KeychainHelper.genererTokenAleatoire()
+        do {
+            try await store.activerProtectionServeur(tokenManuel: nouveau)
+            dernierTokenGenere = nouveau
+            authMessage = "Jeton enregistré dans le Trousseau iOS."
+        } catch {
+            KargoHaptics.error()
+            authMessage = error.localizedDescription
+        }
+    }
+
+    private func appairerJeton() async {
+        authActionEnCours = true
+        defer { authActionEnCours = false }
+        do {
+            try await store.appairerTokenExistant(tokenSaisie)
+            tokenSaisie = ""
+            authMessage = "Appareil appairé avec succès."
+        } catch {
+            authMessage = error.localizedDescription
+        }
+    }
+
+    private func desactiverAuth() async {
+        authActionEnCours = true
+        defer { authActionEnCours = false }
+        do {
+            try await store.desactiverProtectionServeur()
+            dernierTokenGenere = nil
+            authMessage = "Protection Bearer désactivée."
+        } catch {
+            KargoHaptics.error()
+            authMessage = error.localizedDescription
+        }
+    }
+
+    private func enregistrerCles() async {
+        keysEnCours = true
+        defer { keysEnCours = false }
+        do {
+            try await store.enregistrerClesAPI(
+                laposteKey: laposteKey.isEmpty ? nil : laposteKey,
+                track17Key: track17Key.isEmpty ? nil : track17Key
+            )
+            laposteKey = ""
+            track17Key = ""
+            keysMessage = "Clés enregistrées et chiffrées sur ton mini-PC."
+        } catch {
+            KargoHaptics.error()
+            keysMessage = error.localizedDescription
+        }
+    }
+
+    private func effacerCles() async {
+        keysEnCours = true
+        defer { keysEnCours = false }
+        do {
+            try await store.enregistrerClesAPI(laposteKey: "", track17Key: "")
+            keysMessage = "Clés API effacées."
+        } catch {
+            KargoHaptics.error()
+            keysMessage = error.localizedDescription
+        }
+    }
+
+    private func chargerEtatWatcherLocal() {
+        guard let ws = store.watcherStatus else { return }
+        watcherEnabled = ws.enabled
+        watcherNtfyURL = ws.ntfy_url
+        watcherWebhookURL = ws.webhook_url
+        watcherCheckGmail = ws.check_gmail
+        watcherCheckParcels = ws.check_parcels
+    }
+
+    private func sauvegarderWatcher() async {
+        watcherEnCours = true
+        defer { watcherEnCours = false }
+        do {
+            try await store.enregistrerConfigWatcher(
+                enabled: watcherEnabled,
+                ntfyURL: watcherNtfyURL,
+                webhookURL: watcherWebhookURL,
+                checkGmail: watcherCheckGmail,
+                checkParcels: watcherCheckParcels
+            )
+            watcherMessage = "Configuration sauvegardée."
+        } catch {
+            KargoHaptics.error()
+            watcherMessage = error.localizedDescription
+        }
+    }
+
+    private func testerWatcher() async {
+        watcherEnCours = true
+        defer { watcherEnCours = false }
+        do {
+            let res = try await store.lancerWatcherMaintenant()
+            watcherMessage = res.summary ?? "\(res.checked_parcels) colis vérifié(s), \(res.alerts_sent) alerte(s)."
+        } catch {
+            KargoHaptics.error()
+            watcherMessage = error.localizedDescription
+        }
+    }
+
+    private func preparerExportURL() {
+        guard let data = try? store.exporterColisJSON() else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kargo-colis-export.json")
+        if (try? data.write(to: url, options: .atomic)) != nil {
+            exportURL = url
         }
     }
 }

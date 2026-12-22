@@ -121,6 +121,8 @@ struct Colis: Identifiable, Codable, Hashable {
     var noteServeur: String?
     var codeRetrait: String?
     var noteRelais: String?
+    var pickupLat: Double?
+    var pickupLon: Double?
     var dateLimiteRetrait: Date?
     var rappelRetraitActif: Bool = false
     var dateLivraisonEstimee: Date?
@@ -129,7 +131,7 @@ struct Colis: Identifiable, Codable, Hashable {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
         case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
-        case codeRetrait, noteRelais, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
+        case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
     }
 
     init(
@@ -154,6 +156,8 @@ struct Colis: Identifiable, Codable, Hashable {
         noteServeur: String? = nil,
         codeRetrait: String? = nil,
         noteRelais: String? = nil,
+        pickupLat: Double? = nil,
+        pickupLon: Double? = nil,
         dateLimiteRetrait: Date? = nil,
         rappelRetraitActif: Bool = false,
         dateLivraisonEstimee: Date? = nil
@@ -179,6 +183,8 @@ struct Colis: Identifiable, Codable, Hashable {
         self.noteServeur = noteServeur
         self.codeRetrait = codeRetrait
         self.noteRelais = noteRelais
+        self.pickupLat = pickupLat
+        self.pickupLon = pickupLon
         self.dateLimiteRetrait = dateLimiteRetrait
         self.rappelRetraitActif = rappelRetraitActif
         self.dateLivraisonEstimee = dateLivraisonEstimee
@@ -207,6 +213,8 @@ struct Colis: Identifiable, Codable, Hashable {
         noteServeur = try c.decodeIfPresent(String.self, forKey: .noteServeur)
         codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
         noteRelais = try c.decodeIfPresent(String.self, forKey: .noteRelais)
+        pickupLat = try c.decodeIfPresent(Double.self, forKey: .pickupLat)
+        pickupLon = try c.decodeIfPresent(Double.self, forKey: .pickupLon)
         dateLimiteRetrait = try c.decodeIfPresent(Date.self, forKey: .dateLimiteRetrait)
         rappelRetraitActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetraitActif) ?? false
         dateLivraisonEstimee = try c.decodeIfPresent(Date.self, forKey: .dateLivraisonEstimee)
@@ -223,20 +231,62 @@ struct Colis: Identifiable, Codable, Hashable {
         return transporteur.url(pour: numeroSuivi)
     }
 
+    var coordonneePointRelais: CLLocationCoordinate2D? {
+        guard let lat = pickupLat, let lon = pickupLon else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    var estEnPointRelais: Bool {
+        aUnCodeRetrait || !(noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    /// Position la plus précise du colis : privilégie le point relais géocodé s'il est disponible en relais ou sans étape GPS.
     var coordonneeActuelle: CLLocationCoordinate2D? {
+        if let relay = coordonneePointRelais, (statut == .outForDelivery || aUnCodeRetrait || (latitude == nil && longitude == nil)) {
+            return relay
+        }
         if let lat = latitude, let lon = longitude {
             return CLLocationCoordinate2D(latitude: lat, longitude: lon)
         }
-        return etapes.first(where: { $0.coordonnee != nil })?.coordonnee
+        if let etapeCoord = etapes.sorted(by: { $0.date > $1.date }).first(where: { $0.coordonnee != nil })?.coordonnee {
+            return etapeCoord
+        }
+        return coordonneePointRelais
     }
 
-    /// Coordonnées ordonnées chronologiquement (départ → arrivée) pour tracer la polyline.
+    var lieuExactAffiche: String {
+        if let relay = coordonneePointRelais,
+           (statut == .outForDelivery || aUnCodeRetrait || (latitude == nil && longitude == nil)),
+           let note = noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+            _ = relay
+            return note
+        }
+        if !lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return lieuActuel
+        }
+        if let note = noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+            return note
+        }
+        return transporteur.nom
+    }
+
+    var dateDernierePosition: Date {
+        if let last = etapes.sorted(by: { $0.date > $1.date }).first(where: { $0.coordonnee != nil })?.date {
+            return max(last, derniereMaj)
+        }
+        return derniereMaj
+    }
+
+    /// Coordonnées ordonnées chronologiquement (départ → arrivée → point relais éventuel) pour tracer la polyline.
     var itineraire: [CLLocationCoordinate2D] {
-        let ordonnes = etapes.sorted { $0.date < $1.date }.compactMap { $0.coordonnee }
+        var ordonnes = etapes.sorted { $0.date < $1.date }.compactMap { $0.coordonnee }
+        if let relay = coordonneePointRelais {
+            ordonnes.append(relay)
+        }
         var uniques: [CLLocationCoordinate2D] = []
         for pt in ordonnes {
             if let last = uniques.last,
-               abs(last.latitude - pt.latitude) < 0.01 && abs(last.longitude - pt.longitude) < 0.01 {
+               abs(last.latitude - pt.latitude) < 0.002 && abs(last.longitude - pt.longitude) < 0.002 {
                 continue
             }
             uniques.append(pt)
@@ -248,7 +298,6 @@ struct Colis: Identifiable, Codable, Hashable {
         !archive && statut != .delivered
     }
 
-    /// Date estimée de livraison déduite pour le tri et l'export Calendrier Apple.
     var dateLivraisonPourCalendrier: Date? {
         if let dateLivraisonEstimee { return dateLivraisonEstimee }
         guard let texte = etaTexte?.trimmingCharacters(in: .whitespacesAndNewlines), !texte.isEmpty else {
@@ -284,6 +333,31 @@ struct Colis: Identifiable, Codable, Hashable {
             }
         }
         return nil
+    }
+
+    /// Libellé clair du compte à rebours ETA ("Aujourd'hui", "Demain", "Dans 3 jours").
+    var compteAReboursETA: String? {
+        if let target = dateLivraisonPourCalendrier {
+            let cal = Calendar.current
+            let days = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: target)).day ?? 0
+            if days < 0 { return "Livraison imminente" }
+            if days == 0 { return "Aujourd'hui" }
+            if days == 1 { return "Demain" }
+            return "Dans \(days) jours"
+        }
+        if let eta = etaTexte?.trimmingCharacters(in: .whitespacesAndNewlines), !eta.isEmpty {
+            return eta
+        }
+        return nil
+    }
+
+    /// Durée écoulée depuis la première étape d'expédition.
+    var dureeDepuisExpedition: String? {
+        guard let premiere = etapes.min(by: { $0.date < $1.date })?.date else { return nil }
+        let jours = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: premiere), to: Calendar.current.startOfDay(for: Date())).day ?? 0)
+        if jours == 0 { return "Expédié aujourd'hui" }
+        if jours == 1 { return "En route depuis 1 jour" }
+        return "En route depuis \(jours) jours"
     }
 
     var dateLivraisonReelle: Date? {
@@ -332,11 +406,11 @@ struct Colis: Identifiable, Codable, Hashable {
                 statut: .outForDelivery,
                 progression: 0.88,
                 etaTexte: "Aujourd'hui · avant 18h",
-                lieuActuel: "Paris 15e, France",
-                latitude: 48.8422,
-                longitude: 2.2994,
+                lieuActuel: "Relais Pickup · 42 rue de Rennes, Paris",
+                latitude: 48.853041,
+                longitude: 2.332456,
                 etapes: [
-                    EtapeColis(date: h(1.5), titre: "En cours de livraison", detail: "Le chauffeur Chronopost est dans votre secteur.", lieu: "Paris", statut: .outForDelivery, latitude: 48.8566, longitude: 2.3522),
+                    EtapeColis(date: h(1.5), titre: "Disponible en point relais", detail: "Votre colis vous attend au Relais Pickup 42 rue de Rennes.", lieu: "42 rue de Rennes, Paris", statut: .outForDelivery, latitude: 48.853041, longitude: 2.332456),
                     EtapeColis(date: h(8), titre: "Arrivé à l'agence de distribution", detail: "Tri final effectué à Gennevilliers.", lieu: "Gennevilliers", statut: .inTransit, latitude: 48.9333, longitude: 2.3000),
                     EtapeColis(date: h(22), titre: "En transit", detail: "Départ du hub national de Corbas.", lieu: "Lyon", statut: .inTransit, latitude: 45.7640, longitude: 4.8357),
                     EtapeColis(date: h(30), titre: "Pris en charge", detail: "Remis au transporteur par l'expéditeur.", lieu: "Lyon", statut: .shipped, latitude: 45.7640, longitude: 4.8357),
@@ -346,7 +420,12 @@ struct Colis: Identifiable, Codable, Hashable {
                 estDemo: true,
                 dateAjout: h(30),
                 derniereMaj: h(1.5),
-                noteServeur: "Colis de démonstration"
+                noteServeur: "Colis de démonstration",
+                codeRetrait: "482910",
+                noteRelais: "Relais Pickup, 42 rue de Rennes, 75006 Paris",
+                pickupLat: 48.853041,
+                pickupLon: 2.332456,
+                dateLimiteRetrait: Calendar.current.date(byAdding: .day, value: 6, to: Date())
             ),
             Colis(
                 numeroSuivi: "6A91827364551",

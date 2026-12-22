@@ -1,4 +1,4 @@
-"""Géocodage Nominatim/OpenStreetMap avec cache persistant, TTL d'échec et rate-limit 1 req/s."""
+"""Géocodage Nominatim/OpenStreetMap haute précision (priorité adresse exacte pour points relais) + hubs logistiques."""
 from __future__ import annotations
 import json
 import os
@@ -77,16 +77,20 @@ KNOWN_HUBS: dict[str, tuple[float, float]] = {
     "los angeles": (34.0522, -118.2437),
 }
 
-# Triés par longueur décroissante et matchés sur frontières de mots pour éviter les faux positifs (ex: Venice ≠ Nice, retours ≠ Tours)
 _HUB_PATTERNS: list[tuple[re.Pattern[str], tuple[float, float]]] = [
     (re.compile(rf"(?<!\w){re.escape(hub)}(?!\w)", re.IGNORECASE), coords)
     for hub, coords in sorted(KNOWN_HUBS.items(), key=lambda kv: -len(kv[0]))
 ]
 
+_STREET_ADDRESS_RX = re.compile(
+    r"(?<!\w)(?:rue|avenue|av\.?|boulevard|bd\.?|place|all[eé]e|chemin|impasse|route|cours|square|quai|passage|faubourg|street|road|str\.?|\d{5})(?!\w)",
+    re.IGNORECASE,
+)
+
 _lock = threading.Lock()
 _last_req = 0.0
 _cache: dict[str, list[float]] = {}
-_negative_cache: dict[str, float] = {}  # key -> timestamp d'expiration
+_negative_cache: dict[str, float] = {}
 _loaded = False
 _session = requests.Session()
 _session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "fr,en"})
@@ -135,6 +139,20 @@ def _clean_place(place: str) -> str:
     return s
 
 
+def _strip_relay_prefix(place: str) -> str:
+    s = re.sub(
+        r"^(?:point\s+relais|relais\s+pickup|amazon\s+locker|vinted\s+go\s+locker|locker\s+inpost|locker|consigne|bureau\s+de\s+poste|mondial\s+relay)\s*[:\-]?\s*",
+        "",
+        place.strip(),
+        flags=re.IGNORECASE,
+    )
+    return s.strip(" ,.-/")
+
+
+def _looks_like_street_address(text: str) -> bool:
+    return bool(_STREET_ADDRESS_RX.search(text or ""))
+
+
 def _match_known_hub(key: str) -> Optional[tuple[float, float]]:
     if key in KNOWN_HUBS:
         return KNOWN_HUBS[key]
@@ -144,30 +162,20 @@ def _match_known_hub(key: str) -> Optional[tuple[float, float]]:
     return None
 
 
-def geocode(place: str) -> Optional[tuple[float, float]]:
-    if not place or len(place.strip()) < 2:
-        return None
-    cleaned = _clean_place(place)
-    if len(cleaned) < 2:
-        cleaned = place.strip()
-    key = cleaned.lower()
-
-    hub_coords = _match_known_hub(key)
-    if hub_coords is not None:
-        return hub_coords
-
+def _nominatim_lookup(query: str) -> tuple[Optional[tuple[float, float]], bool]:
+    key = query.lower().strip()
     now = time.time()
     wait_seconds = 0.0
     with _lock:
         _load_cache()
         val = _cache.get(key)
         if val and len(val) == 2:
-            return (float(val[0]), float(val[1]))
+            return (float(val[0]), float(val[1])), False
 
         exp = _negative_cache.get(key)
         if exp is not None:
             if now < exp:
-                return None
+                return None, False
             _negative_cache.pop(key, None)
 
         global _last_req
@@ -183,7 +191,7 @@ def geocode(place: str) -> Optional[tuple[float, float]]:
     try:
         resp = _session.get(
             "https://nominatim.openstreetmap.org/search",
-            params={"q": cleaned, "format": "jsonv2", "limit": 1},
+            params={"q": query, "format": "jsonv2", "limit": 1},
             timeout=6,
         )
         if resp.status_code == 200:
@@ -191,12 +199,9 @@ def geocode(place: str) -> Optional[tuple[float, float]]:
             if items and isinstance(items, list):
                 lat = float(items[0]["lat"])
                 lon = float(items[0]["lon"])
-                result = (round(lat, 5), round(lon, 5))
+                result = (round(lat, 6), round(lon, 6))
             else:
                 should_cache_neg = True
-        elif resp.status_code in (429, 503, 500, 502, 504):
-            # Erreur transitoire : TTL court de 10 min, jamais en cache disque permanent
-            should_cache_neg = True
         else:
             should_cache_neg = True
     except Exception:
@@ -210,4 +215,52 @@ def geocode(place: str) -> Optional[tuple[float, float]]:
         elif should_cache_neg:
             _negative_cache[key] = time.time() + FAILURE_TTL_SECONDS
 
-    return result
+    return result, should_cache_neg
+
+
+def geocode(place: str, exact: bool = False) -> Optional[tuple[float, float]]:
+    """Géocode un lieu ou une adresse précise (point relais / locker).
+
+    Si exact=True ou si le texte contient une rue/code postal, Nominatim est interrogé
+    en priorité afin d'épingler la position exacte plutôt que le centre-ville générique.
+    """
+    if not place or len(place.strip()) < 2:
+        return None
+    cleaned = _clean_place(place)
+    if len(cleaned) < 2:
+        cleaned = place.strip()
+    key = cleaned.lower()
+
+    prefer_exact = exact or _looks_like_street_address(cleaned)
+
+    if not prefer_exact:
+        hub_coords = _match_known_hub(key)
+        if hub_coords is not None:
+            return hub_coords
+
+    coords, _ = _nominatim_lookup(cleaned)
+    if coords is not None:
+        return coords
+
+    stripped = _strip_relay_prefix(cleaned)
+    if stripped and stripped.lower() != key and len(stripped) >= 4:
+        coords, _ = _nominatim_lookup(stripped)
+        if coords is not None:
+            return coords
+
+    if prefer_exact:
+        m_addr = re.search(
+            r"(\d{1,4}[A-Za-z]?\s+(?:bis|ter\s+)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|all[eé]e|chemin|impasse|route|cours|square|quai|passage)[^;|\n]{4,80})",
+            cleaned,
+            re.IGNORECASE,
+        )
+        if m_addr and m_addr.group(1).lower() != key:
+            coords, _ = _nominatim_lookup(m_addr.group(1).strip())
+            if coords is not None:
+                return coords
+
+    hub_coords = _match_known_hub(key)
+    if hub_coords is not None:
+        return hub_coords
+
+    return None

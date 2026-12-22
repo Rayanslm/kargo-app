@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kargo backend server v1.0.5 — suivi multi-transporteurs, cache TTL, géocodage Nominatim et sync Gmail IMAP."""
+"""Kargo backend server v1.1.0 — sécurité Bearer, clés API La Poste / 17TRACK, Gmail enrichi + géocodage point relais, synchro multi-appareils et watcher push."""
 from __future__ import annotations
 import json
 import os
@@ -19,10 +19,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from carriers import CARRIERS, detect_carrier, get_carrier, normalize_number, public_catalog, tracking_url
 from geocoder import geocode
 from gmail_sync import connect_gmail, disconnect_gmail, gmail_status, sync_gmail
+import security
+import sync_store
+import watcher
 
 HOST = os.environ.get("KARGO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KARGO_PORT", "8795"))
-VERSION = "1.0.5"
+VERSION = "1.1.0"
 TRACK_CACHE_TTL = 300  # 5 minutes
 
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
@@ -99,29 +102,48 @@ _SHIPPED_RX = re.compile(
     re.IGNORECASE,
 )
 
+_TRACK17_CARRIER_CODES: dict[str, int] = {
+    "laposte": 6051,
+    "colissimo": 6051,
+    "chronopost": 6021,
+    "mondialrelay": 100024,
+    "colisprive": 100072,
+    "dpd": 100007,
+    "gls": 100005,
+    "ups": 100002,
+    "fedex": 100003,
+    "dhl_express": 100001,
+    "dhl_paket": 7041,
+    "bpost": 2061,
+    "postnl": 14041,
+    "usps": 21051,
+    "royalmail": 11031,
+    "canadapost": 3041,
+    "correos": 19061,
+    "poste_italiane": 9041,
+    "swisspost": 19081,
+    "tnt": 100004,
+    "evri": 100018,
+    "inpost": 100043,
+    "cainiao": 190271,
+    "yunexpress": 190008,
+    "yanwen": 190012,
+    "fourpx": 190094,
+}
+
 
 def _classify_status(text: str) -> tuple[str, float]:
     t = (text or "").strip()
     if not t:
         return ("in_transit", 0.40)
-
-    # 1) Incidents / échecs / reports AVANT tout le reste
     if _EXCEPTION_RX.search(t):
         return ("exception", 0.55)
-
-    # 2) En cours de livraison / point relais / consigne AVANT « livré »
     if _OUT_FOR_DELIVERY_RX.search(t):
         return ("out_for_delivery", 0.85)
-
-    # 3) Données reçues / étiquette / pré-annonce (jamais « livré »)
     if _PRE_ADVICE_RX.search(t):
         return ("ordered", 0.14)
-
-    # 4) Livré au destinataire (expressions exactes avec frontières de mots)
     if _DELIVERED_RX.search(t):
         return ("delivered", 1.0)
-
-    # 5) Douane / Transit / Expédié
     if _CUSTOMS_RX.search(t):
         return ("in_transit", 0.65)
     if _IN_TRANSIT_RX.search(t):
@@ -152,6 +174,20 @@ def _enrich_events(events: list[dict]) -> list[dict]:
     return enriched
 
 
+def _enrich_gmail_pickup_coords(parcels: list[dict]) -> list[dict]:
+    """Géocode automatiquement pickup_location pour épingler précisément le point relais sur la carte."""
+    geocoded_count = 0
+    for p in parcels:
+        loc = (p.get("pickup_location") or "").strip()
+        if loc and geocoded_count < 12:
+            coords = geocode(loc, exact=True)
+            geocoded_count += 1
+            if coords:
+                p["pickup_lat"] = coords[0]
+                p["pickup_lon"] = coords[1]
+    return parcels
+
+
 def _track_cainiao(num: str) -> Optional[dict]:
     try:
         r = _session.get(
@@ -161,8 +197,7 @@ def _track_cainiao(num: str) -> Optional[dict]:
         )
         if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
             return None
-        payload = r.json()
-        modules = payload.get("module") or []
+        modules = r.json().get("module") or []
         if not modules:
             return None
         m = modules[0]
@@ -185,13 +220,7 @@ def _track_cainiao(num: str) -> Optional[dict]:
             elif isinstance(item.get("timeStr"), str):
                 iso = item["timeStr"]
             st, _ = _classify_status(desc)
-            events.append({
-                "date": iso,
-                "title": desc[:90],
-                "description": desc,
-                "location": loc,
-                "status": st,
-            })
+            events.append({"date": iso, "title": desc[:90], "description": desc, "location": loc, "status": st})
         top_status, progress = _classify_status(m.get("statusDesc") or (events[0]["title"] if events else ""))
         return {"events": events, "status": top_status, "progress": progress, "source": "cainiao"}
     except Exception:
@@ -207,8 +236,7 @@ def _track_bpost(num: str) -> Optional[dict]:
         )
         if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
             return None
-        data = r.json()
-        items = data.get("items") or []
+        items = r.json().get("items") or []
         if not items:
             return None
         item = items[0]
@@ -245,8 +273,7 @@ def _track_postnl(num: str) -> Optional[dict]:
         )
         if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
             return None
-        data = r.json()
-        colli = data.get("colli") or {}
+        colli = r.json().get("colli") or {}
         if not colli:
             return None
         first = next(iter(colli.values()), {})
@@ -297,35 +324,133 @@ def _track_inpost(num: str) -> Optional[dict]:
         return None
 
 
-def _track_laposte_public(num: str) -> Optional[dict]:
-    api_key = os.environ.get("LAPOSTE_API_KEY", "").strip()
-    if api_key:
-        try:
-            r = _session.get(
-                f"https://api.laposte.fr/suivi/v2/idships/{num}?lang=fr_FR",
-                headers={"User-Agent": UA, "Accept": "application/json", "X-Okapi-Key": api_key},
-                timeout=8,
+def _track_laposte_api(num: str) -> Optional[dict]:
+    api_key = security.get_laposte_key()
+    if not api_key:
+        return None
+    try:
+        r = _session.get(
+            f"https://api.laposte.fr/suivi/v2/idships/{num}?lang=fr_FR",
+            headers={"User-Agent": UA, "Accept": "application/json", "X-Okapi-Key": api_key},
+            timeout=8,
+        )
+        if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
+            return None
+        shipment = r.json().get("shipment") or {}
+        raw_events = shipment.get("event") or []
+        if not raw_events:
+            return None
+        events = []
+        for ev in raw_events[:25]:
+            label = (ev.get("label") or "").strip()
+            st, _ = _classify_status(label)
+            events.append({
+                "date": ev.get("date") or datetime.now(timezone.utc).isoformat(),
+                "title": label[:90],
+                "description": label,
+                "location": (ev.get("site") or "").strip(),
+                "status": st,
+            })
+        top_st, prog = _classify_status(events[0]["title"])
+        return {
+            "events": events,
+            "status": top_st,
+            "progress": prog,
+            "eta": shipment.get("deliveryDate"),
+            "source": "laposte_api",
+        }
+    except Exception:
+        return None
+
+
+def _track_17track(num: str, carrier_id: str) -> Optional[dict]:
+    token = security.get_track17_key()
+    if not token:
+        return None
+    headers = {
+        "Content-Type": "application/json",
+        "17token": token,
+        "User-Agent": UA,
+    }
+    entry: dict = {"number": num}
+    if carrier_id in _TRACK17_CARRIER_CODES:
+        entry["carrier"] = _TRACK17_CARRIER_CODES[carrier_id]
+
+    def _query() -> Optional[dict]:
+        r = _session.post(
+            "https://api.17track.net/track/v2.2/gettrackinfo",
+            headers=headers,
+            json=[entry],
+            timeout=10,
+        )
+        if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
+            return None
+        return r.json()
+
+    try:
+        payload = _query()
+        accepted = ((payload or {}).get("data") or {}).get("accepted") or []
+        if not accepted:
+            _session.post(
+                "https://api.17track.net/track/v2.2/register",
+                headers=headers,
+                json=[entry],
+                timeout=10,
             )
-            if r.status_code == 200 and "json" in r.headers.get("content-type", "").lower():
-                shipment = (r.json().get("shipment") or {})
-                raw_events = shipment.get("event") or []
-                if raw_events:
-                    events = []
-                    for ev in raw_events[:25]:
-                        label = ev.get("label") or ""
-                        st, _ = _classify_status(label)
-                        events.append({
-                            "date": ev.get("date") or datetime.now(timezone.utc).isoformat(),
-                            "title": label[:90],
-                            "description": label,
-                            "location": ev.get("site") or "",
-                            "status": st,
-                        })
-                    top_st, prog = _classify_status(events[0]["title"])
-                    return {"events": events, "status": top_st, "progress": prog, "eta": shipment.get("deliveryDate"), "source": "laposte_api"}
-        except Exception:
-            pass
-    return None
+            time.sleep(0.8)
+            payload = _query()
+            accepted = ((payload or {}).get("data") or {}).get("accepted") or []
+        if not accepted:
+            return None
+        item = accepted[0]
+        track_info = item.get("track_info") or {}
+        providers = (track_info.get("tracking") or {}).get("providers") or []
+        raw_events = []
+        for prov in providers:
+            if prov.get("events"):
+                raw_events = prov["events"]
+                break
+        if not raw_events:
+            latest_ev = track_info.get("latest_event")
+            if isinstance(latest_ev, dict) and latest_ev.get("description"):
+                raw_events = [latest_ev]
+        if not raw_events:
+            return None
+
+        events = []
+        for ev in raw_events[:25]:
+            desc = (ev.get("description") or ev.get("stage") or "").strip()
+            if not desc:
+                continue
+            loc = (ev.get("location") or "").strip()
+            if not loc:
+                addr = ev.get("address") or {}
+                loc = ", ".join(x for x in (addr.get("city"), addr.get("country")) if x)
+            iso = ev.get("time_iso") or ev.get("time_utc") or datetime.now(timezone.utc).isoformat()
+            st, _ = _classify_status(desc)
+            events.append({"date": iso, "title": desc[:90], "description": desc, "location": loc[:80], "status": st})
+        if not events:
+            return None
+
+        status_block = track_info.get("latest_status") or {}
+        status_hint = str(status_block.get("status") or "")
+        mapping = {
+            "Delivered": ("delivered", 1.0),
+            "OutForDelivery": ("out_for_delivery", 0.85),
+            "AvailableForPickup": ("out_for_delivery", 0.88),
+            "DeliveryFailure": ("exception", 0.55),
+            "Exception": ("exception", 0.55),
+            "InTransit": ("in_transit", 0.55),
+            "InfoReceived": ("ordered", 0.14),
+        }
+        top_st, prog = mapping.get(status_hint, _classify_status(events[0]["title"]))
+        eta = None
+        est = (track_info.get("time_metrics") or {}).get("estimated_delivery_date") or {}
+        if isinstance(est, dict):
+            eta = est.get("from") or est.get("to")
+        return {"events": events, "status": top_st, "progress": prog, "eta": eta, "source": "17track"}
+    except Exception:
+        return None
 
 
 def _track_chronopost(num: str) -> Optional[dict]:
@@ -337,8 +462,7 @@ def _track_chronopost(num: str) -> Optional[dict]:
         )
         if r.status_code != 200 or "html" not in r.headers.get("content-type", "").lower():
             return None
-        html = r.text
-        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S | re.I)
+        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S | re.I)
         events = []
         for row in rows:
             cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S | re.I)]
@@ -379,8 +503,7 @@ def _track_gls(num: str) -> Optional[dict]:
         events = []
         for ev in history[:25]:
             label = (ev.get("evtDscr") or "").strip()
-            addr = ev.get("address") or {}
-            loc = (addr.get("city") or "").strip()
+            loc = ((ev.get("address") or {}).get("city") or "").strip()
             d = ev.get("date") or ""
             t = ev.get("time") or "12:00:00"
             iso = f"{d}T{t}+01:00" if d else datetime.now(timezone.utc).isoformat()
@@ -401,8 +524,7 @@ def _track_dpd(num: str) -> Optional[dict]:
         )
         if r.status_code != 200 or "json" not in r.headers.get("content-type", "").lower():
             return None
-        parcellife = (r.json().get("parcellife") or {})
-        raw_events = parcellife.get("scanInfo", {}).get("scan") or []
+        raw_events = (r.json().get("parcellife") or {}).get("scanInfo", {}).get("scan") or []
         if not raw_events:
             return None
         events = []
@@ -433,7 +555,7 @@ def _track_vintedgo(num: str) -> Optional[dict]:
         if not m:
             return None
         data = json.loads(m.group(1))
-        page_props = ((data.get("props") or {}).get("pageProps") or {})
+        page_props = (data.get("props") or {}).get("pageProps") or {}
         raw_events = page_props.get("events") or (page_props.get("tracking") or {}).get("events") or []
         if not raw_events:
             return None
@@ -478,15 +600,18 @@ def track_parcel(raw_number: str, carrier_id: Optional[str] = None, force: bool 
     elif cid == "inpost":
         live = _track_inpost(num)
     elif cid == "chronopost":
-        live = _track_chronopost(num) or _track_laposte_public(num)
+        live = _track_laposte_api(num) or _track_chronopost(num)
     elif cid in ("colissimo", "laposte"):
-        live = _track_laposte_public(num) or _track_cainiao(num)
+        live = _track_laposte_api(num) or _track_cainiao(num)
     elif cid == "gls":
         live = _track_gls(num)
     elif cid == "dpd":
         live = _track_dpd(num)
     elif cid == "vintedgo":
         live = _track_vintedgo(num)
+
+    if not live:
+        live = _track_17track(num, cid)
 
     if live and live.get("events"):
         events = _enrich_events(live["events"])
@@ -532,7 +657,7 @@ def track_parcel(raw_number: str, carrier_id: Optional[str] = None, force: bool 
             "tracking_url": url,
             "source": "official_link",
             "live": False,
-            "note": f"Suivi direct indisponible pour {carrier['name']} — ouvre le suivi officiel depuis la fiche colis.",
+            "note": f"Suivi direct indisponible pour {carrier['name']} — ouvre le suivi officiel ou configure une clé API (La Poste / 17TRACK) dans Réglages.",
             "checked_at": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -564,10 +689,17 @@ class KargoHandler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or "0")
-        if length <= 0 or length > 2_000_000:
+        if length <= 0 or length > 5_000_000:
             return {}
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
+
+    def _require_auth(self) -> bool:
+        if security.is_protected():
+            if not security.verify_bearer(self.headers.get("Authorization")):
+                self._send_json(401, {"error": "Jeton Bearer requis ou invalide."})
+                return False
+        return True
 
     def do_GET(self) -> None:
         path = self.path.split("?")[0].rstrip("/") or "/"
@@ -580,12 +712,28 @@ class KargoHandler(BaseHTTPRequestHandler):
                     "version": VERSION,
                     "carriers": len(CARRIERS),
                     "gmail_connected": st["connected"],
+                    "protected": security.is_protected(),
                     "time": datetime.now(timezone.utc).isoformat(),
                 })
-            elif path == "/carriers":
+                return
+            if path == "/auth/status":
+                self._send_json(200, security.auth_status())
+                return
+            if path == "/carriers":
                 self._send_json(200, {"carriers": public_catalog()})
-            elif path == "/gmail/status":
+                return
+
+            if not self._require_auth():
+                return
+
+            if path == "/gmail/status":
                 self._send_json(200, gmail_status())
+            elif path == "/keys/status":
+                self._send_json(200, security.keys_status())
+            elif path == "/sync/parcels":
+                self._send_json(200, sync_store.get_sync_state())
+            elif path == "/watcher/status":
+                self._send_json(200, watcher.get_status())
             else:
                 self._send_json(404, {"error": "Not found"})
         except Exception as exc:
@@ -595,6 +743,19 @@ class KargoHandler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         try:
             data = self._read_json()
+
+            if path == "/auth/configure":
+                code, resp = security.configure_auth(
+                    action=data.get("action") or "",
+                    token=data.get("token"),
+                    auth_header=self.headers.get("Authorization"),
+                )
+                self._send_json(code, resp)
+                return
+
+            if not self._require_auth():
+                return
+
             if path == "/track":
                 num = data.get("number") or data.get("tracking_number") or ""
                 if not normalize_number(num):
@@ -623,7 +784,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"results": results})
             elif path == "/geocode":
                 place = data.get("place") or ""
-                coords = geocode(place)
+                exact = bool(data.get("exact"))
+                coords = geocode(place, exact=exact)
                 if coords:
                     self._send_json(200, {"place": place, "lat": coords[0], "lon": coords[1]})
                 else:
@@ -631,14 +793,32 @@ class KargoHandler(BaseHTTPRequestHandler):
             elif path == "/gmail/connect":
                 addr = data.get("email") or ""
                 pw = data.get("app_password") or ""
-                st = connect_gmail(addr, pw)
-                self._send_json(200, st)
+                self._send_json(200, connect_gmail(addr, pw))
             elif path == "/gmail/sync":
                 days = int(data.get("days") or 45)
                 res = sync_gmail(days=days)
+                if isinstance(res.get("parcels"), list):
+                    res["parcels"] = _enrich_gmail_pickup_coords(res["parcels"])
                 self._send_json(200, res)
             elif path == "/gmail/disconnect":
                 self._send_json(200, disconnect_gmail())
+            elif path == "/keys/set":
+                lp = data["laposte_key"] if "laposte_key" in data else None
+                t17 = data["track17_key"] if "track17_key" in data else None
+                st = security.set_api_keys(laposte_key=lp, track17_key=t17)
+                with _cache_lock:
+                    _track_cache.clear()
+                self._send_json(200, st)
+            elif path == "/sync/parcels":
+                incoming_parcels = data.get("parcels") if isinstance(data.get("parcels"), list) else []
+                incoming_deleted = data.get("deleted_ids") if isinstance(data.get("deleted_ids"), dict) else {}
+                merged = sync_store.merge_parcels(incoming_parcels, incoming_deleted)
+                self._send_json(200, merged)
+            elif path == "/watcher/config":
+                self._send_json(200, watcher.update_config(data))
+            elif path == "/watcher/run":
+                res = watcher.run_watch(force=True, track_fn=track_parcel)
+                self._send_json(200, res)
             else:
                 self._send_json(404, {"error": "Not found"})
         except ValueError as ve:

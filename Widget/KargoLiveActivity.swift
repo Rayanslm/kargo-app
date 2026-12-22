@@ -24,7 +24,14 @@ struct KargoLiveActivity: Widget {
                             .lineLimit(1)
                     }
                     Spacer()
-                    if !s.etaTexte.isEmpty {
+                    if let pin = s.codeRetrait, !pin.isEmpty {
+                        Label(pin, systemImage: "lock.open.fill")
+                            .font(.caption.monospaced().weight(.bold))
+                            .foregroundStyle(s.statut.couleur)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(s.statut.couleur.opacity(0.14), in: .capsule)
+                    } else if !s.etaTexte.isEmpty {
                         Text(s.etaTexte)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(s.statut.couleur)
@@ -88,7 +95,11 @@ struct KargoLiveActivity: Widget {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer()
-                            if !s.etaTexte.isEmpty {
+                            if let pin = s.codeRetrait, !pin.isEmpty {
+                                Label(pin, systemImage: "lock.open.fill")
+                                    .font(.caption2.monospaced().weight(.bold))
+                                    .foregroundStyle(s.statut.couleur)
+                            } else if !s.etaTexte.isEmpty {
                                 Text(s.etaTexte)
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(s.statut.couleur)

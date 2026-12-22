@@ -1,4 +1,4 @@
-"""Synchronisation Gmail IMAP SSL chiffrée pour extraire les colis et numéros de suivi."""
+"""Synchronisation Gmail IMAP SSL chiffrée avec extraction automatique des codes de retrait, dates limites et marchands."""
 from __future__ import annotations
 import email
 import email.utils
@@ -33,6 +33,7 @@ MERCHANT_DOMAINS: dict[str, str] = {
     "boulanger": "Boulanger",
     "zara": "Zara",
     "hm.com": "H&M",
+    "h&m": "H&M",
     "nike": "Nike",
     "adidas": "Adidas",
     "zalando": "Zalando",
@@ -40,13 +41,16 @@ MERCHANT_DOMAINS: dict[str, str] = {
     "sephora": "Sephora",
     "decathlon": "Decathlon",
     "leroymerlin": "Leroy Merlin",
+    "leroy merlin": "Leroy Merlin",
     "ikea": "IKEA",
     "rakuten": "Rakuten",
     "ebay": "eBay",
     "leboncoin": "Leboncoin",
     "backmarket": "Back Market",
+    "back market": "Back Market",
     "colissimo": "Colissimo",
     "laposte": "La Poste",
+    "la poste": "La Poste",
     "chronopost": "Chronopost",
     "mondialrelay": "Mondial Relay",
     "mondial relay": "Mondial Relay",
@@ -61,6 +65,7 @@ MERCHANT_DOMAINS: dict[str, str] = {
     "dhl": "DHL",
     "cainiao": "Cainiao",
     "vintedgo": "Vinted Go",
+    "vinted go": "Vinted Go",
     "inpost": "InPost",
     "bpost": "bpost",
     "postnl": "PostNL",
@@ -69,9 +74,14 @@ MERCHANT_DOMAINS: dict[str, str] = {
     "schenker": "DB Schenker",
 }
 
-# Patterns sensibles à la casse pour les codes transporteurs (évite que des mots minuscules matchent)
+# Exclusion explicite des livraisons repas / VTC (Uber, Uber Eats, Deliveroo, Just Eat)
+EXCLUDED_DELIVERY_RX = re.compile(
+    r"(?<!\w)(?:uber\s*eats|uber|deliveroo|just\s*eat|glovo|stuart)(?!\w)",
+    re.IGNORECASE,
+)
+
+# Patterns sensibles à la casse pour les codes transporteurs
 EXTRACTION_PATTERNS: list[tuple[re.Pattern[str], Optional[str], bool]] = [
-    # (regex, carrier_hint, requires_context)
     (re.compile(r"\b(1Z[0-9A-Z]{16})\b"), "ups", False),
     (re.compile(r"\b(TBA\d{12}|TBC\d{12}|TBM\d{12})\b"), "amazon", False),
     (re.compile(r"\b(FR\d{11}[A-Z]{2})\b"), "chronopost", False),
@@ -120,9 +130,174 @@ URL_TRACKING_PATH_RX = re.compile(
 HREF_RX = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 SUBJECT_SHIPPING_WORDS = re.compile(
-    r"(colis|suivi|livraison|exp[eé]di[eé]|exp[eé]dition|envoy[eé]|en transit|en cours de livraison|livr[eé]|point relais|consigne|locker|tracking|shipped|shipment|dispatched|delivery|out for delivery|delivered|parcel|package|order shipped)",
+    r"(colis|suivi|livraison|exp[eé]di[eé]|exp[eé]dition|envoy[eé]|en transit|en cours de livraison|livr[eé]|point relais|consigne|locker|retrait|code pin|tracking|shipped|shipment|dispatched|delivery|out for delivery|delivered|parcel|package|order shipped)",
     re.IGNORECASE,
 )
+
+# --- Extraction code de retrait, date limite & point relais ---
+
+_PICKUP_CODE_RXS: list[re.Pattern[str]] = [
+    re.compile(
+        r"(?i:code\s+(?:de\s+retrait|pin|d['’]ouverture|d['’]acc[eè]s|secret|casier|locker|de\s+r[eé]cup[eé]ration|pickup|pour\s+ouvrir|unique)|pin\s+de\s+retrait|pickup\s+code|opening\s+code|collection\s+code|mot\s+de\s+passe\s+de\s+retrait)"
+        r"(?:\s*(?:est|is|pour\s+ouvrir(?:\s+le\s+casier)?|[:#\-=>]))*\s*([A-Z0-9]{4,8})(?!\w)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?i:(?:saisir|entrer|composer|taper)\s+le\s+code)\s*[:#\-]?\s*([0-9]{4,8})(?!\w)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?i:\bpin\b\s*[:#\-]\s*)([0-9]{4,8})(?!\w)",
+        re.IGNORECASE,
+    ),
+]
+
+_PICKUP_BAD_WORDS = {
+    "CODE", "POUR", "VOTRE", "RETRAIT", "COLIS", "LOCKER", "CASIER",
+    "POINTS", "RELAIS", "SUIVI", "HTTPS", "HTTP", "MAIL", "COMMANDE",
+    "MERCI", "EMAIL", "CLIENT", "OUVRIR", "UNIQUE", "SECRET", "PICKUP",
+    "VALID", "DISPO", "AVANT", "JOURS", "JOUR", "DATE", "LIEN", "CLICK",
+}
+
+_FR_MONTHS: dict[str, int] = {
+    "janv": 1, "janvier": 1, "jan": 1, "january": 1,
+    "fev": 2, "févr": 2, "fevr": 2, "février": 2, "fevrier": 2, "feb": 2, "february": 2,
+    "mars": 3, "mar": 3, "march": 3,
+    "avr": 4, "avril": 4, "apr": 4, "april": 4,
+    "mai": 5, "may": 5,
+    "juin": 6, "jun": 6, "june": 6,
+    "juil": 7, "juillet": 7, "jul": 7, "july": 7,
+    "aout": 8, "août": 8, "aug": 8, "august": 8,
+    "sept": 9, "septembre": 9, "sep": 9, "september": 9,
+    "oct": 10, "octobre": 10, "october": 10,
+    "nov": 11, "novembre": 11, "november": 11,
+    "dec": 12, "déc": 12, "décembre": 12, "decembre": 12, "december": 12,
+}
+
+_DEADLINE_NUM_RX = re.compile(
+    r"(?i:jusqu['’]au|avant\s+le|limite\s+(?:de\s+retrait\s*)?:?|recuperer\s+avant\s+le|r[eé]cup[eé]rer\s+avant\s+le|date\s+limite(?:\s+de\s+retrait)?\s*:?|retirer\s+avant\s+le|disponible\s+jusqu['’]au|pick\s*up\s+by|collect\s+by|held\s+until)\s*"
+    r"(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?"
+    r"(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?",
+    re.IGNORECASE,
+)
+
+_DEADLINE_WORD_RX = re.compile(
+    r"(?i:jusqu['’]au|avant\s+le|limite\s+(?:de\s+retrait\s*)?:?|r[eé]cup[eé]rer\s+avant\s+le|date\s+limite(?:\s+de\s+retrait)?\s*:?|retirer\s+avant\s+le|disponible\s+jusqu['’]au|pick\s*up\s+by|collect\s+by|held\s+until)\s*"
+    r"(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?"
+    r"(\d{1,2})\s+([a-zéûîôàèùA-ZÉÛÎÔÀÈÙ]{3,12})\.?(?:\s+(\d{4}))?",
+    re.IGNORECASE,
+)
+
+_DEADLINE_DAYS_RX = re.compile(
+    r"(?i:disponible(?:s)?\s+(?:pendant|durant)|conserv[eé]e?(?:s)?\s+(?:pendant|durant)|gard[eé]e?(?:s)?\s+(?:pendant|durant)?|sous|dans\s+les|available\s+for|held\s+for)\s+"
+    r"(\d{1,2})\s*(?:jours?\s*(?:ouvr[eé]s?|calendaires?)?|days?)",
+    re.IGNORECASE,
+)
+
+_PICKUP_LOCATION_RXS: list[re.Pattern[str]] = [
+    re.compile(
+        r"(?i:(?:point\s+relais|relais\s+pickup|amazon\s+locker|vinted\s+go\s+locker|locker\s+inpost|consigne|bureau\s+de\s+poste|disponible\s+chez|disponible\s+au\s+point|disponible\s+[àa]\s+la\s+consigne|adresse\s+de\s+retrait)\s*[:\-]\s*)"
+        r"([^\n\r|;•<]{4,95})",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?i:(?:au\s+point\s+relais|dans\s+votre\s+locker|au\s+locker|chez\s+votre\s+commer[cç]ant)\s+)"
+        r"([A-ZÀ-Ý0-9][^\n\r|;•<.,]{3,75})",
+    ),
+]
+
+
+def _resolve_year(month: int, day: int, year_raw: Optional[str], ref_dt: datetime) -> Optional[datetime]:
+    try:
+        if year_raw:
+            y = int(year_raw)
+            if y < 100:
+                y += 2000
+        else:
+            y = ref_dt.year
+            candidate = datetime(y, month, day, 18, 0, tzinfo=timezone.utc)
+            if candidate < ref_dt - timedelta(days=30):
+                y += 1
+        return datetime(y, month, day, 18, 0, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _clean_pickup_location(raw: str) -> Optional[str]:
+    loc = re.sub(r"\s+", " ", (raw or "")).strip(" -:;,.•")
+    for stop in (" vous ", " munissez", " merci", " votre colis", " code ", " horaires", " ouvert", " cliquez", " http"):
+        idx = loc.lower().find(stop)
+        if idx > 8:
+            loc = loc[:idx].strip(" -:;,.•")
+    if len(loc) < 4:
+        return None
+    return loc[:90]
+
+
+def extract_pickup_metadata(text: str, email_dt: Optional[datetime] = None) -> dict:
+    """Extrait code_retrait, pickup_deadline (ISO-8601) et pickup_location depuis le texte d'un e-mail."""
+    ref_dt = email_dt or datetime.now(timezone.utc)
+    if ref_dt.tzinfo is None:
+        ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+
+    src = re.sub(r"\s+", " ", text or "")
+    pickup_code: Optional[str] = None
+    for rx in _PICKUP_CODE_RXS:
+        for m in rx.finditer(src):
+            cand = m.group(1).strip().upper()
+            if cand in _PICKUP_BAD_WORDS:
+                continue
+            if not any(ch.isdigit() for ch in cand):
+                continue
+            if re.match(r"^202[4-9]$", cand) and "pin" not in m.group(0).lower():
+                continue
+            pickup_code = cand
+            break
+        if pickup_code:
+            break
+
+    pickup_deadline: Optional[str] = None
+    m_num = _DEADLINE_NUM_RX.search(src)
+    if m_num:
+        dd, mm, yy = int(m_num.group(1)), int(m_num.group(2)), m_num.group(3)
+        if 1 <= mm <= 12 and 1 <= dd <= 31:
+            dt = _resolve_year(mm, dd, yy, ref_dt)
+            if dt:
+                pickup_deadline = dt.isoformat()
+
+    if not pickup_deadline:
+        m_word = _DEADLINE_WORD_RX.search(src)
+        if m_word:
+            dd = int(m_word.group(1))
+            mon_key = m_word.group(2).lower().rstrip(".")
+            mm = _FR_MONTHS.get(mon_key)
+            if mm and 1 <= dd <= 31:
+                dt = _resolve_year(mm, dd, m_word.group(3), ref_dt)
+                if dt:
+                    pickup_deadline = dt.isoformat()
+
+    if not pickup_deadline:
+        m_days = _DEADLINE_DAYS_RX.search(src)
+        if m_days:
+            nb = int(m_days.group(1))
+            if 1 <= nb <= 45:
+                dt = (ref_dt + timedelta(days=nb)).replace(hour=18, minute=0, second=0, microsecond=0)
+                pickup_deadline = dt.isoformat()
+
+    pickup_location: Optional[str] = None
+    for rx in _PICKUP_LOCATION_RXS:
+        m_loc = rx.search(src)
+        if m_loc:
+            cleaned = _clean_pickup_location(m_loc.group(1))
+            if cleaned:
+                pickup_location = cleaned
+                break
+
+    return {
+        "pickup_code": pickup_code,
+        "pickup_deadline": pickup_deadline,
+        "pickup_location": pickup_location,
+    }
 
 
 def _get_fernet() -> Fernet:
@@ -189,7 +364,6 @@ def _decode_bytes(payload: bytes, charset: Optional[str]) -> str:
 
 
 def _clean_html_preserving_links(raw_html: str) -> tuple[str, list[str]]:
-    """Extrait tous les liens <a href> avant de retirer les balises HTML, scripts et styles."""
     links: list[str] = []
     for m in HREF_RX.finditer(raw_html):
         href = html_lib.unescape(m.group(1)).strip()
@@ -204,7 +378,6 @@ def _clean_html_preserving_links(raw_html: str) -> tuple[str, list[str]]:
 
 
 def _extract_codes_from_links(links: list[str]) -> list[tuple[str, Optional[str]]]:
-    """Extrait les codes de suivi directement depuis les URLs des transporteurs."""
     results: list[tuple[str, Optional[str]]] = []
     known_hosts = (
         "laposte.fr", "chronopost.fr", "mondialrelay.fr", "relaiscolis.com",
@@ -219,8 +392,7 @@ def _extract_codes_from_links(links: list[str]) -> list[tuple[str, Optional[str]
         try:
             u = urlparse(unquote(link))
             host = (u.netloc or "").lower()
-            is_carrier_link = any(h in host for h in known_hosts)
-            if not is_carrier_link:
+            if not any(h in host for h in known_hosts):
                 continue
             qs = parse_qs(u.query)
             for k, vals in qs.items():
@@ -268,7 +440,6 @@ def _extract_body_and_links(msg: email.message.Message) -> tuple[str, list[str]]
 
 
 def _find_text_part_ids_from_bodystructure(raw_struct: str) -> list[str]:
-    """Parse légèrement le BODYSTRUCTURE IMAP pour ne récupérer que les parties TEXT/PLAIN et TEXT/HTML."""
     part_ids: list[str] = []
 
     def tokenize(s: str) -> list[str]:
@@ -351,7 +522,7 @@ def _find_text_part_ids_from_bodystructure(raw_struct: str) -> list[str]:
     return part_ids[:6]
 
 
-def _infer_merchant(sender: str, subject: str) -> str:
+def infer_merchant(sender: str, subject: str) -> str:
     hay = f"{sender} {subject}".lower()
     for key, label in MERCHANT_DOMAINS.items():
         if key in hay:
@@ -362,6 +533,11 @@ def _infer_merchant(sender: str, subject: str) -> str:
         if 2 <= len(name) <= 32:
             return name
     return "Marchand"
+
+
+def is_excluded_delivery(sender: str, subject: str) -> bool:
+    hay = f"{sender} {subject}"
+    return bool(EXCLUDED_DELIVERY_RX.search(hay))
 
 
 def _looks_like_false_positive(candidate: str) -> bool:
@@ -474,7 +650,9 @@ def _search_candidate_ids(imap: imaplib.IMAP4_SSL, days: int) -> list[bytes]:
         'colis OR suivi OR livraison OR expedie OR expedition OR tracking OR '
         'shipped OR delivery OR parcel OR shipment OR Chronopost OR Colissimo OR '
         'Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR '
-        'InPost OR Cainiao OR Relais OR bpost OR PostNL OR AliExpress OR Shein OR Temu'
+        'InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR '
+        'Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount OR '
+        'Sephora OR Decathlon OR IKEA OR BackMarket OR Rakuten OR Leboncoin'
         ')'
     )
     try:
@@ -491,7 +669,6 @@ def _search_candidate_ids(imap: imaplib.IMAP4_SSL, days: int) -> list[bytes]:
 
 
 def _fetch_message_text_and_links(imap: imaplib.IMAP4_SSL, msg_id: bytes) -> tuple[str, list[str]]:
-    """Télécharge uniquement les parties text/plain et text/html (jamais les pièces jointes lourdes)."""
     try:
         bs_status, bs_data = imap.fetch(msg_id, "(BODYSTRUCTURE)")
         if bs_status == "OK" and bs_data:
@@ -514,7 +691,6 @@ def _fetch_message_text_and_links(imap: imaplib.IMAP4_SSL, msg_id: bytes) -> tup
                         raw_part = item[1]
                         if not raw_part:
                             continue
-                        # Tentative de décodage UTF-8 puis latin-1
                         txt = _decode_bytes(raw_part, "utf-8")
                         if "<html" in txt.lower() or "<a " in txt.lower() or "<div" in txt.lower() or "<table" in txt.lower():
                             cleaned, part_links = _clean_html_preserving_links(txt)
@@ -526,7 +702,6 @@ def _fetch_message_text_and_links(imap: imaplib.IMAP4_SSL, msg_id: bytes) -> tup
     except Exception:
         pass
 
-    # Fallback sûr uniquement si l'e-mail est raisonnablement léger (< 1,5 Mo)
     f_status, f_data = imap.fetch(msg_id, "(RFC822)")
     if f_status != "OK" or not f_data or not isinstance(f_data[0], tuple):
         return "", []
@@ -562,7 +737,6 @@ def sync_gmail(days: int = 45) -> dict:
         recent_ids = all_ids[-200:]
         recent_ids.reverse()
 
-        # Fetch groupé des en-têtes par paquets de 50
         candidates: list[tuple[bytes, str, str, str, bool]] = []
         for start in range(0, len(recent_ids), 50):
             batch = recent_ids[start:start + 50]
@@ -585,6 +759,8 @@ def sync_gmail(days: int = 45) -> dict:
                 subject = _decode_str(header_msg.get("Subject"))
                 sender = _decode_str(header_msg.get("From"))
                 date_hdr = header_msg.get("Date") or ""
+                if is_excluded_delivery(sender, subject):
+                    continue
                 is_merchant = any(k in f"{sender} {subject}".lower() for k in MERCHANT_DOMAINS)
                 is_shipping = bool(SUBJECT_SHIPPING_WORDS.search(subject))
                 if not (is_merchant or is_shipping):
@@ -598,17 +774,19 @@ def sync_gmail(days: int = 45) -> dict:
             hay_lower = haystack.lower()
             has_shipping_context = is_shipping or bool(SUBJECT_SHIPPING_WORDS.search(hay_lower))
 
-            iso_date = datetime.now(timezone.utc).isoformat()
+            email_dt = datetime.now(timezone.utc)
             try:
                 dt = email.utils.parsedate_to_datetime(date_hdr)
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
-                iso_date = dt.astimezone(timezone.utc).isoformat()
+                email_dt = dt.astimezone(timezone.utc)
             except Exception:
                 pass
+            iso_date = email_dt.isoformat()
 
-            merchant = _infer_merchant(sender, subject)
+            merchant = infer_merchant(sender, subject)
             title = _clean_title(subject, merchant)
+            pickup = extract_pickup_metadata(haystack, email_dt)
 
             def register(raw_code: str, forced_carrier: Optional[str]) -> None:
                 code = normalize_number(raw_code)
@@ -617,6 +795,14 @@ def sync_gmail(days: int = 45) -> dict:
                 if not any(ch.isdigit() for ch in code):
                     return
                 if code in found:
+                    existing = found[code]
+                    # Fusionne les métadonnées point relais provenant d'autres mails du même colis
+                    if not existing.get("pickup_code") and pickup["pickup_code"]:
+                        existing["pickup_code"] = pickup["pickup_code"]
+                    if not existing.get("pickup_deadline") and pickup["pickup_deadline"]:
+                        existing["pickup_deadline"] = pickup["pickup_deadline"]
+                    if not existing.get("pickup_location") and pickup["pickup_location"]:
+                        existing["pickup_location"] = pickup["pickup_location"]
                     return
                 carrier = detect_carrier(code)
                 if forced_carrier and carrier["id"] == "other":
@@ -632,13 +818,14 @@ def sync_gmail(days: int = 45) -> dict:
                     "email_subject": subject[:120],
                     "email_date": iso_date,
                     "tracking_url": tracking_url(code, carrier["id"]),
+                    "pickup_code": pickup["pickup_code"],
+                    "pickup_deadline": pickup["pickup_deadline"],
+                    "pickup_location": pickup["pickup_location"],
                 }
 
-            # 1) Codes extraits directement des liens <a href="..."> (très fiables)
             for code, hint in _extract_codes_from_links(links):
                 register(code, hint)
 
-            # 2) Codes extraits du texte nettoyé (sensibles à la casse)
             for rx, forced_carrier, req_ctx in EXTRACTION_PATTERNS:
                 if req_ctx and not has_shipping_context:
                     continue

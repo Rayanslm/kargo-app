@@ -68,6 +68,8 @@ struct KargoApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.cobalt.rawValue
+    @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
+    @State private var afficherOnboarding = false
 
     private var accent: KargoAccent {
         KargoAccent(rawValue: accentRaw) ?? .cobalt
@@ -84,8 +86,15 @@ struct KargoApp: App {
             RacineView()
                 .environment(store)
                 .tint(accent.couleur)
+                .fullScreenCover(isPresented: $afficherOnboarding) {
+                    OnboardingView()
+                        .tint(accent.couleur)
+                }
                 .task {
-                    await store.verifierServeur()
+                    if !onboardingDone {
+                        afficherOnboarding = true
+                    }
+                    await store.verifierServeur(synchroAuto: true)
                     if let pending = KargoAppDelegate.pendingParcelId {
                         store.colisSelectionnePourDetail = pending
                         KargoAppDelegate.pendingParcelId = nil
@@ -109,6 +118,7 @@ struct KargoApp: App {
                         Self.planifierRefreshArrierePlan()
                     } else if phase == .active {
                         LiveActivityManager.shared.rafraichirEtat()
+                        Task { await store.synchroSiNecessaire() }
                     }
                 }
         }

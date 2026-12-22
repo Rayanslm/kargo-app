@@ -8,11 +8,12 @@ private enum FiltreColis: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-private enum SousFiltreKPI: Equatable {
-    case aucun
-    case enLivraison
-    case enTransit
-    case incidents
+private enum SousFiltrePill: String, CaseIterable, Identifiable {
+    case tous = "Tous"
+    case enTransit = "En transit"
+    case enLivraison = "Livraison / Relais"
+    case incidents = "Incidents"
+    var id: String { rawValue }
 }
 
 private enum TriColis: String, CaseIterable, Identifiable {
@@ -28,7 +29,7 @@ struct ColisListView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var filtre: FiltreColis = .actifs
-    @State private var sousFiltre: SousFiltreKPI = .aucun
+    @State private var pill: SousFiltrePill = .tous
     @State private var tri: TriColis = .derniereMaj
     @State private var recherche = ""
     @State private var afficherAjout = false
@@ -47,20 +48,27 @@ struct ColisListView: View {
         case .tous: base = store.colis.filter { !$0.archive }
         }
 
-        switch sousFiltre {
-        case .aucun: break
-        case .enLivraison: base = base.filter { $0.statut == .outForDelivery }
-        case .enTransit: base = base.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }
-        case .incidents: base = base.filter { $0.statut == .exception }
+        switch pill {
+        case .tous: break
+        case .enLivraison:
+            base = base.filter { $0.statut == .outForDelivery || $0.aUnCodeRetrait }
+        case .enTransit:
+            base = base.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }
+        case .incidents:
+            base = base.filter { $0.statut == .exception }
         }
 
-        if !recherche.trimmingCharacters(in: .whitespaces).isEmpty {
-            let q = recherche.lowercased()
+        let q = recherche.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !q.isEmpty {
             base = base.filter {
                 $0.nom.lowercased().contains(q)
                 || $0.marchand.lowercased().contains(q)
                 || $0.numeroSuivi.lowercased().contains(q)
                 || $0.transporteur.nom.lowercased().contains(q)
+                || ($0.noteRelais?.lowercased().contains(q) ?? false)
+                || ($0.noteServeur?.lowercased().contains(q) ?? false)
+                || ($0.codeRetrait?.lowercased().contains(q) ?? false)
+                || $0.lieuExactAffiche.lowercased().contains(q)
             }
         }
 
@@ -93,7 +101,7 @@ struct ColisListView: View {
                         ContentUnavailableView(
                             "Sélectionne un colis",
                             systemImage: "shippingbox.fill",
-                            description: Text("Choisis un colis dans la liste pour afficher la carte, le code de retrait et l'historique détaillé.")
+                            description: Text("Choisis un colis dans la liste pour afficher la carte précise, le code de retrait et l'historique détaillé.")
                         )
                         .background(KargoGlassBackground())
                     }
@@ -130,11 +138,34 @@ struct ColisListView: View {
             KargoGlassBackground()
 
             List {
-                // Bannière d'incidents si présent
+                // Bannière alerte auth si serveur protégé et jeton manquant
+                if store.authErreur {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.title3)
+                            .foregroundStyle(KargoPalette.ambre)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Serveur Kargo protégé")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Entre ton jeton Bearer dans Réglages › Sécurité du serveur.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .background(KargoPalette.ambre.opacity(0.14), in: .rect(cornerRadius: 20, style: .continuous))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                }
+
+                // Bannière incidents si présent
                 if store.nbIncidents > 0 {
                     Button {
+                        KargoHaptics.impact(.light)
                         filtre = .actifs
-                        sousFiltre = sousFiltre == .incidents ? .aucun : .incidents
+                        pill = pill == .incidents ? .tous : .incidents
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -144,12 +175,12 @@ struct ColisListView: View {
                                 Text("\(store.nbIncidents) colis avec incident")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text(sousFiltre == .incidents ? "Filtre actif — touche pour tout afficher" : "Touche pour vérifier les colis concernés")
+                                Text(pill == .incidents ? "Filtre actif — touche pour tout afficher" : "Touche pour vérifier les colis concernés")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: sousFiltre == .incidents ? "xmark.circle.fill" : "chevron.right")
+                            Image(systemName: pill == .incidents ? "xmark.circle.fill" : "chevron.right")
                                 .foregroundStyle(KargoPalette.carmin)
                         }
                         .padding(14)
@@ -167,8 +198,8 @@ struct ColisListView: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
 
-                // Segmented filter + indicator
-                VStack(spacing: 8) {
+                // Segmented + barre de pills Liquid Glass
+                VStack(spacing: 10) {
                     Picker("Filtre", selection: $filtre) {
                         ForEach(FiltreColis.allCases) { f in
                             Text(f.rawValue).tag(f)
@@ -176,21 +207,37 @@ struct ColisListView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: filtre) { _, _ in
-                        sousFiltre = .aucun
+                        pill = .tous
+                        KargoHaptics.selection()
                     }
 
-                    if sousFiltre != .aucun {
-                        HStack {
-                            Label(libelleSousFiltre, systemImage: "line.3.horizontal.decrease.circle.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-                            Spacer()
-                            Button("Réinitialiser") {
-                                sousFiltre = .aucun
+                    if filtre == .actifs || filtre == .tous {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(SousFiltrePill.allCases) { p in
+                                    let actif = pill == p
+                                    Button {
+                                        KargoHaptics.selection()
+                                        withAnimation(.snappy) { pill = p }
+                                    } label: {
+                                        Text(p.rawValue)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(actif ? .white : .primary)
+                                            .padding(.horizontal, 13)
+                                            .padding(.vertical, 7)
+                                            .background {
+                                                if actif {
+                                                    Capsule().fill(p == .incidents ? KargoPalette.carmin : Color.accentColor)
+                                                } else {
+                                                    Capsule().fill(Color.primary.opacity(0.06))
+                                                }
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            .font(.caption.weight(.semibold))
+                            .padding(.vertical, 2)
                         }
-                        .padding(.horizontal, 4)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -226,6 +273,7 @@ struct ColisListView: View {
                 } else {
                     ForEach(liste) { item in
                         Button {
+                            KargoHaptics.selection()
                             if estSplit {
                                 splitSelectionId = item.id
                             } else {
@@ -253,6 +301,7 @@ struct ColisListView: View {
                             }
                             Button {
                                 UIPasteboard.general.string = item.numeroSuivi
+                                KargoHaptics.success()
                                 store.afficherBandeau("Numéro copié !")
                             } label: {
                                 Label("Copier", systemImage: "doc.on.doc")
@@ -284,8 +333,18 @@ struct ColisListView: View {
                                     Label(epingle ? "Retirer la Live Activity" : "Épingler (Live Activity)", systemImage: epingle ? "pin.slash" : "pin")
                                 }
                             }
+                            if let pin = item.codeRetrait, !pin.isEmpty {
+                                Button {
+                                    UIPasteboard.general.string = pin
+                                    KargoHaptics.success()
+                                    store.afficherBandeau("Code de retrait copié !")
+                                } label: {
+                                    Label("Copier le code PIN (\(pin))", systemImage: "lock.open.fill")
+                                }
+                            }
                             Button {
                                 UIPasteboard.general.string = item.numeroSuivi
+                                KargoHaptics.success()
                                 store.afficherBandeau("Numéro copié !")
                             } label: {
                                 Label("Copier le n°", systemImage: "doc.on.doc")
@@ -328,11 +387,12 @@ struct ColisListView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .refreshable {
+                KargoHaptics.impact(.light)
                 await store.rafraichirTout()
             }
         }
         .navigationTitle("Kargo")
-        .searchable(text: $recherche, prompt: "Colis, boutique, n° de suivi…")
+        .searchable(text: $recherche, prompt: "Nom, n°, boutique, note, code PIN…")
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
                 if store.gmailStatus.connected {
@@ -370,6 +430,7 @@ struct ColisListView: View {
                 .accessibilityLabel("Trier")
 
                 Button {
+                    KargoHaptics.impact(.light)
                     afficherAjout = true
                 } label: {
                     Image(systemName: "plus")
@@ -380,15 +441,6 @@ struct ColisListView: View {
         }
     }
 
-    private var libelleSousFiltre: String {
-        switch sousFiltre {
-        case .aucun: return ""
-        case .enLivraison: return "Filtre : En livraison"
-        case .enTransit: return "Filtre : En transit"
-        case .incidents: return "Filtre : Incidents"
-        }
-    }
-
     private func lancerApercuGmail() async {
         do {
             let scan = try await store.analyserGmail(days: 45)
@@ -396,6 +448,7 @@ struct ColisListView: View {
             gmailScanned = scan.scanned
             afficherApercuGmail = true
         } catch {
+            KargoHaptics.error()
             store.afficherBandeau(error.localizedDescription)
         }
     }
@@ -427,23 +480,25 @@ struct ColisListView: View {
             HStack(spacing: 10) {
                 kpiTile(
                     valeur: store.nbEnLivraison,
-                    label: "En livraison",
+                    label: "Livraison",
                     couleur: KargoPalette.cyan,
                     icone: "bicycle",
-                    actif: filtre == .actifs && sousFiltre == .enLivraison
+                    actif: filtre == .actifs && pill == .enLivraison
                 ) {
+                    KargoHaptics.selection()
                     filtre = .actifs
-                    sousFiltre = sousFiltre == .enLivraison ? .aucun : .enLivraison
+                    pill = pill == .enLivraison ? .tous : .enLivraison
                 }
                 kpiTile(
                     valeur: store.nbEnTransit,
                     label: "En transit",
                     couleur: KargoPalette.ambre,
                     icone: "box.truck.fill",
-                    actif: filtre == .actifs && sousFiltre == .enTransit
+                    actif: filtre == .actifs && pill == .enTransit
                 ) {
+                    KargoHaptics.selection()
                     filtre = .actifs
-                    sousFiltre = sousFiltre == .enTransit ? .aucun : .enTransit
+                    pill = pill == .enTransit ? .tous : .enTransit
                 }
                 kpiTile(
                     valeur: store.colisLivres.count,
@@ -452,13 +507,14 @@ struct ColisListView: View {
                     icone: "checkmark.seal.fill",
                     actif: filtre == .livres
                 ) {
-                    sousFiltre = .aucun
+                    KargoHaptics.selection()
+                    pill = .tous
                     filtre = filtre == .livres ? .actifs : .livres
                 }
             }
         }
         .padding(18)
-        .kargoGlassCard(cornerRadius: 26)
+        .kargoGlassCard(cornerRadius: 24)
     }
 
     private func kpiTile(valeur: Int, label: String, couleur: Color, icone: String, actif: Bool, action: @escaping () -> Void) -> some View {
@@ -471,7 +527,7 @@ struct ColisListView: View {
                     Spacer()
                 }
                 Text("\(valeur)")
-                    .font(.title2.weight(.semibold).monospacedDigit())
+                    .font(.title3.weight(.bold).monospacedDigit())
                     .foregroundStyle(.primary)
                 Text(label)
                     .font(.caption2.weight(.medium))
@@ -480,7 +536,10 @@ struct ColisListView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(couleur.opacity(actif ? 0.22 : 0.10), in: .rect(cornerRadius: 16, style: .continuous))
+            .background(
+                actif ? couleur.opacity(0.18) : Color.primary.opacity(0.05),
+                in: .rect(cornerRadius: 16, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(actif ? couleur : Color.clear, lineWidth: 1.5)
@@ -489,45 +548,28 @@ struct ColisListView: View {
         .buttonStyle(.plain)
     }
 
-    private func carteColis(_ c: Colis, estSelectionne: Bool = false) -> some View {
+    private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: c.transporteur.symbole)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 46, height: 46)
-                    .background(
-                        LinearGradient(
-                            colors: [c.statut.couleur, c.statut.couleur.opacity(0.72)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: .rect(cornerRadius: 14, style: .continuous)
-                    )
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(c.statut.couleur.opacity(0.16))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: c.transporteur.symbole)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(c.statut.couleur)
+                }
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(c.nom)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if c.sourceEmail {
-                            Image(systemName: "envelope.fill")
+                        if liveManager.estEpingle(c) {
+                            Image(systemName: "pin.fill")
                                 .font(.caption2)
                                 .foregroundStyle(Color.accentColor)
-                        }
-                        if c.aUnCodeRetrait {
-                            Image(systemName: "lock.open.fill")
-                                .font(.caption2)
-                                .foregroundStyle(KargoPalette.ambre)
-                        }
-                        if c.estDemo {
-                            Text("Démo")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.08), in: .capsule)
-                                .foregroundStyle(.secondary)
                         }
                     }
                     Text("\(c.transporteur.nom) · \(c.marchand)")
@@ -535,34 +577,33 @@ struct ColisListView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-
-                Spacer()
-
-                if liveManager.estEpingle(c) {
-                    Image(systemName: "pin.fill")
-                        .font(.caption)
-                        .foregroundStyle(Color.accentColor)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 4)
+                StatutBadge(statut: c.statut)
             }
 
             ProgressView(value: min(max(c.progression, 0.05), 1.0))
                 .tint(c.statut.couleur)
 
-            HStack {
-                StatutBadge(statut: c.statut)
-                Spacer()
-                if let eta = c.etaTexte, !eta.isEmpty {
-                    Text(eta)
+            HStack(spacing: 8) {
+                if !c.lieuExactAffiche.isEmpty {
+                    Label(c.lieuExactAffiche, systemImage: c.coordonneePointRelais != nil ? "mappin.circle.fill" : "mappin")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                } else if !c.lieuActuel.isEmpty {
-                    Label(c.lieuActuel, systemImage: "mappin")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if let pin = c.codeRetrait, !pin.isEmpty {
+                    Label(pin, systemImage: "lock.open.fill")
+                        .font(.caption2.monospaced().weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.12), in: .capsule)
+                }
+                if let eta = c.compteAReboursETA {
+                    Text(eta)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(c.statut.couleur)
                         .lineLimit(1)
                 }
             }

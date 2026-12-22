@@ -6,6 +6,58 @@ struct ServerHealth: Decodable {
     let version: String?
     let carriers: Int?
     let gmail_connected: Bool?
+    let protected: Bool?
+}
+
+struct ServerAuthStatus: Decodable {
+    let protected: Bool
+    let updated_at: String?
+}
+
+struct ServerAPIKeysStatus: Decodable {
+    let laposte_configured: Bool
+    let track17_configured: Bool
+}
+
+struct ServerGeocodeResponse: Decodable {
+    let place: String
+    let lat: Double
+    let lon: Double
+}
+
+struct ServerWatcherStatus: Decodable {
+    let enabled: Bool
+    let ntfy_url: String
+    let webhook_url: String
+    let check_gmail: Bool
+    let check_parcels: Bool
+    let last_run: String?
+    let last_summary: String?
+    let last_error: String?
+    let last_alerts_count: Int
+    let tracked_count: Int
+}
+
+struct ServerWatcherRunResult: Decodable {
+    let ran: Bool
+    let checked_parcels: Int
+    let gmail_checked: Bool
+    let new_gmail_count: Int?
+    let alerts_sent: Int
+    let summary: String?
+    let error: String?
+    let ran_at: String
+}
+
+struct ServerSyncPayload: Codable {
+    let parcels: [Colis]
+    let deleted_ids: [String: String]
+}
+
+struct ServerSyncResponse: Decodable {
+    let parcels: [Colis]
+    let deleted_ids: [String: String]
+    let updated_at: String?
 }
 
 struct ServerEvent: Decodable {
@@ -56,6 +108,11 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
     let email_subject: String
     let email_date: String
     let tracking_url: String?
+    let pickup_code: String?
+    let pickup_deadline: String?
+    let pickup_location: String?
+    let pickup_lat: Double?
+    let pickup_lon: Double?
 
     var id: String { tracking_number }
 }
@@ -68,11 +125,13 @@ struct GmailSyncResponse: Decodable {
 
 enum TrackingClientError: LocalizedError {
     case badURL
+    case unauthorized
     case serverError(String)
 
     var errorDescription: String? {
         switch self {
         case .badURL: return "Adresse du serveur invalide."
+        case .unauthorized: return "Jeton Bearer requis ou invalide. Vérifie Réglages › Sécurité du serveur."
         case .serverError(let msg): return msg
         }
     }
@@ -90,6 +149,32 @@ actor TrackingClient {
         cfg.timeoutIntervalForRequest = 14
         cfg.timeoutIntervalForResource = 60
         self.session = URLSession(configuration: cfg)
+    }
+
+    static func isoEncoder() -> JSONEncoder {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .custom { date, encoder in
+            let fmt = ISO8601DateFormatter()
+            fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(fmt.string(from: date))
+        }
+        return enc
+    }
+
+    static func isoDecoder() -> JSONDecoder {
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            if let str = try? container.decode(String.self) {
+                return Self.parseDate(str)
+            }
+            if let num = try? container.decode(Double.self) {
+                return Date(timeIntervalSinceReferenceDate: num)
+            }
+            return Date()
+        }
+        return dec
     }
 
     private func cleanBase(_ raw: String) -> String {
@@ -115,6 +200,18 @@ actor TrackingClient {
         return url
     }
 
+    private func makeRequest(_ base: String, path: String, method: String = "GET", timeout: TimeInterval = 14, tokenOverride: String? = nil) throws -> URLRequest {
+        let url = try makeURL(base, path: path)
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = timeout
+        let token = tokenOverride ?? KeychainHelper.chargerToken()
+        if let token, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return req
+    }
+
     private func decodeError(_ data: Data, fallback: String) -> String {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let err = obj["error"] as? String, !err.isEmpty {
@@ -133,11 +230,12 @@ actor TrackingClient {
                 let value = try await operation(candidate)
                 return (value, candidate)
             } catch let err as TrackingClientError {
-                // Erreur applicative HTTP (ex: 400 identifiants Gmail invalides) -> inutile de basculer
-                if case .serverError = err {
+                switch err {
+                case .serverError, .unauthorized:
                     throw err
+                case .badURL:
+                    lastError = err
                 }
-                lastError = err
             } catch {
                 lastError = error
             }
@@ -153,6 +251,8 @@ actor TrackingClient {
         if let d = iso2.date(from: raw) { return d }
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        if let d = df.date(from: raw) { return d }
+        df.dateFormat = "yyyy-MM-dd"
         if let d = df.date(from: raw) { return d }
         return Date()
     }
@@ -193,11 +293,11 @@ actor TrackingClient {
         return .inTransit
     }
 
+    // --- Santé & Auth ---
+
     func health(baseURL: String) async throws -> (health: ServerHealth, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/health")
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 5
+            let req = try makeRequest(base, path: "/health", timeout: 5)
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
                 throw TrackingClientError.badURL
@@ -207,11 +307,170 @@ actor TrackingClient {
         return (res.value, res.usedBaseURL)
     }
 
+    func authStatus(baseURL: String) async throws -> (status: ServerAuthStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            let req = try makeRequest(base, path: "/auth/status", timeout: 6)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                throw TrackingClientError.serverError("Statut de sécurité indisponible.")
+            }
+            return try JSONDecoder().decode(ServerAuthStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func configureAuth(baseURL: String, action: String, token: String? = nil, currentToken: String? = nil) async throws -> (status: ServerAuthStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/auth/configure", method: "POST", tokenOverride: currentToken)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            var body: [String: String] = ["action": action]
+            if let token { body["token"] = token }
+            req.httpBody = try JSONEncoder().encode(body)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else {
+                throw TrackingClientError.badURL
+            }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Configuration sécurité échouée."))
+            }
+            return try JSONDecoder().decode(ServerAuthStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    // --- Clés API transporteurs ---
+
+    func keysStatus(baseURL: String) async throws -> (status: ServerAPIKeysStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            let req = try makeRequest(base, path: "/keys/status")
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Statut des clés API indisponible."))
+            }
+            return try JSONDecoder().decode(ServerAPIKeysStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func setAPIKeys(baseURL: String, laposteKey: String?, track17Key: String?) async throws -> (status: ServerAPIKeysStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/keys/set", method: "POST")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            var payload: [String: String] = [:]
+            if let laposteKey { payload["laposte_key"] = laposteKey }
+            if let track17Key { payload["track17_key"] = track17Key }
+            req.httpBody = try JSONEncoder().encode(payload)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Enregistrement des clés API échoué."))
+            }
+            return try JSONDecoder().decode(ServerAPIKeysStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    // --- Géocodage haute précision ---
+
+    func geocode(baseURL: String, place: String, exact: Bool = true) async throws -> (coords: ServerGeocodeResponse, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/geocode", method: "POST", timeout: 10)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["place": place, "exact": exact])
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Lieu introuvable."))
+            }
+            return try JSONDecoder().decode(ServerGeocodeResponse.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    // --- Synchro multi-appareils ---
+
+    func syncParcels(baseURL: String, parcels: [Colis], deletedIds: [String: String]) async throws -> (sync: ServerSyncResponse, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/sync/parcels", method: "POST", timeout: 20)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body = ServerSyncPayload(parcels: parcels, deleted_ids: deletedIds)
+            req.httpBody = try Self.isoEncoder().encode(body)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Synchronisation multi-appareils échouée."))
+            }
+            return try Self.isoDecoder().decode(ServerSyncResponse.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    // --- Watcher push 15 min ---
+
+    func watcherStatus(baseURL: String) async throws -> (status: ServerWatcherStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            let req = try makeRequest(base, path: "/watcher/status")
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Statut surveillance indisponible."))
+            }
+            return try JSONDecoder().decode(ServerWatcherStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func configureWatcher(baseURL: String, enabled: Bool, ntfyURL: String, webhookURL: String, checkGmail: Bool, checkParcels: Bool) async throws -> (status: ServerWatcherStatus, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/watcher/config", method: "POST")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let payload: [String: Any] = [
+                "enabled": enabled,
+                "ntfy_url": ntfyURL,
+                "webhook_url": webhookURL,
+                "check_gmail": checkGmail,
+                "check_parcels": checkParcels,
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Configuration surveillance échouée."))
+            }
+            return try JSONDecoder().decode(ServerWatcherStatus.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    func runWatcherNow(baseURL: String) async throws -> (result: ServerWatcherRunResult, usedBaseURL: String) {
+        let res = try await executeWithFallback(baseURL: baseURL) { base in
+            var req = try makeRequest(base, path: "/watcher/run", method: "POST", timeout: 55)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = Data("{}".utf8)
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
+                throw TrackingClientError.serverError(decodeError(data, fallback: "Exécution surveillance échouée."))
+            }
+            return try JSONDecoder().decode(ServerWatcherRunResult.self, from: data)
+        }
+        return (res.value, res.usedBaseURL)
+    }
+
+    // --- Suivi colis ---
+
     func track(baseURL: String, number: String, carrierId: String?, force: Bool = false) async throws -> (response: ServerTrackResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/track")
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = try makeRequest(base, path: "/track", method: "POST")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["number": number, "force": force]
             if let carrierId, !carrierId.isEmpty {
@@ -219,9 +478,8 @@ actor TrackingClient {
             }
             req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse else {
-                throw TrackingClientError.badURL
-            }
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
             guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError(decodeError(data, fallback: "Impossible d'interroger le suivi."))
             }
@@ -232,16 +490,15 @@ actor TrackingClient {
 
     func trackBatch(baseURL: String, items: [(number: String, carrierId: String)], force: Bool = false) async throws -> (results: [ServerTrackResponse], usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/track/batch")
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = try makeRequest(base, path: "/track/batch", method: "POST", timeout: 35)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.timeoutInterval = 35
             let payloadItems = items.map { ["number": $0.number, "carrier": $0.carrierId] }
             let payload: [String: Any] = ["items": payloadItems, "force": force]
             req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError(decodeError(data, fallback: "Actualisation groupée impossible."))
             }
             return try JSONDecoder().decode(ServerBatchResponse.self, from: data).results
@@ -274,11 +531,15 @@ actor TrackingClient {
         }
     }
 
+    // --- Gmail ---
+
     func gmailStatus(baseURL: String) async throws -> (status: GmailStatusResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/gmail/status")
-            let (data, resp) = try await session.data(from: url)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            let req = try makeRequest(base, path: "/gmail/status")
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError("Statut Gmail indisponible.")
             }
             return try JSONDecoder().decode(GmailStatusResponse.self, from: data)
@@ -288,13 +549,13 @@ actor TrackingClient {
 
     func gmailConnect(baseURL: String, email: String, appPassword: String) async throws -> (status: GmailStatusResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/gmail/connect")
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = try makeRequest(base, path: "/gmail/connect", method: "POST")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(["email": email, "app_password": appPassword])
             let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError(decodeError(data, fallback: "Connexion Gmail échouée."))
             }
             return try JSONDecoder().decode(GmailStatusResponse.self, from: data)
@@ -304,14 +565,13 @@ actor TrackingClient {
 
     func gmailSync(baseURL: String, days: Int = 45) async throws -> (sync: GmailSyncResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/gmail/sync")
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = try makeRequest(base, path: "/gmail/sync", method: "POST", timeout: 58)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.timeoutInterval = 58
             req.httpBody = try JSONEncoder().encode(["days": days])
             let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError(decodeError(data, fallback: "Synchronisation Gmail échouée."))
             }
             return try JSONDecoder().decode(GmailSyncResponse.self, from: data)
@@ -321,11 +581,11 @@ actor TrackingClient {
 
     func gmailDisconnect(baseURL: String) async throws -> (status: GmailStatusResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            let url = try makeURL(base, path: "/gmail/disconnect")
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
+            var req = try makeRequest(base, path: "/gmail/disconnect", method: "POST")
             let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
+            if http.statusCode == 401 { throw TrackingClientError.unauthorized }
+            guard http.statusCode == 200 else {
                 throw TrackingClientError.serverError("Déconnexion Gmail échouée.")
             }
             return try JSONDecoder().decode(GmailStatusResponse.self, from: data)

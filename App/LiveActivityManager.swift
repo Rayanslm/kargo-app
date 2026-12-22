@@ -22,6 +22,7 @@ final class LiveActivityManager {
     }
 
     func basculer(_ colis: Colis) async -> String {
+        KargoHaptics.impact(.medium)
         if estEpingle(colis) {
             await desepingler(colisId: colis.id.uuidString)
             return "Live Activity retirée."
@@ -51,8 +52,10 @@ final class LiveActivityManager {
                 pushType: nil
             )
             colisEpingleId = colis.id.uuidString
+            KargoHaptics.success()
             return "Colis épinglé sur l'écran verrouillé et la Dynamic Island !"
         } catch {
+            KargoHaptics.error()
             return "Live Activity impossible : \(error.localizedDescription)"
         }
     }
@@ -91,9 +94,10 @@ final class LiveActivityManager {
             statutRaw: colis.statut.rawValue,
             statutLibelle: colis.statut.libelle,
             progression: colis.progression,
-            lieuActuel: colis.lieuActuel,
+            lieuActuel: colis.lieuExactAffiche,
             etaTexte: colis.etaTexte ?? "",
-            derniereMaj: colis.derniereMaj
+            derniereMaj: colis.derniereMaj,
+            codeRetrait: colis.codeRetrait
         )
     }
 }

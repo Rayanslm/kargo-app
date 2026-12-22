@@ -10,6 +10,49 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     let progression: Double
     let lieu: String
     let eta: String
+    var codeRetrait: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait
+    }
+
+    init(
+        id: String,
+        nom: String,
+        transporteur: String,
+        symbole: String,
+        statutRaw: String,
+        statutLibelle: String,
+        progression: Double,
+        lieu: String,
+        eta: String,
+        codeRetrait: String? = nil
+    ) {
+        self.id = id
+        self.nom = nom
+        self.transporteur = transporteur
+        self.symbole = symbole
+        self.statutRaw = statutRaw
+        self.statutLibelle = statutLibelle
+        self.progression = progression
+        self.lieu = lieu
+        self.eta = eta
+        self.codeRetrait = codeRetrait
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        nom = try c.decode(String.self, forKey: .nom)
+        transporteur = try c.decode(String.self, forKey: .transporteur)
+        symbole = try c.decode(String.self, forKey: .symbole)
+        statutRaw = try c.decode(String.self, forKey: .statutRaw)
+        statutLibelle = try c.decode(String.self, forKey: .statutLibelle)
+        progression = try c.decode(Double.self, forKey: .progression)
+        lieu = try c.decode(String.self, forKey: .lieu)
+        eta = try c.decode(String.self, forKey: .eta)
+        codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
+    }
 
     var statut: StatutColis {
         StatutColis(rawValue: statutRaw) ?? .inTransit
