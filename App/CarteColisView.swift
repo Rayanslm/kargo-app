@@ -74,7 +74,7 @@ struct CarteColisView: View {
                                 } label: {
                                     VStack(spacing: 4) {
                                         ZStack {
-                                            if selectionId == c.id && !reduceMotion {
+                                            if selectionId == c.id && !reduceMotion && !KargoAnim.estEnTestUI {
                                                 HaloPulse(couleur: c.statut.couleur)
                                             }
                                             Circle()

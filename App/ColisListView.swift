@@ -209,7 +209,7 @@ struct ColisListView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "arrow.uturn.backward.circle.fill")
                                 .foregroundStyle(KargoPalette.ambre)
-                                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !KargoAnim.estEnTestUI)
                             Text(nbRetractationUrgents == 1 ? "1 retour possible expire sous 3 jours" : "\(nbRetractationUrgents) retours possibles expirent sous 3 jours")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.primary)
@@ -721,7 +721,7 @@ struct ColisListView: View {
                     Image(systemName: c.transporteur.symbole)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(c.statut.couleur)
-                        .symbolEffect(.pulse, options: .repeating, isActive: c.statut == .outForDelivery && !reduceMotion)
+                        .symbolEffect(.pulse, options: .repeating, isActive: c.statut == .outForDelivery && !reduceMotion && !KargoAnim.estEnTestUI)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {

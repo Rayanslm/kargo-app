@@ -137,6 +137,8 @@ struct StatutBadge: View {
 
 /// Courbes d'animation Kargo (spec Design UI v1.0.27).
 enum KargoAnim {
+    /// Vrai pendant XCUITest : coupe uniquement les animations en boucle infinie (sinon l'app n'atteint jamais l'inactivité).
+    static let estEnTestUI: Bool = ProcessInfo.processInfo.arguments.contains("--ui-testing") || ProcessInfo.processInfo.arguments.contains("--uitest")
     static func interaction(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28, extraBounce: 0.04) }
     static func layout(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86) }
     static func progression(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.50) }

@@ -8,7 +8,7 @@ final class KargoUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments += ["--uitest"]
+        app.launchArguments += ["--uitest", "--ui-testing"]
         app.launch()
         _ = app.tabBars.firstMatch.waitForExistence(timeout: 20)
         sleep(3)

@@ -136,7 +136,7 @@ jobs:
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
       - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
-        timeout-minutes: 20
+        timeout-minutes: 10
         run: |
           set -o pipefail
           mkdir -p "$PWD/captures/uitest"
@@ -147,6 +147,8 @@ jobs:
           grep -q "TEST SUCCEEDED" uitest.log
 
       - name: Capturer toutes les pages
+        if: always()
+        timeout-minutes: 6
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
@@ -166,9 +168,10 @@ jobs:
           xcrun simctl shutdown "$SIM_UDID" || true
 
       - name: Contrôle anti-écran blanc / anti-doublon
+        if: always()
         run: |
           python3 scripts/check-captures.py captures
-          python3 scripts/check-captures.py captures/uitest
+          if ls captures/uitest/*.png >/dev/null 2>&1; then python3 scripts/check-captures.py captures/uitest; else echo '::error::aucune capture XCUITest'; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         if: always()

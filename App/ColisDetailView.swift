@@ -653,7 +653,7 @@ struct ColisDetailView: View {
                                     Image(systemName: ev.statut.symbole)
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
-                                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && c.statut != .delivered && !reduceMotionDetail)
+                                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && c.statut != .delivered && !reduceMotionDetail && !KargoAnim.estEnTestUI)
                                 }
                                 if idx < visibles.count - 1 {
                                     Rectangle()
@@ -860,7 +860,7 @@ struct ColisDetailView: View {
                 Label("Prédiction IA", systemImage: "sparkles")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
-                    .symbolEffect(.pulse, options: .repeating, isActive: chargementIA)
+                    .symbolEffect(.pulse, options: .repeating, isActive: chargementIA && !KargoAnim.estEnTestUI)
                 Spacer()
                 if let p = predictionIA {
                     Text(p.estGemini ? "Gemini · \(p.confiance) %" : "Estimation · \(p.confiance) %")
