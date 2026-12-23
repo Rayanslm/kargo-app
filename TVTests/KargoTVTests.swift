@@ -56,7 +56,7 @@ final class KargoTVTests: XCTestCase {
         )
 
         let sorted = TVStore.sortActiveForTV([transit, stagnant, customs, pickupToday], maintenant: now)
-        XCTAssertEqual(sorted.map(.numeroSuivi), ["REL001", "DOU001", "STG001", "TR001"])
+        XCTAssertEqual(sorted.map(\.numeroSuivi), ["REL001", "DOU001", "STG001", "TR001"])
     }
 
     func testBlocageDetection_CustomsTakesPriorityOverStagnation() {
