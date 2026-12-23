@@ -1,6 +1,7 @@
 import XCTest
 @testable import KargoTV
 
+@MainActor
 final class KargoTVTests: XCTestCase {
     func testSortActiveOrder_TodayAndPickupFirst_ThenCustoms_ThenStagnation_ThenTransit() {
         let now = Date()
