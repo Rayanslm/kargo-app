@@ -5,6 +5,7 @@ final class BlocageColisTests: XCTestCase {
 
     private func makeParcel(
         id: UUID = UUID(),
+        nom: String = "Clavier mécanique",
         statut: StatutColis = .inTransit,
         etapes: [EtapeColis] = [],
         archive: Bool = false,
@@ -17,7 +18,7 @@ final class BlocageColisTests: XCTestCase {
         Colis(
             id: id,
             numeroSuivi: "LP00648291045123",
-            nom: "Clavier mécanique",
+            nom: nom,
             marchand: "AliExpress",
             transporteurId: transporteurId,
             statut: statut,

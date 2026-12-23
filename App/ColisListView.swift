@@ -405,6 +405,7 @@ struct ColisListView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 16))
+                    .id("bas-liste")
                 }
             }
             .listStyle(.plain)
@@ -418,10 +419,9 @@ struct ColisListView: View {
                 await store.rafraichirTout()
             }
             .task {
-                if ProcessInfo.processInfo.arguments.contains("--scroll-accueil"),
-                   let cible = liste.last {
-                    try? await Task.sleep(for: .milliseconds(900))
-                    scrollProxy.scrollTo(cible.id, anchor: .center)
+                if ProcessInfo.processInfo.arguments.contains("--scroll-accueil") {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    scrollProxy.scrollTo("bas-liste", anchor: .bottom)
                 }
             }
             }
