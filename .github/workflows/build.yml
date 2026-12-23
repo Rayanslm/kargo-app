@@ -18,15 +18,15 @@ concurrency:
 jobs:
   build:
     name: Compiler IPA
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27.2
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          XCODE=/Applications/Xcode_27.2.app
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -91,14 +91,14 @@ jobs:
 
   visual-screenshots:
     name: Captures visuelles (simulateur)
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27.2
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          XCODE=/Applications/Xcode_27.2.app
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -106,7 +106,7 @@ jobs:
         timeout-minutes: 5
         run: |
           xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS-27-2" in k for x in v if x["name"]=="iPhone 18 Pro"]; print(c[0]["udid"])')
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           echo "::notice::Simulateur choisi : $UDID"
 
