@@ -143,7 +143,7 @@ struct Colis: Identifiable, Codable, Hashable {
         case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
         case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
-        case estRetour, colisOrigineId, preuveDepotFichier, dateLivraison, rappelRetractationActif
+        case estRetour, colisOrigineId, preuveDepotFichier, dateLivraison, rappelRetractationActif, episodeBlocageNotifie
     }
 
     init(
