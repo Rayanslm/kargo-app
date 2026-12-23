@@ -159,8 +159,7 @@ jobs:
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
             case "$ecran" in
               carte|accueil) sleep 10 ;;
-              detail|ajouter|transporteurs) sleep 12 ;;
-              *) sleep 6 ;;
+              *) sleep 14 ;;
             esac
             xcrun simctl io "$SIM_UDID" screenshot "captures/kargo-$ecran.png"
             test -s "captures/kargo-$ecran.png"

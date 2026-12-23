@@ -216,8 +216,8 @@ struct CarteColisView: View {
             let lonDelta = min(max((maxLon - minLon) * 1.4, 0.3), 300)
             withAnimation(KargoAnim.camera(reduceMotion)) {
                 position = .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.2 * 0.08, longitude: (minLon + maxLon) / 2),
-                    span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.2, 160), longitudeDelta: lonDelta)
+                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.6 * 0.08, longitude: (minLon + maxLon) / 2),
+                    span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.6, 160), longitudeDelta: lonDelta)
                 ))
             }
         } else {
@@ -390,8 +390,8 @@ struct CarteColisView: View {
         let lonDelta = min(max((maxLon - minLon) * 1.5, 2.5), 300)
         withAnimation(KargoAnim.camera(reduceMotion)) {
             position = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.2 * 0.08, longitude: (minLon + maxLon) / 2),
-                span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.2, 160), longitudeDelta: lonDelta)
+                center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.6 * 0.08, longitude: (minLon + maxLon) / 2),
+                span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.6, 160), longitudeDelta: lonDelta)
             ))
         }
     }
