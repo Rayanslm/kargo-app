@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Surveillance périodique Kargo (15 min) : vérifie les colis actifs + Gmail et envoie des alertes push (ntfy / webhook)."""
 from __future__ import annotations
+import fcntl
 import json
 import os
 import sys
+import tempfile
 import threading
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Callable, Optional
 from urllib.parse import urlparse
@@ -48,13 +52,41 @@ def _read_json(path: str, fallback: dict) -> dict:
         return dict(fallback)
 
 
+@contextmanager
+def _file_flock(lock_path: str):
+    parent = os.path.dirname(os.path.abspath(lock_path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def _write_json(path: str, data: dict) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    parent = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=parent, prefix=".tmp-", delete=False) as tf:
+            tmp_path = tf.name
+            tf.write(raw)
+            tf.flush()
+            os.fsync(tf.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def get_config() -> dict:
@@ -69,7 +101,7 @@ def get_config() -> dict:
 
 
 def update_config(payload: dict) -> dict:
-    with _lock:
+    with _lock, _file_flock(CONFIG_PATH + ".lock"):
         cfg = get_config()
         if "enabled" in payload:
             cfg["enabled"] = bool(payload["enabled"])
@@ -171,8 +203,36 @@ def _dispatch_alert(cfg: dict, event: str, title: str, message: str, priority: i
     return sent_any
 
 
+def _map_events_to_ios(num: str, raw_events: list[dict]) -> list[dict]:
+    mapped: list[dict] = []
+    for ev in raw_events[:40]:
+        if not isinstance(ev, dict):
+            continue
+        date_str = str(ev.get("date") or datetime.now(timezone.utc).isoformat()).replace("+00:00", "Z")
+        title = str(ev.get("title") or "Mise à jour")[:120]
+        desc = str(ev.get("description") or "")[:240]
+        loc = str(ev.get("location") or "")[:80]
+        st = str(ev.get("status") or "in_transit")
+        if st not in STATUS_LABELS_FR:
+            st = "in_transit"
+        det_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"kargo:{num}:{date_str}:{title}")).upper()
+        item: dict = {
+            "id": det_id,
+            "date": date_str,
+            "titre": title,
+            "detail": desc,
+            "lieu": loc,
+            "statut": st,
+        }
+        if ev.get("lat") is not None and ev.get("lon") is not None:
+            item["latitude"] = ev["lat"]
+            item["longitude"] = ev["lon"]
+        mapped.append(item)
+    return mapped
+
+
 def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = None) -> dict:
-    with _lock:
+    with _lock, _file_flock(STATE_PATH + ".lock"):
         cfg = get_config()
         state = _load_state()
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -225,8 +285,46 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                 new_status = str(res.get("status") or "in_transit")
                 new_loc = str(res.get("current_location") or "")
                 carrier_name = str(res.get("carrier_name") or cid)
+                new_cid = str(res.get("carrier") or "")
+                new_events = res.get("events") if isinstance(res.get("events"), list) else []
                 prev = parcels_state.get(num)
                 prev_status = prev.get("status") if isinstance(prev, dict) else p.get("statut")
+
+                # Persiste la re-détection transporteur et les mises à jour de suivi dans le store partagé
+                redetected = cid in ("other", "auto", "") and new_cid and new_cid != "other"
+                status_changed = str(p.get("statut") or "") != new_status
+                loc_changed = bool(new_loc) and str(p.get("lieuActuel") or "") != new_loc
+                events_changed = len(new_events) > len(p.get("etapes") or [])
+                if redetected or status_changed or loc_changed or events_changed:
+                    try:
+                        import sync_store as _ss
+                        q = dict(p)
+                        if redetected:
+                            q["transporteurId"] = new_cid
+                            if str(q.get("marchand") or "") in ("", "Autre transporteur"):
+                                q["marchand"] = "AliExpress" if new_cid == "cainiao" else carrier_name
+                            if str(q.get("nom") or "") in ("", "Colis Autre transporteur"):
+                                q["nom"] = f"Colis {q['marchand']}"
+                            q["urlSuivi"] = str(res.get("tracking_url") or q.get("urlSuivi") or "")
+                            q["noteServeur"] = ""
+                        q["statut"] = new_status
+                        if isinstance(res.get("progress"), (int, float)):
+                            q["progression"] = float(res["progress"])
+                        if new_loc:
+                            q["lieuActuel"] = new_loc
+                        if res.get("latitude") is not None and res.get("longitude") is not None:
+                            q["latitude"] = res["latitude"]
+                            q["longitude"] = res["longitude"]
+                        if res.get("eta"):
+                            q["etaTexte"] = str(res["eta"])
+                        if new_events:
+                            q["etapes"] = _map_events_to_ios(num, new_events)
+                        if new_status == "delivered" and not q.get("dateLivraison"):
+                            q["dateLivraison"] = now_iso.replace("+00:00", "Z")
+                        q["derniereMaj"] = now_iso.replace("+00:00", "Z")
+                        _ss.merge_parcels([q], {})
+                    except Exception as exc:
+                        errors.append(f"{num}: persist {str(exc)[:60]}")
 
                 if prev_status and prev_status != new_status:
                     label = STATUS_LABELS_FR.get(new_status, new_status)

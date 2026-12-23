@@ -3,6 +3,16 @@ import SwiftUI
 import ActivityKit
 
 struct KargoLiveActivity: Widget {
+    private static func safeProgress(_ value: Double) -> Double {
+        guard value.isFinite else { return 0.05 }
+        return min(max(value, 0.0), 1.0)
+    }
+
+    private static func safePercent(_ value: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int((min(max(value, 0.0), 1.0) * 100.0).rounded())
+    }
+
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: KargoActivityAttributes.self) { context in
             let a = context.attributes
@@ -50,7 +60,7 @@ struct KargoLiveActivity: Widget {
                     }
                 }
 
-                ProgressView(value: min(max(s.progression, 0.05), 1.0))
+                ProgressView(value: max(Self.safeProgress(s.progression), 0.05))
                     .tint(s.statut.couleur)
 
                 HStack {
@@ -62,7 +72,7 @@ struct KargoLiveActivity: Widget {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
-                    Text("\(Int(s.progression * 100)) %")
+                    Text("\(Self.safePercent(s.progression)) %")
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -80,7 +90,7 @@ struct KargoLiveActivity: Widget {
                         .foregroundStyle(s.statut.couleur)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(Int(s.progression * 100)) %")
+                    Text("\(Self.safePercent(s.progression)) %")
                         .font(.headline.monospacedDigit())
                         .foregroundStyle(s.statut.couleur)
                 }
@@ -95,7 +105,7 @@ struct KargoLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        ProgressView(value: min(max(s.progression, 0.05), 1.0))
+                        ProgressView(value: max(Self.safeProgress(s.progression), 0.05))
                             .tint(s.statut.couleur)
                         HStack {
                             Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
@@ -125,7 +135,7 @@ struct KargoLiveActivity: Widget {
                 Image(systemName: s.statut.symbole)
                     .foregroundStyle(s.statut.couleur)
             } compactTrailing: {
-                Text("\(Int(s.progression * 100))%")
+                Text("\(Self.safePercent(s.progression))%")
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(s.statut.couleur)
             } minimal: {

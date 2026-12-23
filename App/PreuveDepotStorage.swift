@@ -53,9 +53,22 @@ enum PreuveDepotStorage {
         }
     }
 
+    static func sauvegarderAsync(data: Data, colisId: UUID) async -> String? {
+        await Task.detached(priority: .userInitiated) {
+            sauvegarder(data: data, colisId: colisId)
+        }.value
+    }
+
     static func charger(nomFichier: String?) -> UIImage? {
         guard let data = lireData(nomFichier: nomFichier) else { return nil }
         return UIImage(data: data)
+    }
+
+    static func chargerAsync(nomFichier: String?) async -> UIImage? {
+        guard let nomFichier, !nomFichier.isEmpty else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            charger(nomFichier: nomFichier)
+        }.value
     }
 
     static func supprimer(nomFichier: String?) {

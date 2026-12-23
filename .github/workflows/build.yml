@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'verify/**'
+      - 'sprint-nocturne/**'
   workflow_dispatch:
 
 permissions:

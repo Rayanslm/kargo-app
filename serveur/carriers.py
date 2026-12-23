@@ -63,7 +63,7 @@ CARRIERS: list[dict] = [
         "name": "Cainiao",
         "country": "CN",
         "url": "https://global.cainiao.com/detail.htm?mailNoList={num}",
-        "patterns": [r"^LP\d{14,18}$", r"^CNFR\d{10,16}$", r"^CN[A-Z]{2}\d{10,16}$", r"^CAINIAO\d{8,}$", r"^S\d{15,18}$"],
+        "patterns": [r"^LP\d{14,18}$", r"^[A-Z]{2}FR\d{10,16}[A-Z]{0,3}$", r"^CNFR\d{10,16}$", r"^CN[A-Z]{2}\d{10,16}$", r"^CAINIAO\d{8,}$", r"^S\d{15,18}$"],
         "priority": 94,
     },
     {
@@ -144,7 +144,7 @@ CARRIERS: list[dict] = [
         "name": "PostNL",
         "country": "NL",
         "url": "https://postnl.nl/tracktrace/?B={num}&D=FR",
-        "patterns": [r"^3S[A-Z0-9]{11,16}$", r"^[A-Z]{2}\d{9}NL$"],
+        "patterns": [r"^3S(?!\d{11}$)[A-Z0-9]{11,16}$", r"^[A-Z]{2}\d{9}NL$"],
         "priority": 90,
     },
     {
@@ -620,6 +620,10 @@ _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("yunexpress", re.compile(r"^YT\d{16}$")),
     ("yunexpress", re.compile(r"^YUN\d{14,18}$")),
     ("cainiao", re.compile(r"^LP\d{14,18}$")),
+    ("cainiao", re.compile(r"^[A-Z]{2}FR\d{10,16}[A-Z]{0,3}$")),  # AliExpress Choice / Cainiao FR (ex: DOFR...HD)
+    ("cainiao", re.compile(r"^(AE|AL|UF|ZY)\d{12,18}[A-Z]{0,2}$")),
+    ("cainiao", re.compile(r"^LP\d{10,13}$")),
+    ("cainiao", re.compile(r"^CNG?\d{12,18}$")),
     ("cainiao", re.compile(r"^CNFR\d{10,16}$")),
     ("cainiao", re.compile(r"^CN[A-Z]{2}\d{10,16}$")),
     ("cainiao", re.compile(r"^CAINIAO\d{8,}$")),
@@ -643,7 +647,8 @@ _ORDERED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("colissimo", re.compile(r"^C[A-Z]\d{9}FR$")),
     ("fourpx", re.compile(r"^4PX\d{12,18}$")),
     ("fourpx", re.compile(r"^F\d{15,18}$")),
-    ("postnl", re.compile(r"^3S[A-Z0-9]{11,16}$")),
+    ("laposte", re.compile(r"^3S\d{11}$")),  # La Poste Lettre Suivie 3S + 11 chiffres (avant PostNL)
+    ("postnl", re.compile(r"^3S(?!\d{11}$)[A-Z0-9]{11,16}$")),
     ("postnl", re.compile(r"^[A-Z]{2}\d{9}NL$")),
     ("dhl_ecommerce", re.compile(r"^GM\d{16,20}$")),
     ("dhl_ecommerce", re.compile(r"^(LX|RX)\d{9}DE$")),
@@ -804,3 +809,46 @@ def public_catalog() -> list[dict]:
         {"id": c["id"], "name": c["name"], "country": c["country"], "url": c["url"]}
         for c in CARRIERS
     ]
+
+
+# Indices de contexte (expéditeur, domaine, objet, corps, liens) -> transporteur
+_CONTEXT_HINTS: list[tuple[str, tuple[str, ...]]] = [
+    ("cainiao", ("cainiao", "aliexpress", "global.cainiao.com", "alibaba")),
+    ("temu", ("temu.com", "temu ")),
+    ("shein", ("shein",)),
+    ("amazon", ("amazon.", "amzn", "track.amazon")),
+    ("vintedgo", ("vinted go", "vintedgo")),
+    ("mondialrelay", ("mondial relay", "mondialrelay")),
+    ("chronopost", ("chronopost",)),
+    ("colissimo", ("colissimo",)),
+    ("laposte", ("laposte.fr", "la poste")),
+    ("colisprive", ("colis privé", "colis prive", "colisprive")),
+    ("dpd", ("dpd.fr", "dpd ", "dpdgroup")),
+    ("gls", ("gls-group", "gls ", "gls-france")),
+    ("ups", ("ups.com", "ups ")),
+    ("fedex", ("fedex",)),
+    ("dhl_express", ("dhl express", "dhl.com", "dhl.fr")),
+    ("relaiscolis", ("relais colis", "relaiscolis")),
+    ("yunexpress", ("yunexpress",)),
+    ("yanwen", ("yanwen",)),
+    ("fourpx", ("4px.com", "4px ")),
+    ("sunyou", ("sunyou",)),
+    ("inpost", ("inpost",)),
+]
+
+
+_CONTEXT_HINT_RX: list[tuple[str, list[re.Pattern[str]]]] = [
+    (
+        cid,
+        [re.compile(rf"(?<!\w){re.escape(k.strip())}(?!\w)", re.IGNORECASE) for k in keys if k.strip()],
+    )
+    for cid, keys in _CONTEXT_HINTS
+]
+
+
+def infer_carrier_from_context(text: str) -> Optional[str]:
+    hay = text or ""
+    for cid, rxs in _CONTEXT_HINT_RX:
+        if cid in CARRIER_BY_ID and any(rx.search(hay) for rx in rxs):
+            return cid
+    return None

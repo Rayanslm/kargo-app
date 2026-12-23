@@ -1,9 +1,13 @@
 """Synchronisation multi-appareils iPhone <-> iPad avec fusion par derniereMaj et tombstones."""
 from __future__ import annotations
+import fcntl
 import json
 import os
 import re
+import shutil
+import tempfile
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -16,6 +20,53 @@ _PROOF_FILENAME_RX = re.compile(r"^[A-Za-z0-9._-]{4,120}\.jpg$")
 _lock = threading.Lock()
 _proofs_lock = threading.Lock()
 PROOFS_META_PATH = os.environ.get("KARGO_PROOFS_META", "/var/lib/kargo-server/proofs_meta.json")
+
+
+@contextmanager
+def _file_flock(lock_path: str):
+    parent = os.path.dirname(lock_path) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _atomic_write_bytes(path: str, data: bytes, mode: int = 0o600) -> None:
+    parent = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=parent, prefix=".tmp-", delete=False) as tf:
+            tmp_path = tf.name
+            tf.write(data)
+            tf.flush()
+            os.fsync(tf.fileno())
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+def _backup_corrupt(path: str) -> str:
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup = f"{path}.corrupt.{ts}"
+    try:
+        shutil.copy2(path, backup)
+        os.chmod(backup, 0o600)
+    except OSError:
+        pass
+    return backup
 
 
 def _parse_iso(ts: Optional[str]) -> float:
@@ -41,51 +92,56 @@ def _load_unlocked() -> dict:
     try:
         with open(SYNC_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-        if not isinstance(data, dict):
-            return {"parcels": [], "deleted_ids": {}, "updated_at": None}
-        parcels = data.get("parcels") if isinstance(data.get("parcels"), list) else []
-        deleted = data.get("deleted_ids") if isinstance(data.get("deleted_ids"), dict) else {}
-        return {
-            "parcels": parcels,
-            "deleted_ids": {str(k).upper(): str(v) for k, v in deleted.items() if k and v},
-            "updated_at": data.get("updated_at"),
-        }
-    except Exception:
-        return {"parcels": [], "deleted_ids": {}, "updated_at": None}
+    except Exception as exc:
+        backup = _backup_corrupt(SYNC_PATH)
+        raise RuntimeError(f"Store de synchronisation corrompu ({type(exc).__name__}), sauvegarde créée : {os.path.basename(backup)}") from exc
+    if not isinstance(data, dict) or (
+        "parcels" in data and not isinstance(data.get("parcels"), list)
+    ) or (
+        "deleted_ids" in data and not isinstance(data.get("deleted_ids"), dict)
+    ):
+        backup = _backup_corrupt(SYNC_PATH)
+        raise RuntimeError(f"Format du store de synchronisation invalide, sauvegarde créée : {os.path.basename(backup)}")
+    parcels = data.get("parcels") or []
+    deleted = data.get("deleted_ids") or {}
+    return {
+        "parcels": parcels,
+        "deleted_ids": {str(k).upper(): str(v) for k, v in deleted.items() if k and v},
+        "updated_at": data.get("updated_at"),
+    }
 
 
 def _save_unlocked(state: dict) -> None:
-    os.makedirs(os.path.dirname(SYNC_PATH), exist_ok=True)
-    tmp = SYNC_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, SYNC_PATH)
+    payload = json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8")
+    _atomic_write_bytes(SYNC_PATH, payload, mode=0o600)
 
 
 def get_sync_state() -> dict:
-    with _lock:
+    with _lock, _file_flock(SYNC_PATH + ".lock"):
         return _load_unlocked()
 
 
 def save_sync_state(parcels: list[dict], deleted_ids: dict[str, str]) -> dict:
-    with _lock:
+    with _lock, _file_flock(SYNC_PATH + ".lock"):
+        # Vérifie l'intégrité du store existant avant toute écriture destructive
+        if os.path.exists(SYNC_PATH):
+            _load_unlocked()
         state = {
             "parcels": parcels,
             "deleted_ids": {str(k).upper(): str(v) for k, v in deleted_ids.items() if k and v},
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         _save_unlocked(state)
-        try:
-            purge_orphan_proofs(parcels)
-        except Exception:
-            pass
-        return state
+    try:
+        purge_orphan_proofs(parcels)
+    except Exception:
+        pass
+    return state
 
 
 def merge_parcels(incoming_parcels: list[dict], incoming_deleted: dict[str, str]) -> dict:
     """Fusionne les colis par UUID selon derniereMaj et applique les tombstones plus récents."""
-    with _lock:
+    with _lock, _file_flock(SYNC_PATH + ".lock"):
         current = _load_unlocked()
         merged_deleted: dict[str, str] = dict(current["deleted_ids"])
         for raw_id, ts in (incoming_deleted or {}).items():
@@ -178,20 +234,16 @@ def save_proof(filename: str, data: bytes) -> dict:
         raise ValueError("Contenu image vide.")
     if len(data) > MAX_PROOF_BYTES:
         raise ValueError("Image trop volumineuse (maximum 10 Mo).")
-    with _proofs_lock:
+    with _proofs_lock, _file_flock(PROOFS_META_PATH + ".lock"):
         path = _proof_path(clean)
         enc = security.encrypt_bytes(data)
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(enc)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        _atomic_write_bytes(path, enc, mode=0o600)
     return {"ok": True, "filename": clean, "size": len(data)}
 
 
 def load_proof(filename: str) -> Optional[bytes]:
     clean = validate_proof_filename(filename)
-    with _proofs_lock:
+    with _proofs_lock, _file_flock(PROOFS_META_PATH + ".lock"):
         path = _proof_path(clean)
         if not os.path.exists(path):
             return None
@@ -204,7 +256,7 @@ def load_proof(filename: str) -> Optional[bytes]:
 
 def delete_proof(filename: str) -> bool:
     clean = validate_proof_filename(filename)
-    with _proofs_lock:
+    with _proofs_lock, _file_flock(PROOFS_META_PATH + ".lock"):
         path = _proof_path(clean)
         if not os.path.exists(path):
             return False
@@ -227,7 +279,7 @@ def purge_orphan_proofs(parcels: list[dict]) -> list[str]:
     if not os.path.isdir(PROOFS_DIR):
         return removed
     now = _time.time()
-    with _proofs_lock:
+    with _proofs_lock, _file_flock(PROOFS_META_PATH + ".lock"):
         for name in os.listdir(PROOFS_DIR):
             if not name.endswith(".enc"):
                 continue
@@ -268,12 +320,8 @@ def _write_proofs_meta(removed: int) -> None:
         "nb_preuves": _count_proofs(),
     }
     try:
-        os.makedirs(os.path.dirname(PROOFS_META_PATH), exist_ok=True)
-        tmp = PROOFS_META_PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(meta, f)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, PROOFS_META_PATH)
+        with _file_flock(PROOFS_META_PATH + ".lock"):
+            _atomic_write_bytes(PROOFS_META_PATH, json.dumps(meta).encode("utf-8"), mode=0o600)
     except OSError:
         pass
 

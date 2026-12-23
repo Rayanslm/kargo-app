@@ -40,9 +40,9 @@ final class LiveActivityManager {
         }
 
         let attrs = KargoActivityAttributes(
-            colisId: colis.id.uuidString,
-            marchand: colis.marchand,
-            numeroSuivi: colis.numeroSuivi
+            colisId: Self.borner(colis.id.uuidString, max: 64),
+            marchand: Self.borner(colis.marchand, max: 60),
+            numeroSuivi: Self.borner(colis.numeroSuivi, max: 48)
         )
         let state = makeContentState(colis)
         do {
@@ -86,19 +86,32 @@ final class LiveActivityManager {
         }
     }
 
+    private static func borner(_ s: String, max: Int) -> String {
+        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > max else { return trimmed }
+        return String(trimmed.prefix(max))
+    }
+
+    private static func bornerOpt(_ s: String?, max: Int) -> String? {
+        guard let s else { return nil }
+        let b = borner(s, max: max)
+        return b.isEmpty ? nil : b
+    }
+
     private func makeContentState(_ colis: Colis) -> KargoActivityAttributes.ContentState {
-        KargoActivityAttributes.ContentState(
-            nom: colis.nom,
-            transporteurNom: colis.transporteur.nom,
-            symbole: colis.transporteur.symbole,
+        let prog = colis.progression.isFinite ? min(max(colis.progression, 0.0), 1.0) : 0.0
+        return KargoActivityAttributes.ContentState(
+            nom: Self.borner(colis.nom, max: 80),
+            transporteurNom: Self.borner(colis.transporteur.nom, max: 40),
+            symbole: Self.borner(colis.transporteur.symbole, max: 40),
             statutRaw: colis.statut.rawValue,
-            statutLibelle: colis.statut.libelle,
-            progression: colis.progression,
-            lieuActuel: colis.lieuExactAffiche,
-            etaTexte: colis.etaTexte ?? "",
+            statutLibelle: Self.borner(colis.statut.libelle, max: 32),
+            progression: prog,
+            lieuActuel: Self.borner(colis.lieuExactAffiche, max: 120),
+            etaTexte: Self.borner(colis.etaTexte ?? "", max: 48),
             derniereMaj: colis.derniereMaj,
-            codeRetrait: colis.codeRetrait,
-            etaIA: HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle
+            codeRetrait: Self.bornerOpt(colis.codeRetrait, max: 24),
+            etaIA: Self.bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 48)
         )
     }
 }

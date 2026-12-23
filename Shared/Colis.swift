@@ -10,6 +10,11 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     case delivered
     case exception
 
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+        self = StatutColis(rawValue: raw) ?? .inTransit
+    }
+
     var libelle: String {
         switch self {
         case .ordered: return "Commandé"
@@ -246,10 +251,19 @@ struct Colis: Identifiable, Codable, Hashable {
     }
 
     var urlOfficielle: URL? {
+        let candidate: URL?
         if let u = urlSuivi, let parsed = URL(string: u) {
-            return parsed
+            candidate = parsed
+        } else {
+            candidate = transporteur.url(pour: numeroSuivi)
         }
-        return transporteur.url(pour: numeroSuivi)
+        guard let url = candidate,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
     }
 
     var coordonneePointRelais: CLLocationCoordinate2D? {

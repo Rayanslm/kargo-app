@@ -181,13 +181,20 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
         let sourceItem = MKMapItem(location: origine, address: nil)
         let destItem = MKMapItem(location: destLoc, address: nil)
 
-        async let pied = calculerDureeETA(source: sourceItem, destination: destItem, type: .walking)
-        async let voiture = calculerDureeETA(source: sourceItem, destination: destItem, type: .automobile)
-        let (dureePied, dureeVoiture) = await (pied, voiture)
+        let dureePied: TimeInterval?
+        let dureeVoiture: TimeInterval?
+        if distance <= 30_000 {
+            async let pied = calculerDureeETA(source: sourceItem, destination: destItem, type: .walking)
+            async let voiture = calculerDureeETA(source: sourceItem, destination: destItem, type: .automobile)
+            (dureePied, dureeVoiture) = await (pied, voiture)
+        } else {
+            dureePied = nil
+            dureeVoiture = await calculerDureeETA(source: sourceItem, destination: destItem, type: .automobile)
+        }
 
         let est = TrajetEstimation(
             distanceMetres: distance,
-            dureePiedSecondes: distance <= 30_000 ? dureePied : nil,
+            dureePiedSecondes: dureePied,
             dureeVoitureSecondes: dureeVoiture,
             calculeLe: Date()
         )

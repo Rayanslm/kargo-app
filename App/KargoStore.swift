@@ -44,6 +44,10 @@ final class KargoStore {
 
     private let client = TrackingClient()
     private var preuvesEnTelechargement: Set<String> = []
+    private var repriseFilePreuvesEnCours = false
+    private var sauvegardeDebouncedTask: Task<Void, Never>?
+    private var widgetReloadDebouncedTask: Task<Void, Never>?
+    private var storeCorrompu = false
     private let fileURL: URL
     private let tombstonesURL: URL
     private var tombstones: [String: String] = [:]
@@ -55,11 +59,12 @@ final class KargoStore {
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
         chargerTombstones()
         charger()
-        if colis.isEmpty {
+        if colis.isEmpty && !storeCorrompu {
             colis = Colis.exemplesDemo()
-            sauvegarder()
+            flusherSauvegarde()
+        } else {
+            synchroniserWidget(reloadImmediat: true)
         }
-        synchroniserWidget()
     }
 
     var colisActifs: [Colis] {
@@ -112,19 +117,49 @@ final class KargoStore {
     }
 
     func charger() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([Colis].self, from: data) else {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else {
+            storeCorrompu = false
             return
         }
-        colis = decoded
+        do {
+            let data = try Data(contentsOf: fileURL)
+            let decoded = try JSONDecoder().decode([Colis].self, from: data)
+            colis = decoded
+            storeCorrompu = false
+        } catch {
+            // Anti-wipe : sauvegarde une copie .corrupt et refuse d'écraser le fichier existant par les démos
+            let ts = Int(Date().timeIntervalSince1970)
+            let backupURL = fileURL.deletingLastPathComponent().appendingPathComponent("kargo_colis_v1.json.corrupt.\(ts)")
+            try? fm.copyItem(at: fileURL, to: backupURL)
+            storeCorrompu = true
+            afficherBandeau("Sauvegarde locale corrompue — copie conservée.")
+        }
     }
 
     func sauvegarder() {
+        guard !storeCorrompu else { return }
+        sauvegardeDebouncedTask?.cancel()
+        sauvegardeDebouncedTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self, !Task.isCancelled else { return }
+            self.ecrireDisqueMaintenant()
+        }
+    }
+
+    func flusherSauvegarde() {
+        sauvegardeDebouncedTask?.cancel()
+        sauvegardeDebouncedTask = nil
+        guard !storeCorrompu else { return }
+        ecrireDisqueMaintenant(reloadWidgetImmediat: true)
+    }
+
+    private func ecrireDisqueMaintenant(reloadWidgetImmediat: Bool = false) {
         if let data = try? JSONEncoder().encode(colis) {
             try? data.write(to: fileURL, options: .atomic)
         }
         HistoriquePredictionsIA.mesurerLivraisons(colis)
-        synchroniserWidget()
+        synchroniserWidget(reloadImmediat: reloadWidgetImmediat)
     }
 
     private func chargerTombstones() {
@@ -148,7 +183,7 @@ final class KargoStore {
         sauvegarderTombstones()
     }
 
-    func synchroniserWidget() {
+    func synchroniserWidget(reloadImmediat: Bool = false) {
         let suivisIA = HistoriquePredictionsIA.suivis()
         let items = colisActifs.prefix(5).map { c in
             let ia = suivisIA[c.id.uuidString]
@@ -183,7 +218,18 @@ final class KargoStore {
             retractationLimite: urgentRetract?.dateLimiteRetractation
         )
         WidgetSnapshot.sauvegarder(snap)
-        WidgetCenter.shared.reloadAllTimelines()
+        if reloadImmediat {
+            widgetReloadDebouncedTask?.cancel()
+            widgetReloadDebouncedTask = nil
+            WidgetCenter.shared.reloadAllTimelines()
+        } else {
+            widgetReloadDebouncedTask?.cancel()
+            widgetReloadDebouncedTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
     }
 
     // --- Santé, Auth, Clés API, Watcher ---
@@ -310,7 +356,9 @@ final class KargoStore {
 
         let base = urlServeurActive ?? serveurURL
         // On ne synchronise pas les colis de démonstration sur le serveur partagé
+        let debutSync = Date()
         let reelsLocaux = colis.filter { !$0.estDemo }
+        let idsAvantSync = Set(reelsLocaux.map { $0.id.uuidString.uppercased() })
         do {
             let res = try await client.syncParcels(baseURL: base, parcels: reelsLocaux, deletedIds: tombstones)
             urlServeurActive = res.usedBaseURL
@@ -321,18 +369,52 @@ final class KargoStore {
             appliquerStatutPreuves(res.sync.proofs)
             Task { await self.rejouerFileAttentePreuves() }
 
-            // Fusionne l'état canonique retourné avec d'éventuelles démos encore présentes localement
-            let demosLocales = colis.filter { $0.estDemo }
-            let serverIds = Set(res.sync.parcels.map { $0.id.uuidString.uppercased() })
-            var merged = res.sync.parcels
-            for d in demosLocales where !serverIds.contains(d.id.uuidString.uppercased()) {
-                merged.append(d)
+            // Fusionne les tombstones (serveur + éventuels nouveaux tombstones créés pendant l'await)
+            var mergedTombstones = res.sync.deleted_ids
+            let isoFmt = ISO8601DateFormatter()
+            isoFmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            for (k, v) in tombstones {
+                let uk = k.uppercased()
+                if let exist = mergedTombstones[uk] {
+                    if TrackingClient.parseDate(v) >= TrackingClient.parseDate(exist) {
+                        mergedTombstones[uk] = v
+                    }
+                } else {
+                    mergedTombstones[uk] = v
+                }
             }
-            merged.sort { $0.derniereMaj > $1.derniereMaj }
-
-            // Garde au moins les tombstones fusionnés
-            tombstones = res.sync.deleted_ids
+            tombstones = mergedTombstones
             sauvegarderTombstones()
+
+            // Re-fusionne l'état serveur avec les modifications/ajouts locaux survenus pendant l'await réseau
+            var parId: [String: Colis] = [:]
+            for s in res.sync.parcels {
+                let uid = s.id.uuidString.uppercased()
+                if let delTs = mergedTombstones[uid], TrackingClient.parseDate(delTs) >= s.derniereMaj {
+                    continue
+                }
+                parId[uid] = s
+            }
+            for local in colis {
+                let uid = local.id.uuidString.uppercased()
+                if local.estDemo {
+                    if parId[uid] == nil { parId[uid] = local }
+                    continue
+                }
+                if let delTs = mergedTombstones[uid], TrackingClient.parseDate(delTs) >= local.derniereMaj {
+                    continue
+                }
+                let estNouveauPendantAwait = !idsAvantSync.contains(uid)
+                let modifiePendantAwait = local.derniereMaj >= debutSync
+                if let serveur = parId[uid] {
+                    if local.derniereMaj > serveur.derniereMaj || modifiePendantAwait {
+                        parId[uid] = local
+                    }
+                } else if estNouveauPendantAwait || modifiePendantAwait {
+                    parId[uid] = local
+                }
+            }
+            let merged = Array(parId.values).sorted { $0.derniereMaj > $1.derniereMaj }
 
             if !merged.isEmpty || !reelsLocaux.isEmpty {
                 colis = merged
@@ -488,14 +570,20 @@ final class KargoStore {
         if serveurEnLigne == true {
             do {
                 let items = cibles.map { (number: $0.numeroSuivi, carrierId: $0.transporteurId) }
-                let batch = try await client.trackBatch(baseURL: urlServeurActive ?? serveurURL, items: items, force: true)
-                urlServeurActive = batch.usedBaseURL
-                serveurEnLigne = true
-
                 var parNumero: [String: ServerTrackResponse] = [:]
-                for r in batch.results {
-                    parNumero[Transporteur.normaliser(r.tracking_number)] = r
+                var activeBase = urlServeurActive ?? serveurURL
+                // Le serveur limite /track/batch à 30 colis par requête : on découpe en tranches de 30.
+                for start in stride(from: 0, to: items.count, by: 30) {
+                    let end = min(start + 30, items.count)
+                    let chunk = Array(items[start..<end])
+                    let batch = try await client.trackBatch(baseURL: activeBase, items: chunk, force: true)
+                    activeBase = batch.usedBaseURL
+                    for r in batch.results {
+                        parNumero[Transporteur.normaliser(r.tracking_number)] = r
+                    }
                 }
+                urlServeurActive = activeBase
+                serveurEnLigne = true
                 for cible in cibles {
                     if let res = parNumero[Transporteur.normaliser(cible.numeroSuivi)] {
                         await appliquerReponseServeur(res, colisId: cible.id)
@@ -725,22 +813,25 @@ final class KargoStore {
                     colis[i].pickupLon = lon
                     changed = true
                 } else if colis[i].pickupLat == nil || colis[i].pickupLon == nil {
-                    if let coords = await geocoderLieuExact(loc) {
-                        colis[i].pickupLat = coords.lat
-                        colis[i].pickupLon = coords.lon
+                    let targetId = colis[i].id
+                    if let coords = await geocoderLieuExact(loc),
+                       let refreshedIdx = colis.firstIndex(where: { $0.id == targetId }) {
+                        colis[refreshedIdx].pickupLat = coords.lat
+                        colis[refreshedIdx].pickupLon = coords.lon
                         changed = true
                     }
                 }
             }
-            if let dl = dto.pickup_deadline, !dl.isEmpty, colis[i].dateLimiteRetrait == nil {
-                colis[i].dateLimiteRetrait = TrackingClient.parseDate(dl)
-                colis[i].rappelRetraitActif = true
+            guard let curIdx = colis.firstIndex(where: { $0.numeroSuivi == code }) else { continue }
+            if let dl = dto.pickup_deadline, !dl.isEmpty, colis[curIdx].dateLimiteRetrait == nil {
+                colis[curIdx].dateLimiteRetrait = TrackingClient.parseDate(dl)
+                colis[curIdx].rappelRetraitActif = true
                 changed = true
             }
 
             if changed {
-                colis[i].derniereMaj = Date()
-                let updated = colis[i]
+                colis[curIdx].derniereMaj = Date()
+                let updated = colis[curIdx]
                 count += 1
                 _ = await NotificationsManager.shared.programmerRappelRetrait(colis: updated)
                 await LiveActivityManager.shared.mettreAJour(colis: updated)
@@ -908,13 +999,15 @@ final class KargoStore {
             colis[i].pickupLon = nil
         } else if propreNote != ancienneNote || colis[i].pickupLat == nil || colis[i].pickupLon == nil {
             if let coords = await geocoderLieuExact(propreNote) {
-                colis[i].pickupLat = coords.lat
-                colis[i].pickupLon = coords.lon
+                guard let idx = colis.firstIndex(where: { $0.id == id }) else { return }
+                colis[idx].pickupLat = coords.lat
+                colis[idx].pickupLon = coords.lon
                 geocodedRelay = true
             }
         }
 
-        let updated = colis[i]
+        guard let finalIdx = colis.firstIndex(where: { $0.id == id }) else { return }
+        let updated = colis[finalIdx]
         sauvegarder()
         KargoHaptics.success()
         await LiveActivityManager.shared.mettreAJour(colis: updated)
@@ -1003,10 +1096,18 @@ final class KargoStore {
     }
 
     func enregistrerPreuveDepot(colisId: UUID, data: Data) {
-        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
-        guard let nouveauFichier = PreuveDepotStorage.sauvegarder(data: data, colisId: colisId) else {
+        Task { await enregistrerPreuveDepotAsync(colisId: colisId, data: data) }
+    }
+
+    func enregistrerPreuveDepotAsync(colisId: UUID, data: Data) async {
+        guard colis.contains(where: { $0.id == colisId }) else { return }
+        guard let nouveauFichier = await PreuveDepotStorage.sauvegarderAsync(data: data, colisId: colisId) else {
             KargoHaptics.error()
             afficherBandeau("Impossible d'enregistrer cette photo.")
+            return
+        }
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else {
+            PreuveDepotStorage.supprimer(nomFichier: nouveauFichier)
             return
         }
         let ancienFichier = colis[i].preuveDepotFichier
@@ -1021,7 +1122,11 @@ final class KargoStore {
         KargoHaptics.success()
         afficherBandeau("Preuve de dépôt enregistrée.")
 
-        if let jpegData = PreuveDepotStorage.lireData(nomFichier: nouveauFichier) {
+        guard !estDemo else { return }
+        let jpegData = await Task.detached(priority: .utility) {
+            PreuveDepotStorage.lireData(nomFichier: nouveauFichier)
+        }.value
+        if let jpegData {
             Task {
                 do {
                     let res = try await client.uploadPreuve(
@@ -1038,13 +1143,14 @@ final class KargoStore {
                             nomFichier: ancienFichier
                         )
                     }
-                    if !estDemo {
-                        await synchroniserMultiAppareils(silencieux: true)
-                    }
+                    await synchroniserMultiAppareils(silencieux: true)
                 } catch TrackingClientError.unauthorized {
                     authErreur = true
+                } catch TrackingClientError.clientError {
+                    // Erreur 4xx définitive : ne pas mettre en file bloquante
                 } catch {
                     FileAttentePreuves.ajouter(OperationPreuveEnAttente(nature: .upload, nomFichier: nouveauFichier))
+                    rafraichirFilePreuves()
                 }
             }
         }
@@ -1132,9 +1238,15 @@ final class KargoStore {
     /// Rejoue les envois / suppressions de preuves échoués hors ligne.
     @discardableResult
     func rejouerFileAttentePreuves() async -> Bool {
-        defer { rafraichirFilePreuves() }
+        guard !repriseFilePreuvesEnCours else { return true }
+        repriseFilePreuvesEnCours = true
+        defer {
+            repriseFilePreuvesEnCours = false
+            rafraichirFilePreuves()
+        }
         let ops = FileAttentePreuves.charger()
         guard !ops.isEmpty else { return true }
+        var toutOk = true
         for op in ops {
             do {
                 switch op.nature {
@@ -1149,11 +1261,19 @@ final class KargoStore {
                     _ = try await client.supprimerPreuveServeur(baseURL: urlServeurActive ?? serveurURL, nomFichier: op.nomFichier)
                     FileAttentePreuves.retirer(op)
                 }
-            } catch {
+            } catch TrackingClientError.unauthorized {
+                authErreur = true
                 return false
+            } catch TrackingClientError.clientError {
+                // Erreur 4xx définitive : retire l'opération pour éviter un blocage en tête de file
+                FileAttentePreuves.retirer(op)
+                continue
+            } catch {
+                toutOk = false
+                continue
             }
         }
-        return true
+        return toutOk
     }
 
     func supprimerPreuveDepot(colisId: UUID) {
@@ -1170,7 +1290,7 @@ final class KargoStore {
         KargoHaptics.impact(.light)
         afficherBandeau("Preuve de dépôt supprimée.")
 
-        if let ancienFichier {
+        if let ancienFichier, !estDemo {
             Task {
                 do {
                     let res = try await client.supprimerPreuveServeur(
@@ -1182,12 +1302,13 @@ final class KargoStore {
                     authErreur = false
                 } catch TrackingClientError.unauthorized {
                     authErreur = true
+                } catch TrackingClientError.clientError {
+                    // Erreur 4xx définitive : ne pas mettre en file bloquante
                 } catch {
                     FileAttentePreuves.ajouter(OperationPreuveEnAttente(nature: .suppression, nomFichier: ancienFichier))
+                    rafraichirFilePreuves()
                 }
-                if !estDemo {
-                    await synchroniserMultiAppareils(silencieux: true)
-                }
+                await synchroniserMultiAppareils(silencieux: true)
             }
         }
     }

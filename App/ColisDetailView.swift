@@ -28,6 +28,8 @@ struct ColisDetailView: View {
     @State private var chargementIA = false
     @State private var detailIAOuvert = false
     @State private var historiqueComplet = false
+    @State private var preuveImage: UIImage?
+    @State private var preuvePleinEcranImage: UIImage?
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -490,9 +492,6 @@ struct ColisDetailView: View {
                 // Carte Retour / Colis d'origine & preuve de dépôt
                 let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
                 let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
-                let _ = store.preuvesRevision
-                let preuveImage = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier)
-
                 if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -800,12 +799,14 @@ struct ColisDetailView: View {
                 colisOrigineIdInitial: c.id
             )
         }
-        .task(id: c.preuveDepotFichier) {
+        .task(id: "\(c.preuveDepotFichier ?? "")-\(store.preuvesRevision)") {
             await store.assurerPreuveLocale(pour: c.preuveDepotFichier)
+            let loaded = await PreuveDepotStorage.chargerAsync(nomFichier: c.preuveDepotFichier)
+            preuveImage = loaded
+            preuvePleinEcranImage = loaded
         }
         .sheet(isPresented: $afficherPreuvePleinEcran) {
-            let _ = store.preuvesRevision
-            if let img = PreuveDepotStorage.charger(nomFichier: c.preuveDepotFichier) {
+            if let img = preuvePleinEcranImage ?? preuveImage {
                 NavigationStack {
                     ZStack {
                         Color.black.ignoresSafeArea()
@@ -831,7 +832,7 @@ struct ColisDetailView: View {
             guard let newItem else { return }
             Task {
                 if let data = try? await newItem.loadTransferable(type: Data.self) {
-                    store.enregistrerPreuveDepot(colisId: c.id, data: data)
+                    await store.enregistrerPreuveDepotAsync(colisId: c.id, data: data)
                 }
                 preuveSelection = nil
             }
@@ -954,7 +955,11 @@ struct ColisDetailView: View {
                     RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)).frame(height: 12)
                 }
                 .redacted(reason: .placeholder)
-                .phaseAnimator([0.45, 1.0]) { v, phase in v.opacity(phase) } animation: { _ in .easeInOut(duration: 0.9) }
+                .phaseAnimator(
+                    (reduceMotionDetail || KargoAnim.estEnTestUI) ? [1.0] : [0.45, 1.0]
+                ) { v, phase in v.opacity(phase) } animation: { _ in
+                    (reduceMotionDetail || KargoAnim.estEnTestUI) ? nil : .easeInOut(duration: 0.9)
+                }
             } else {
                 Text("Prédiction indisponible pour le moment.")
                     .font(.footnote)

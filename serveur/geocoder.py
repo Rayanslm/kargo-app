@@ -1,10 +1,13 @@
 """Géocodage Nominatim/OpenStreetMap haute précision (priorité adresse exacte pour points relais) + hubs logistiques."""
 from __future__ import annotations
+import fcntl
 import json
 import os
 import re
+import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from typing import Optional
 import requests
 
@@ -116,13 +119,53 @@ def _load_cache() -> None:
         _cache = {}
 
 
+@contextmanager
+def _file_flock(lock_path: str):
+    parent = os.path.dirname(os.path.abspath(lock_path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def _save_cache() -> None:
     try:
-        os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
-        tmp = CACHE_PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
-        os.replace(tmp, CACHE_PATH)
+        parent = os.path.dirname(os.path.abspath(CACHE_PATH)) or "."
+        os.makedirs(parent, exist_ok=True)
+        with _file_flock(CACHE_PATH + ".lock"):
+            merged = {}
+            if os.path.exists(CACHE_PATH):
+                try:
+                    with open(CACHE_PATH, "r", encoding="utf-8") as rf:
+                        disk = json.load(rf)
+                    if isinstance(disk, dict):
+                        merged.update(disk)
+                except Exception:
+                    pass
+            merged.update(_cache)
+            raw = json.dumps(merged, ensure_ascii=False).encode("utf-8")
+            tmp_path = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=parent, prefix=".tmp-", delete=False) as tf:
+                    tmp_path = tf.name
+                    tf.write(raw)
+                    tf.flush()
+                    os.fsync(tf.fileno())
+                os.chmod(tmp_path, 0o644)
+                os.replace(tmp_path, CACHE_PATH)
+                tmp_path = None
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
     except Exception:
         pass
 

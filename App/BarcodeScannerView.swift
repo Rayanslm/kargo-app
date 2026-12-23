@@ -121,24 +121,6 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
     }
 
     private func configure() {
-        guard let device = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else {
-            signalerErreur("Aucune caméra disponible sur cet appareil.")
-            return
-        }
-        captureDevice = device
-        session.addInput(input)
-
-        let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else {
-            signalerErreur("Impossible de lire les codes-barres.")
-            return
-        }
-        session.addOutput(output)
-        output.setMetadataObjectsDelegate(self, queue: .main)
-        output.metadataObjectTypes = [.qr, .code128, .code39, .ean13, .ean8, .pdf417, .dataMatrix]
-
         let preview = AVCaptureVideoPreviewLayer(session: session)
         preview.frame = view.layer.bounds
         preview.videoGravity = .resizeAspectFill
@@ -146,8 +128,38 @@ private final class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsD
         previewLayer = preview
 
         sessionQueue.async { [weak self] in
-            guard let self, !self.session.isRunning else { return }
-            self.session.startRunning()
+            guard let self else { return }
+            self.session.beginConfiguration()
+            var configured = false
+            defer {
+                self.session.commitConfiguration()
+                if configured && !self.session.isRunning {
+                    self.session.startRunning()
+                }
+            }
+            guard let device = AVCaptureDevice.default(for: .video),
+                  let input = try? AVCaptureDeviceInput(device: device),
+                  self.session.canAddInput(input) else {
+                self.signalerErreur("Aucune caméra disponible sur cet appareil.")
+                return
+            }
+            self.captureDevice = device
+            self.session.addInput(input)
+
+            let output = AVCaptureMetadataOutput()
+            guard self.session.canAddOutput(output) else {
+                self.signalerErreur("Impossible de lire les codes-barres.")
+                return
+            }
+            self.session.addOutput(output)
+            output.setMetadataObjectsDelegate(self, queue: .main)
+            let souhaites: [AVMetadataObject.ObjectType] = [.qr, .code128, .code39, .ean13, .ean8, .pdf417, .dataMatrix]
+            let disponibles = Set(output.availableMetadataObjectTypes)
+            let compatibles = souhaites.filter { disponibles.contains($0) }
+            if !compatibles.isEmpty {
+                output.metadataObjectTypes = compatibles
+            }
+            configured = true
         }
     }
 

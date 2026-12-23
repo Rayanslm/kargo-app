@@ -150,13 +150,13 @@ struct WidgetSnapshot: Codable {
 
     static func charger() -> WidgetSnapshot {
         if let gid = appGroupActif() {
-            if let defaults = UserDefaults(suiteName: gid),
-               let data = defaults.data(forKey: key),
+            if let fileURL = snapshotFileURL(for: gid),
+               let data = try? Data(contentsOf: fileURL),
                let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
                 return snap
             }
-            if let fileURL = snapshotFileURL(for: gid),
-               let data = try? Data(contentsOf: fileURL),
+            if let defaults = UserDefaults(suiteName: gid),
+               let data = defaults.data(forKey: key),
                let snap = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
                 return snap
             }

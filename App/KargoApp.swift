@@ -49,13 +49,52 @@ final class KargoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
                 return
             }
             KargoApp.planifierRefreshArrierePlan()
+            final class RefreshCompletionBox: @unchecked Sendable {
+                private let lock = NSLock()
+                private var expired = false
+                private var completed = false
+                private let task: BGAppRefreshTask
+
+                init(task: BGAppRefreshTask) { self.task = task }
+
+                func markExpired() {
+                    var shouldComplete = false
+                    lock.lock()
+                    expired = true
+                    if !completed {
+                        completed = true
+                        shouldComplete = true
+                    }
+                    lock.unlock()
+                    if shouldComplete {
+                        task.setTaskCompleted(success: false)
+                    }
+                }
+
+                func finish(cancelled: Bool) {
+                    var shouldComplete = false
+                    var success = false
+                    lock.lock()
+                    if !completed {
+                        completed = true
+                        shouldComplete = true
+                        success = !expired && !cancelled
+                    }
+                    lock.unlock()
+                    if shouldComplete {
+                        task.setTaskCompleted(success: success)
+                    }
+                }
+            }
+            let completion = RefreshCompletionBox(task: refreshTask)
             let work = Task { @MainActor in
                 let store = KargoStore.shared
                 await store.rafraichirTout(silencieux: true)
-                refreshTask.setTaskCompleted(success: true)
+                completion.finish(cancelled: Task.isCancelled)
             }
             refreshTask.expirationHandler = {
                 work.cancel()
+                completion.markExpired()
             }
         }
     }
@@ -117,6 +156,7 @@ struct KargoApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
+                        store.flusherSauvegarde()
                         Self.planifierRefreshArrierePlan()
                     } else if phase == .active {
                         LiveActivityManager.shared.rafraichirEtat()

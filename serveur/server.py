@@ -10,6 +10,9 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+PARIS_TZ = ZoneInfo("Europe/Paris")
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 from urllib.parse import unquote
@@ -46,7 +49,7 @@ _EXCEPTION_RX = re.compile(
     r"échec(?:\s+de\s+livraison)?|echec(?:\s+de\s+livraison)?|"
     r"livraison\s+report[eé]e|report[eé]e?|"
     r"tentative\s+de\s+livraison|delivery\s+attempt|"
-    r"non[\s\-]+livr[eé]e?|non[\s\-]+distribu[eé]e?|undelivered|not\s+delivered|unable\s+to\s+deliver|impossible\s+de\s+livrer|"
+    r"non[\s\-]+(?:encore[\s\-]+)?livr[eé]e?|pas[\s\-]+(?:encore[\s\-]+)?livr[eé]e?|non[\s\-]+distribu[eé]e?|pas[\s\-]+distribu[eé]e?|undelivered|not\s+delivered|unable\s+to\s+deliver|impossible\s+de\s+livrer|"
     r"retour(?:n[eé]e?)?\s+(?:[àa]\s+l['’]exp[eé]diteur|envoyeur)|return(?:ed)?\s+to\s+sender|"
     r"refus[eé]e?|refused|failed|failure|"
     r"adresse\s+incompl[eè]te|adresse\s+erron[eé]e|insufficient\s+address|wrong\s+address|"
@@ -175,18 +178,35 @@ _TRACK17_CARRIER_CODES: dict[str, int] = {
 }
 
 
+_NEGATED_DELIVERED_RX = re.compile(
+    r"(?<!\w)(?:non|pas|jamais|not|unable\s+to|impossible\s+de|[eé]chec\s+de)\s+(?:encore\s+)?(?:livr[eé]e?s?|delivered|distribu[eé]e?)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _paris_iso(date_str: str, time_str: str = "12:00:00") -> str:
+    try:
+        t_clean = time_str if len(time_str.split(":")) >= 3 else f"{time_str}:00"
+        dt = datetime.fromisoformat(f"{date_str}T{t_clean}")
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=PARIS_TZ)
+        return dt.isoformat()
+    except Exception:
+        return datetime.now(timezone.utc).isoformat()
+
+
 def _classify_status(text: str) -> tuple[str, float]:
     t = (text or "").strip()
     if not t:
         return ("in_transit", 0.40)
     if _EXCEPTION_RX.search(t):
         return ("exception", 0.55)
+    if _DELIVERED_RX.search(t) and not _NEGATED_DELIVERED_RX.search(t):
+        return ("delivered", 1.0)
     if _OUT_FOR_DELIVERY_RX.search(t):
         return ("out_for_delivery", 0.85)
     if _PRE_ADVICE_RX.search(t):
         return ("ordered", 0.14)
-    if _DELIVERED_RX.search(t):
-        return ("delivered", 1.0)
     if _CUSTOMS_RX.search(t):
         return ("in_transit", 0.65)
     if _IN_TRANSIT_RX.search(t):
@@ -234,7 +254,7 @@ def _enrich_gmail_pickup_coords(parcels: list[dict]) -> list[dict]:
 def _track_cainiao(num: str) -> Optional[dict]:
     try:
         r = _session.get(
-            f"https://global.cainiao.com/global/detail.json?mailNos={num}&lang=en-US",
+            f"https://global.cainiao.com/global/detail.json?mailNos={num}&lang=fr-FR&language=fr-FR",
             headers={"User-Agent": UA, "Accept": "application/json", "Referer": "https://global.cainiao.com/"},
             timeout=8,
         )
@@ -248,18 +268,28 @@ def _track_cainiao(num: str) -> Optional[dict]:
         if not raw_events:
             return None
         events = []
-        for item in raw_events[:25]:
-            desc = item.get("desc") or item.get("standerdDesc") or ""
+        dest_c = (m.get("destCountry") or "").strip()
+        orig_c = (m.get("originCountry") or "").strip()
+        imp_idx = next((i for i, it in enumerate(raw_events) if "import" in ((it.get("standerdDesc") or "") + (it.get("desc") or "")).lower()), None)
+        for idx, item in enumerate(raw_events[:25]):
+            std = item.get("standerdDesc") or ""
+            desc = std or item.get("desc") or ""
             loc = ""
             m_loc = re.search(r"\[([^\]]{2,40})\]", desc)
             if m_loc:
-                loc = m_loc.group(1)
+                loc = m_loc.group(1).strip()
+                desc = (desc[:m_loc.start()] + desc[m_loc.end():]).strip() or desc
+                country = dest_c if (imp_idx is not None and idx < imp_idx) else orig_c
+                if country and country.lower() not in loc.lower():
+                    loc = f"{loc.title()}, {country}"
             elif item.get("city"):
                 loc = item["city"]
             ts = item.get("time")
             iso = datetime.now(timezone.utc).isoformat()
-            if isinstance(ts, (int, float)) and ts > 1000000000:
-                iso = datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc).isoformat()
+            if isinstance(ts, (int, float)) and ts > 0:
+                secs = ts / 1000.0 if ts > 1e11 else float(ts)
+                if secs > 1e9:
+                    iso = datetime.fromtimestamp(secs, tz=timezone.utc).isoformat()
             elif isinstance(item.get("timeStr"), str):
                 iso = item["timeStr"]
             st, _ = _classify_status(desc)
@@ -295,7 +325,7 @@ def _track_bpost(num: str) -> Optional[dict]:
             loc = ((ev.get("location") or {}).get("locationName") or "").strip()
             d = ev.get("date") or ""
             t = ev.get("hour") or "00:00:00"
-            iso = f"{d}T{t}+01:00" if d else datetime.now(timezone.utc).isoformat()
+            iso = _paris_iso(d, t) if d else datetime.now(timezone.utc).isoformat()
             st, _ = _classify_status(label)
             events.append({"date": iso, "title": label[:90], "description": label, "location": loc, "status": st})
         if not events:
@@ -517,7 +547,7 @@ def _track_chronopost(num: str) -> Optional[dict]:
                 m_dt = re.search(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}):(\d{2}))?", date_str)
                 if m_dt:
                     dd, mm, yyyy, hh, mi = m_dt.group(1), m_dt.group(2), m_dt.group(3), m_dt.group(4) or "12", m_dt.group(5) or "00"
-                    iso = f"{yyyy}-{mm}-{dd}T{hh}:{mi}:00+01:00"
+                    iso = _paris_iso(f"{yyyy}-{mm}-{dd}", f"{hh}:{mi}:00")
                 st, _ = _classify_status(label)
                 events.append({"date": iso, "title": label[:90], "description": label, "location": loc[:80], "status": st})
         if not events:
@@ -549,7 +579,7 @@ def _track_gls(num: str) -> Optional[dict]:
             loc = ((ev.get("address") or {}).get("city") or "").strip()
             d = ev.get("date") or ""
             t = ev.get("time") or "12:00:00"
-            iso = f"{d}T{t}+01:00" if d else datetime.now(timezone.utc).isoformat()
+            iso = _paris_iso(d, t) if d else datetime.now(timezone.utc).isoformat()
             st, _ = _classify_status(label)
             events.append({"date": iso, "title": label[:90], "description": label, "location": loc, "status": st})
         top_st, prog = _classify_status(events[0]["title"])
@@ -653,6 +683,17 @@ def track_parcel(raw_number: str, carrier_id: Optional[str] = None, force: bool 
     elif cid == "vintedgo":
         live = _track_vintedgo(num)
 
+    if not live and cid == "other":
+        # Sonde active : on interroge les principaux trackers et on adopte le premier qui répond avec des événements réels
+        for probe_cid, probe in (("cainiao", _track_cainiao), ("laposte", _track_laposte_api)):
+            try:
+                live = probe(num)
+            except Exception:
+                live = None
+            if live and live.get("events"):
+                carrier = get_carrier(probe_cid); cid = probe_cid; url = tracking_url(num, cid)
+                break
+            live = None
     if not live:
         live = _track_17track(num, cid)
 
@@ -723,20 +764,26 @@ class KargoHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, code: int, payload: dict) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def _send_bytes(self, code: int, body: bytes, content_type: str = "application/octet-stream") -> None:
-        self.send_response(code)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def _read_raw_body(self, max_bytes: int = sync_store.MAX_PROOF_BYTES) -> bytes:
         raw_len = self.headers.get("Content-Length")
@@ -839,6 +886,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_bytes(200, data, "image/jpeg")
             else:
                 self._send_json(404, {"error": "Not found"})
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as exc:
             self._send_json(500, {"error": str(exc)[:200]})
 
@@ -851,9 +900,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._handle_proof_upload(proof_name)
                 return
 
-            data = self._read_json()
-
             if path == "/auth/configure":
+                data = self._read_json()
                 code, resp = security.configure_auth(
                     action=data.get("action") or "",
                     token=data.get("token"),
@@ -864,6 +912,8 @@ class KargoHandler(BaseHTTPRequestHandler):
 
             if not self._require_auth():
                 return
+
+            data = self._read_json()
 
             if path == "/ai/predict":
                 colis = data.get("colis") if isinstance(data.get("colis"), dict) else data
@@ -936,6 +986,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
             else:
                 self._send_json(404, {"error": "Not found"})
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except ValueError as ve:
             self._send_json(400, {"error": str(ve)})
         except Exception as exc:
@@ -951,6 +1003,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._handle_proof_upload(proof_name)
                 return
             self._send_json(404, {"error": "Not found"})
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as exc:
             traceback.print_exc()
             self._send_json(500, {"error": str(exc)[:200]})
@@ -970,6 +1024,8 @@ class KargoHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": str(ve)})
                 return
             self._send_json(404, {"error": "Not found"})
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as exc:
             traceback.print_exc()
             self._send_json(500, {"error": str(exc)[:200]})

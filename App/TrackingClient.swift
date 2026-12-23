@@ -133,12 +133,14 @@ struct GmailSyncResponse: Decodable {
 enum TrackingClientError: LocalizedError {
     case badURL
     case unauthorized
+    case clientError(statusCode: Int, message: String)
     case serverError(String)
 
     var errorDescription: String? {
         switch self {
         case .badURL: return "Adresse du serveur invalide."
         case .unauthorized: return "Jeton Bearer requis ou invalide. Vérifie Réglages › Sécurité du serveur."
+        case .clientError(_, let msg): return msg
         case .serverError(let msg): return msg
         }
     }
@@ -176,10 +178,10 @@ actor TrackingClient {
             if let str = try? container.decode(String.self) {
                 return Self.parseDate(str)
             }
-            if let num = try? container.decode(Double.self) {
+            if let num = try? container.decode(Double.self), num.isFinite {
                 return Date(timeIntervalSinceReferenceDate: num)
             }
-            return Date()
+            return .distantPast
         }
         return dec
     }
@@ -191,15 +193,19 @@ actor TrackingClient {
 
     private func candidateBases(primary: String) -> [String] {
         let p = cleanBase(primary)
-        var list: [String] = []
-        if !p.isEmpty { list.append(p) }
-        for alt in [Self.defaultServerURL, Self.lanServerURL] {
-            let c = cleanBase(alt)
-            if !list.contains(c) {
-                list.append(c)
+        let def = cleanBase(Self.defaultServerURL)
+        let lan = cleanBase(Self.lanServerURL)
+        guard !p.isEmpty else { return [def, lan] }
+        // N'autorise le fallback LAN/Tailscale que pour le serveur par défaut
+        // afin de ne jamais envoyer le jeton Bearer vers un autre hôte si l'utilisateur a configuré un serveur personnalisé.
+        if p == def || p == lan {
+            var list: [String] = [p]
+            for alt in [def, lan] where !list.contains(alt) {
+                list.append(alt)
             }
+            return list
         }
-        return list
+        return [p]
     }
 
     private func makeURL(_ base: String, path: String) throws -> URL {
@@ -238,7 +244,7 @@ actor TrackingClient {
                 return (value, candidate)
             } catch let err as TrackingClientError {
                 switch err {
-                case .serverError, .unauthorized:
+                case .serverError, .clientError, .unauthorized:
                     throw err
                 case .badURL:
                     lastError = err
@@ -251,17 +257,21 @@ actor TrackingClient {
     }
 
     static func parseDate(_ raw: String) -> Date {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .distantPast }
         let iso1 = ISO8601DateFormatter()
         iso1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = iso1.date(from: raw) { return d }
+        if let d = iso1.date(from: trimmed) { return d }
         let iso2 = ISO8601DateFormatter()
-        if let d = iso2.date(from: raw) { return d }
+        if let d = iso2.date(from: trimmed) { return d }
         let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
         df.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let d = df.date(from: raw) { return d }
+        if let d = df.date(from: trimmed) { return d }
         df.dateFormat = "yyyy-MM-dd"
-        if let d = df.date(from: raw) { return d }
-        return Date()
+        if let d = df.date(from: trimmed) { return d }
+        return .distantPast
     }
 
     static func classifyCainiaoText(_ desc: String) -> StatutColis {
@@ -275,6 +285,16 @@ actor TrackingClient {
             || lower.contains("reporté") || lower.contains("held") {
             return .exception
         }
+        if lower.contains("non livr") || lower.contains("non-livr")
+            || lower.contains("pas livr") || lower.contains("pas encore livr")
+            || lower.contains("non distribu") || lower.contains("impossible de livrer") {
+            return .exception
+        }
+        if lower.contains("successfully delivered") || lower.contains("delivered to recipient")
+            || lower.range(of: "\\bdelivered\\b", options: .regularExpression) != nil
+            || lower.range(of: "\\blivr[eé]e?s?\\b", options: .regularExpression) != nil {
+            return .delivered
+        }
         if lower.contains("out for delivery") || lower.contains("with courier")
             || lower.contains("ready for pickup") || lower.contains("awaiting pickup")
             || lower.contains("available for pickup") || lower.contains("locker")
@@ -286,11 +306,6 @@ actor TrackingClient {
             || lower.contains("pre-advice") || lower.contains("données reçues")
             || lower.contains("label created") {
             return .ordered
-        }
-        if lower.contains("successfully delivered") || lower.contains("delivered to recipient")
-            || lower.range(of: "\\bdelivered\\b", options: .regularExpression) != nil
-            || lower.range(of: "\\blivr[eé]e?\\b", options: .regularExpression) != nil {
-            return .delivered
         }
         if lower.contains("shipped") || lower.contains("picked up")
             || lower.contains("accepted") || lower.contains("dispatched")
@@ -497,7 +512,11 @@ actor TrackingClient {
             guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
             if http.statusCode == 401 { throw TrackingClientError.unauthorized }
             guard http.statusCode == 200 else {
-                throw TrackingClientError.serverError(decodeError(respData, fallback: "Envoi de la preuve impossible."))
+                let msg = decodeError(respData, fallback: "Envoi de la preuve impossible.")
+                if (400..<500).contains(http.statusCode), http.statusCode != 408, http.statusCode != 429 {
+                    throw TrackingClientError.clientError(statusCode: http.statusCode, message: msg)
+                }
+                throw TrackingClientError.serverError(msg)
             }
             return true
         }
@@ -529,7 +548,11 @@ actor TrackingClient {
             if http.statusCode == 401 { throw TrackingClientError.unauthorized }
             if http.statusCode == 404 { return true }
             guard http.statusCode == 200 else {
-                throw TrackingClientError.serverError(decodeError(respData, fallback: "Suppression distante de la preuve impossible."))
+                let msg = decodeError(respData, fallback: "Suppression distante de la preuve impossible.")
+                if (400..<500).contains(http.statusCode), http.statusCode != 408, http.statusCode != 429 {
+                    throw TrackingClientError.clientError(statusCode: http.statusCode, message: msg)
+                }
+                throw TrackingClientError.serverError(msg)
             }
             return true
         }
@@ -633,7 +656,10 @@ actor TrackingClient {
 
     /// Fallback direct Cainiao quand le mini-PC est hors ligne.
     func trackCainiaoDirect(number: String) async -> [EtapeColis] {
-        guard let url = URL(string: "https://global.cainiao.com/global/detail.json?mailNos=\(number)&lang=en-US") else {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+#")
+        guard let encoded = number.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: "https://global.cainiao.com/global/detail.json?mailNos=\(encoded)&lang=fr-FR&language=fr-FR") else {
             return []
         }
         var req = URLRequest(url: url)
@@ -647,10 +673,19 @@ actor TrackingClient {
             return []
         }
         return list.prefix(20).compactMap { item in
-            let desc = (item["desc"] as? String) ?? (item["standerdDesc"] as? String) ?? ""
+            let desc = (item["standerdDesc"] as? String) ?? (item["desc"] as? String) ?? ""
             guard !desc.isEmpty else { return nil }
-            let ms = (item["time"] as? Double) ?? 0
-            let date = ms > 1_000_000_000 ? Date(timeIntervalSince1970: ms / 1000.0) : Date()
+            let ts = (item["time"] as? Double) ?? 0
+            let date: Date
+            if ts > 1e11 {
+                date = Date(timeIntervalSince1970: ts / 1000.0)
+            } else if ts > 1e9 {
+                date = Date(timeIntervalSince1970: ts)
+            } else if let str = item["timeStr"] as? String {
+                date = Self.parseDate(str)
+            } else {
+                date = .distantPast
+            }
             let st = Self.classifyCainiaoText(desc)
             return EtapeColis(date: date, titre: String(desc.prefix(80)), detail: desc, lieu: (item["city"] as? String) ?? "", statut: st)
         }

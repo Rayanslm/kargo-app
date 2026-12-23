@@ -67,6 +67,7 @@ struct RacineView: View {
             captureFeuille = "transporteurs"
         case "detail":
             onglet = 0
+            try? await Task.sleep(for: .milliseconds(800))
             if let premier = store.colisActifs.first ?? store.colis.first {
                 store.colisSelectionnePourDetail = premier.id
             }

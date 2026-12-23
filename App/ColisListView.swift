@@ -129,13 +129,20 @@ struct ColisListView: View {
             GmailImportPreviewSheet(candidats: gmailCandidats, scannedCount: gmailScanned)
         }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
-            if let id = newValue {
-                if sizeClass == .regular {
-                    splitSelectionId = id
-                } else {
-                    navigationId = id
-                }
+            guard let id = newValue else { return }
+            if sizeClass == .regular {
+                splitSelectionId = id
                 store.colisSelectionnePourDetail = nil
+            } else {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    if store.colis.contains(where: { $0.id == id }) {
+                        navigationId = id
+                    }
+                    if store.colisSelectionnePourDetail == id {
+                        store.colisSelectionnePourDetail = nil
+                    }
+                }
             }
         }
     }

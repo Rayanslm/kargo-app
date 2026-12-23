@@ -2,18 +2,22 @@
 from __future__ import annotations
 import email
 import email.utils
+import fcntl
 import html as html_lib
 import imaplib
 import json
 import os
 import re
+import tempfile
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 from cryptography.fernet import Fernet
 
-from carriers import detect_carrier, get_carrier, normalize_number, tracking_url
+from carriers import detect_carrier, get_carrier, normalize_number, tracking_url, infer_carrier_from_context
 
 KEY_PATH = os.environ.get("KARGO_SECRET_KEY", "/opt/kargo-server/secret.key")
 STORE_PATH = os.environ.get("KARGO_GMAIL_STORE", "/var/lib/kargo-server/gmail.json")
@@ -374,23 +378,57 @@ def _mask_email(addr: str) -> str:
     return f"{masked}@{dom}"
 
 
-def _load_store() -> dict:
-    if not os.path.exists(STORE_PATH):
-        return {}
+_store_lock = threading.Lock()
+
+
+@contextmanager
+def _file_flock(lock_path: str):
+    parent = os.path.dirname(os.path.abspath(lock_path)) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        with open(STORE_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _load_store() -> dict:
+    with _store_lock, _file_flock(STORE_PATH + ".lock"):
+        if not os.path.exists(STORE_PATH):
+            return {}
+        try:
+            with open(STORE_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
 
 
 def _save_store(data: dict) -> None:
-    os.makedirs(os.path.dirname(STORE_PATH), exist_ok=True)
-    tmp = STORE_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, STORE_PATH)
+    parent = os.path.dirname(os.path.abspath(STORE_PATH)) or "."
+    os.makedirs(parent, exist_ok=True)
+    raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    with _store_lock, _file_flock(STORE_PATH + ".lock"):
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=parent, prefix=".tmp-", delete=False) as tf:
+                tmp_path = tf.name
+                tf.write(raw)
+                tf.flush()
+                os.fsync(tf.fileno())
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, STORE_PATH)
+            tmp_path = None
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
 
 def _decode_str(value: Optional[str]) -> str:
@@ -577,11 +615,24 @@ def _find_text_part_ids_from_bodystructure(raw_struct: str) -> list[str]:
     return part_ids[:6]
 
 
-def infer_merchant(sender: str, subject: str) -> str:
-    hay = f"{sender} {subject}".lower()
-    for key, label in MERCHANT_DOMAINS.items():
-        if key in hay:
+_MERCHANT_DOMAIN_RX: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(rf"(?<!\w){re.escape(k)}(?!\w)", re.IGNORECASE), label)
+    for k, label in MERCHANT_DOMAINS.items()
+]
+
+
+def _matches_merchant_domain(text: str) -> Optional[str]:
+    for rx, label in _MERCHANT_DOMAIN_RX:
+        if rx.search(text):
             return label
+    return None
+
+
+def infer_merchant(sender: str, subject: str) -> str:
+    hay = f"{sender} {subject}"
+    matched = _matches_merchant_domain(hay)
+    if matched:
+        return matched
     m = re.match(r'\s*"?([^"<]+)"?\s*<', sender or "")
     if m:
         name = m.group(1).strip()
@@ -724,43 +775,17 @@ def _search_candidate_ids(imap: imaplib.IMAP4_SSL, days: int) -> list[bytes]:
 
 
 def _fetch_message_text_and_links(imap: imaplib.IMAP4_SSL, msg_id: bytes) -> tuple[str, list[str]]:
-    try:
-        bs_status, bs_data = imap.fetch(msg_id, "(BODYSTRUCTURE)")
-        if bs_status == "OK" and bs_data:
-            raw_bs = b""
-            for item in bs_data:
-                if isinstance(item, bytes):
-                    raw_bs += item
-                elif isinstance(item, tuple):
-                    raw_bs += item[0]
-            part_ids = _find_text_part_ids_from_bodystructure(raw_bs.decode("latin-1", errors="replace"))
-            if part_ids:
-                query = "(" + " ".join(f"BODY.PEEK[{pid}]" for pid in part_ids) + ")"
-                f_status, f_data = imap.fetch(msg_id, query)
-                if f_status == "OK" and f_data:
-                    texts: list[str] = []
-                    links: list[str] = []
-                    for item in f_data:
-                        if not isinstance(item, tuple) or len(item) < 2:
-                            continue
-                        raw_part = item[1]
-                        if not raw_part:
-                            continue
-                        txt = _decode_bytes(raw_part, "utf-8")
-                        if "<html" in txt.lower() or "<a " in txt.lower() or "<div" in txt.lower() or "<table" in txt.lower():
-                            cleaned, part_links = _clean_html_preserving_links(txt)
-                            texts.append(cleaned)
-                            links.extend(part_links)
-                        else:
-                            texts.append(html_lib.unescape(txt))
-                    return re.sub(r"\s+", " ", "\n".join(texts))[:20000], links
-    except Exception:
-        pass
-
-    f_status, f_data = imap.fetch(msg_id, "(RFC822)")
-    if f_status != "OK" or not f_data or not isinstance(f_data[0], tuple):
+    f_status, f_data = imap.fetch(msg_id, "(BODY.PEEK[])")
+    if f_status != "OK" or not f_data:
         return "", []
-    msg = email.message_from_bytes(f_data[0][1])
+    raw_msg = None
+    for item in f_data:
+        if isinstance(item, tuple) and len(item) >= 2 and item[1]:
+            raw_msg = item[1]
+            break
+    if not raw_msg:
+        return "", []
+    msg = email.message_from_bytes(raw_msg)
     return _extract_body_and_links(msg)
 
 
@@ -816,7 +841,7 @@ def sync_gmail(days: int = 45) -> dict:
                 date_hdr = header_msg.get("Date") or ""
                 if is_excluded_delivery(sender, subject):
                     continue
-                is_merchant = any(k in f"{sender} {subject}".lower() for k in MERCHANT_DOMAINS)
+                is_merchant = _matches_merchant_domain(f"{sender} {subject}") is not None
                 is_shipping = bool(SUBJECT_SHIPPING_WORDS.search(subject))
                 if not (is_merchant or is_shipping):
                     continue
@@ -862,6 +887,10 @@ def sync_gmail(days: int = 45) -> dict:
                 carrier = detect_carrier(code)
                 if forced_carrier and carrier["id"] == "other":
                     carrier = get_carrier(forced_carrier)
+                if carrier["id"] == "other":
+                    hint = infer_carrier_from_context(f"{sender} {subject} {haystack}")
+                    if hint:
+                        carrier = get_carrier(hint)
                 if carrier["id"] == "other" and not is_shipping:
                     return
                 found[code] = {
