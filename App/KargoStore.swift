@@ -46,6 +46,7 @@ final class KargoStore {
     private var preuvesEnTelechargement: Set<String> = []
     private var repriseFilePreuvesEnCours = false
     private var sauvegardeDebouncedTask: Task<Void, Never>?
+    private let storeWriter = SerialStoreWriter()
     private var widgetReloadDebouncedTask: Task<Void, Never>?
     private var storeCorrompu = false
     private let fileURL: URL
@@ -148,7 +149,7 @@ final class KargoStore {
         sauvegardeDebouncedTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard let self, !Task.isCancelled else { return }
-            await self.ecrireDisqueEnArrierePlan()
+            self.ecrireDisqueEnArrierePlan()
         }
     }
 
@@ -159,24 +160,25 @@ final class KargoStore {
         ecrireDisqueMaintenant(reloadWidgetImmediat: true)
     }
 
-    private func ecrireDisqueEnArrierePlan() async {
+    private func ecrireDisqueEnArrierePlan() {
         let snapshot = colis
         let destination = fileURL
-        await Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: destination, options: .atomic)
-            }
-        }.value
-        guard !Task.isCancelled else { return }
+        let version = storeWriter.nextVersion()
+        storeWriter.enqueue(version: version, to: destination) {
+            try? JSONEncoder().encode(snapshot)
+        }
         HistoriquePredictionsIA.mesurerLivraisons(snapshot)
         synchroniserWidget(reloadImmediat: false)
     }
 
     private func ecrireDisqueMaintenant(reloadWidgetImmediat: Bool = false) {
-        if let data = try? JSONEncoder().encode(colis) {
-            try? data.write(to: fileURL, options: .atomic)
+        let snapshot = colis
+        let destination = fileURL
+        let version = storeWriter.nextVersion()
+        storeWriter.flush(version: version, to: destination) {
+            try? JSONEncoder().encode(snapshot)
         }
-        HistoriquePredictionsIA.mesurerLivraisons(colis)
+        HistoriquePredictionsIA.mesurerLivraisons(snapshot)
         synchroniserWidget(reloadImmediat: reloadWidgetImmediat)
     }
 

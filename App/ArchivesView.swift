@@ -103,6 +103,7 @@ struct ArchivesView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .listSectionSpacing(16)
             }
         }
         .navigationTitle("Archives")
@@ -144,9 +145,9 @@ struct ArchivesView: View {
     private func contenuLigneArchive(_ item: Colis) -> some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: KargoRayon.tuile, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(item.statut.couleur.opacity(0.14))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 36, height: 36)
                 Image(systemName: item.statut.symbole)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(item.statut.couleur)
@@ -169,7 +170,7 @@ struct ArchivesView: View {
             Spacer(minLength: 4)
             StatutBadge(statut: item.statut)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 8)
     }
 }
 

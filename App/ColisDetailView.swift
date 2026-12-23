@@ -32,6 +32,9 @@ struct ColisDetailView: View {
     @State private var chargementIA = false
     @State private var detailIAOuvert = false
     @State private var historiqueComplet = false
+    @State private var predictionOuverte = false
+    @State private var informationsOuvertes = false
+    @State private var retourOuvert = false
     @State private var preuveImage: UIImage?
     @State private var preuvePleinEcranImage: UIImage?
 
@@ -137,7 +140,7 @@ struct ColisDetailView: View {
                         if let countdown = c.compteAReboursETA {
                             Label(countdown, systemImage: "clock.fill")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(c.statut.couleur)
+                                .foregroundStyle(.primary)
                         } else if let duree = c.dureeDepuisExpedition {
                             Label(duree, systemImage: "calendar")
                                 .font(.caption.weight(.medium))
@@ -327,7 +330,7 @@ struct ColisDetailView: View {
                     Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
                         if route.count >= 2 {
                             MapPolyline(coordinates: route)
-                                .stroke(c.statut.couleur, style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round, dash: [8, 6]))
+                                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round, dash: [8, 6]))
                         }
                         ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
                             if idx < route.count - 1 {
@@ -356,7 +359,7 @@ struct ColisDetailView: View {
                             }
                         }
                     }
-                    .frame(height: 210)
+                    .frame(height: 180)
                     .clipShape(.rect(cornerRadius: KargoRayon.primaire, style: .continuous))
                     .overlay(alignment: .topTrailing) {
                         VStack(spacing: 8) {
@@ -399,10 +402,14 @@ struct ColisDetailView: View {
 
                 } // fin Localisation
 
-                // Prédiction IA (Gemini)
+                // Prédiction (repliée par défaut)
                 if c.estActif {
-                    Section("Prédiction IA") {
-                        carteIA(c)
+                    Section {
+                        DisclosureGroup("Prédiction", isExpanded: $predictionOuverte) {
+                            carteIA(c)
+                                .padding(.top, 8)
+                        }
+                        .font(.body.weight(.medium))
                     }
                 }
 
@@ -458,8 +465,9 @@ struct ColisDetailView: View {
                     }
                 }
 
-                // Numéro de suivi & info
-                Section("Informations") {
+                // Informations (repliée par défaut)
+                Section {
+                DisclosureGroup("Informations", isExpanded: $informationsOuvertes) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -494,7 +502,9 @@ struct ColisDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.top, 8)
+                }
+                .font(.body.weight(.medium))
                 }
 
                 // Délai légal de rétractation (14 jours)
@@ -535,7 +545,8 @@ struct ColisDetailView: View {
                 let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
                 let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
                 if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
-                    Section(c.estRetour ? "Colis retour" : "Retours & preuve de dépôt") {
+                    Section {
+                    DisclosureGroup("Retour", isExpanded: $retourOuvert) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Label(
@@ -668,7 +679,9 @@ struct ColisDetailView: View {
                             .buttonStyle(.glass)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.top, 8)
+                    }
+                    .font(.body.weight(.medium))
                     }
                 }
 
@@ -691,11 +704,11 @@ struct ColisDetailView: View {
                             VStack(spacing: 4) {
                                 ZStack {
                                     Circle()
-                                        .fill(idx == 0 ? ev.statut.couleur : ev.statut.couleur.opacity(0.16))
+                                        .fill(idx == 0 ? Color.accentColor : Color.primary.opacity(0.10))
                                         .frame(width: 24, height: 24)
                                     Image(systemName: ev.statut.symbole)
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
+                                        .foregroundStyle(idx == 0 ? .white : .secondary)
                                 }
                                 if idx < visibles.count - 1 {
                                     Rectangle()
@@ -724,7 +737,7 @@ struct ColisDetailView: View {
                                 if !ev.lieu.isEmpty {
                                     Label(ev.lieu, systemImage: "mappin")
                                         .font(.caption2.weight(.medium))
-                                        .foregroundStyle(idx == 0 ? ev.statut.couleur : .secondary)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -749,6 +762,7 @@ struct ColisDetailView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(16)
             .task(id: defilerEnBasCapture) {
                 guard defilerEnBasCapture else { return }
                 try? await Task.sleep(for: .milliseconds(900))

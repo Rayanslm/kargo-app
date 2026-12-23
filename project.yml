@@ -117,6 +117,7 @@ targets:
       - Shared/BlocageColis.swift
       - Shared/Colis.swift
       - Shared/Formatters.swift
+      - Shared/SerialStoreWriter.swift
       - Shared/Transporteur.swift
     settings:
       base:

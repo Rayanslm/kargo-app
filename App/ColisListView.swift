@@ -120,7 +120,7 @@ struct ColisListView: View {
                         ContentUnavailableView(
                             "Sélectionne un colis",
                             systemImage: "shippingbox.fill",
-                            description: Text("Choisis un colis dans la liste pour afficher le suivi, le point relais et l'historique détaillé.")
+                            description: Text("Choisis un colis dans la liste pour voir son suivi.")
                         )
                     }
                 }
@@ -180,8 +180,14 @@ struct ColisListView: View {
         return args[i + 1] == "detail-bas"
     }
 
+    private var estCaptureAccueilBas: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "--screenshot-tab"), i + 1 < args.count else { return false }
+        return args[i + 1] == "accueil-bas"
+    }
+
     private var aBannieres: Bool {
-        store.authErreur || store.nbIncidents > 0 || nbRetractationUrgents > 0
+        store.authErreur || store.serveurEnLigne == false || store.nbIncidents > 0 || nbRetractationUrgents > 0
     }
 
     private var filtreActif: Bool {
@@ -193,10 +199,10 @@ struct ColisListView: View {
             if liste.isEmpty && !aBannieres {
                 // ContentUnavailableView hors List : le bouton prominent garde son icône « + » blanche nette.
                 ContentUnavailableView {
-                    Label("Aucun colis ici", systemImage: "shippingbox")
+                    Label("Aucun colis en cours", systemImage: "shippingbox")
                 } description: {
                     Text(filtre == .enCours
-                         ? "Ajoute un numéro de suivi ou synchronise ta boîte Gmail."
+                         ? "Ajoute un numéro de suivi ou synchronise Gmail."
                          : "Aucun colis ne correspond au filtre « \(filtre.rawValue) ».")
                 } actions: {
                     if filtre != .enCours {
@@ -218,7 +224,31 @@ struct ColisListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
             } else {
+                ScrollViewReader { proxy in
                 List {
+                    if store.serveurEnLigne == false && !store.authErreur {
+                        Section {
+                            HStack(spacing: 12) {
+                                Image(systemName: "wifi.exclamationmark")
+                                    .foregroundStyle(KargoPalette.ambre)
+                                Text("Serveur injoignable")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Button("Réessayer") {
+                                    KargoHaptics.selection()
+                                    Task {
+                                        await store.verifierServeur(synchroAuto: true)
+                                        await store.rafraichirTout()
+                                    }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.borderless)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+
                     if store.authErreur {
                         Section {
                             Button {
@@ -323,12 +353,26 @@ struct ColisListView: View {
                                 .font(.caption.weight(.semibold))
                             }
                         }
+                        .id("accueil-bas")
                     }
                 }
                 .listStyle(.insetGrouped)
+                .listSectionSpacing(16)
                 .refreshable {
                     KargoHaptics.impact(.light)
                     await store.rafraichirTout()
+                }
+                .task(id: estCaptureAccueilBas) {
+                    guard estCaptureAccueilBas else { return }
+                    try? await Task.sleep(for: .milliseconds(900))
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        if store.aDesDemos {
+                            proxy.scrollTo("accueil-bas", anchor: .bottom)
+                        } else if let dernier = liste.last {
+                            proxy.scrollTo(dernier.id, anchor: .bottom)
+                        }
+                    }
+                }
                 }
             }
         }
@@ -487,18 +531,20 @@ struct ColisListView: View {
     }
 
     private func rowContent(_ c: Colis, estSelectionne: Bool) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let lieu = c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche
+        let sousTitre = lieu.isEmpty ? c.transporteur.nom : "\(c.transporteur.nom) · \(lieu)"
+        return HStack(alignment: .center, spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: KargoRayon.tuile, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(c.statut.couleur.opacity(0.14))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 36, height: 36)
                 Image(systemName: c.transporteur.symbole)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(c.statut.couleur)
             }
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(c.nom)
                         .font(.body.weight(.semibold))
@@ -517,40 +563,19 @@ struct ColisListView: View {
                 if let alerte = c.alerteBlocage {
                     LigneBlocageCarte(alerte: alerte)
                 } else {
-                    Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
-                        .font(.caption)
+                    Text(sousTitre)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
 
                 HStack(spacing: 8) {
-                    Text(c.transporteur.nom)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-
-                    if let pin = c.codeRetrait, !pin.isEmpty {
-                        Label(pin, systemImage: "lock.open.fill")
-                            .font(.caption2.monospaced().weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-
-                    if c.estRetour {
-                        Text("Retour")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(KargoPalette.indigo)
-                    } else if c.estDansFenetreRetractation, let jours = c.joursRestantsRetractation, jours < 3 || filtre == .retours {
-                        Text(jours == 0 ? "Dernier j." : "Rétract. \(jours)j")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(jours <= 1 ? KargoPalette.carmin : KargoPalette.ambre)
-                    }
-
+                    StatutBadge(statut: c.statut)
                     Spacer(minLength: 4)
-
                     if let eta = c.compteAReboursETA, c.alerteBlocage == nil {
                         Text(eta)
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(c.statut.couleur)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -561,7 +586,7 @@ struct ColisListView: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 8)
         .contentShape(.rect)
     }
 

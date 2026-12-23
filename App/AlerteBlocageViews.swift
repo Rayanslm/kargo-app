@@ -14,7 +14,7 @@ struct LigneBlocageCarte: View {
             Text(alerte.texteCarte)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(KargoPalette.ambre)
-                .lineLimit(2)
+                .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }

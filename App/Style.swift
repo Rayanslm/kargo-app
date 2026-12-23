@@ -208,13 +208,7 @@ struct BarreEtapes: View {
                         .fill(Color.primary.opacity(0.10))
                         .frame(height: 6)
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.accentColor, statut.couleur],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Color.accentColor)
                         .frame(width: w * p, height: 6)
                 }
             }
@@ -227,7 +221,7 @@ struct BarreEtapes: View {
                     let align: Alignment = idx == 0 ? .leading : (idx == etapes.count - 1 ? .trailing : .center)
                     Text(st.libelleCourt)
                         .font(.caption2.weight(idx <= statut.etapeIndex ? .semibold : .regular))
-                        .foregroundStyle(idx <= statut.etapeIndex ? statut.couleur : .secondary)
+                        .foregroundStyle(idx <= statut.etapeIndex ? .primary : .secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .frame(maxWidth: .infinity, alignment: align)
