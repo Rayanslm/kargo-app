@@ -211,6 +211,37 @@ jobs:
               xcrun simctl io "$SIM_UDID" screenshot "captures/accueil-checks/kargo-accueil-t3.png"
             fi
           done
+          # Fiabilité de la fiche stagnation : deuxième capture identique, puis la fiche ouverte par le vrai lien kargo://colis/<uuid>.
+          capturer_ecran() {
+            f="$1"
+            xcrun simctl io "$SIM_UDID" screenshot "$f"
+            echo "$f : $(stat -f%z "$f" 2>/dev/null || echo 0) octets"
+            test -s "$f"
+          }
+          xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+          xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab detail-stagnation
+          sleep 14
+          capturer_ecran captures/kargo-detail-stagnation-2.png
+
+          DATA=$(xcrun simctl get_app_container "$SIM_UDID" com.rayanslm.kargo data)
+          LIEN_ID=$(python3 -c 'import json,sys; colis = json.load(open(sys.argv[1])); cibles = [c for c in colis if "Baskets" in (c.get("nom") or "")]; print(cibles[0]["id"] if cibles else "")' "$DATA/Documents/kargo_colis_v1.json" || true)
+          echo "Colis du lien : $LIEN_ID"
+          if [ -z "$LIEN_ID" ]; then echo '::error::id du colis stagnation introuvable pour le lien'; exit 1; fi
+
+          # Lien à froid : l'app est fermée, iOS la lance avec l'URL.
+          xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+          xcrun simctl openurl "$SIM_UDID" "kargo://colis/$LIEN_ID"
+          sleep 14
+          capturer_ecran captures/kargo-detail-lien.png
+
+          # Lien à chaud : l'app est déjà ouverte sur l'accueil.
+          xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+          xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab accueil
+          sleep 6
+          xcrun simctl openurl "$SIM_UDID" "kargo://colis/$LIEN_ID"
+          sleep 10
+          capturer_ecran captures/kargo-detail-lien-chaud.png
+
           # Variantes Accueil : sombre (cobalt), autre accent (émeraude clair), et défilé (sections suivantes).
           for variante in "sombre|cobalt|sombre|" "emeraude|emeraude|clair|" "scroll|cobalt|clair|--scroll-accueil"; do
             IFS='|' read -r nom acc app extra <<< "$variante"

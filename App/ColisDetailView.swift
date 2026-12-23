@@ -57,6 +57,17 @@ struct ColisDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            store.detailVisibleId = colisId
+            if store.colisSelectionnePourDetail == colisId {
+                store.colisSelectionnePourDetail = nil
+            }
+        }
+        .onDisappear {
+            if store.detailVisibleId == colisId {
+                store.detailVisibleId = nil
+            }
+        }
         // Tab bar Liquid Glass laissée native : la masquer ici la faisait disparaître/réapparaître au push et au swipe-back.
     }
 

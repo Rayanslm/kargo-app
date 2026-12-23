@@ -25,6 +25,10 @@ final class KargoStore {
     var versionServeur: String?
     var nbTransporteursServeur: Int?
     var derniereVerificationServeur: Date?
+    /// Passe à true quand la première vérification serveur (et sa synchro éventuelle) est terminée, succès ou échec.
+    var verificationLancementTerminee = false
+    /// Fiche colis actuellement affichée (posée par ColisDetailView), pour savoir si une demande d'ouverture a abouti.
+    var detailVisibleId: UUID?
     var authProtected = false
     var authErreur = false
     var apiKeysStatus = ServerAPIKeysStatus(laposte_configured: false, track17_configured: false)
@@ -241,6 +245,7 @@ final class KargoStore {
     // --- Santé, Auth, Clés API, Watcher ---
 
     func verifierServeur(synchroAuto: Bool = false) async {
+        defer { verificationLancementTerminee = true }
         do {
             let res = try await client.health(baseURL: serveurURL)
             serveurEnLigne = true

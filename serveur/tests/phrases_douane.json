@@ -1,0 +1,133 @@
+{
+  "_comment": "Liste commune de libellés de suivi vérifiée par serveur/tests/test_blocking.py et Tests/BlocageColisTests.swift. douane=true : doit déclencher l'alerte douane ; false : ne doit pas la déclencher.",
+  "phrases": [
+    {
+      "texte": "En attente de dédouanement",
+      "douane": true
+    },
+    {
+      "texte": "Dédouanement en attente",
+      "douane": true
+    },
+    {
+      "texte": "Dédouanement bloqué",
+      "douane": true
+    },
+    {
+      "texte": "Dédouanement en cours",
+      "douane": true
+    },
+    {
+      "texte": "Colis non dédouané",
+      "douane": true
+    },
+    {
+      "texte": "Colis pas encore dédouané",
+      "douane": true
+    },
+    {
+      "texte": "Package not cleared by customs",
+      "douane": true
+    },
+    {
+      "texte": "Import customs clearance started",
+      "douane": true
+    },
+    {
+      "texte": "Customs clearance in progress",
+      "douane": true
+    },
+    {
+      "texte": "Arrived at customs",
+      "douane": true
+    },
+    {
+      "texte": "Customs clearance failed",
+      "douane": true
+    },
+    {
+      "texte": "Retenu en douane à l'import",
+      "douane": true
+    },
+    {
+      "texte": "Held in customs",
+      "douane": true
+    },
+    {
+      "texte": "Arrivé en douane",
+      "douane": true
+    },
+    {
+      "texte": "Présenté en douane",
+      "douane": true
+    },
+    {
+      "texte": "Contrôle douanier en cours",
+      "douane": true
+    },
+    {
+      "texte": "En douane",
+      "douane": true
+    },
+    {
+      "texte": "Droits de douane à payer",
+      "douane": true
+    },
+    {
+      "texte": "Droits de douane payés",
+      "douane": false
+    },
+    {
+      "texte": "Customs duty paid",
+      "douane": false
+    },
+    {
+      "texte": "Frais de douane réglés",
+      "douane": false
+    },
+    {
+      "texte": "Export customs clearance started",
+      "douane": false
+    },
+    {
+      "texte": "Dédouanement export en cours",
+      "douane": false
+    },
+    {
+      "texte": "En douane à l'export",
+      "douane": false
+    },
+    {
+      "texte": "Colis dédouané",
+      "douane": false
+    },
+    {
+      "texte": "Dédouanement import terminé",
+      "douane": false
+    },
+    {
+      "texte": "Libéré par la douane",
+      "douane": false
+    },
+    {
+      "texte": "Sortie de douane",
+      "douane": false
+    },
+    {
+      "texte": "Customs cleared",
+      "douane": false
+    },
+    {
+      "texte": "Released from customs",
+      "douane": false
+    },
+    {
+      "texte": "Import customs clearance completed",
+      "douane": false
+    },
+    {
+      "texte": "Export customs clearance completed",
+      "douane": false
+    }
+  ]
+}

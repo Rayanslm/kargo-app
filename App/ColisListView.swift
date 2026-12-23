@@ -48,6 +48,8 @@ struct ColisListView: View {
     @State private var afficherAjout = false
     @State private var colisGuichet: Colis?
     @State private var navigationId: UUID?
+    /// Demande d'ouverture dont la boucle de relance tourne déjà.
+    @State private var ouvertureEnRelance: UUID?
     @State private var splitSelectionId: UUID?
     @State private var liveManager = LiveActivityManager.shared
     @State private var afficherEtatServeur = false
@@ -164,21 +166,74 @@ struct ColisListView: View {
             GuichetPassView(colis: c)
         }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
-            guard let id = newValue else { return }
+            guard newValue != nil else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                ouvrirDetailDemandeSiPossible()
+            }
+        }
+        // Colis arrivé plus tard (synchro) ou fin de la vérification : retenter l'ouverture en attente.
+        .onChange(of: store.colis.map(\.id)) { _, _ in
+            ouvrirDetailDemandeSiPossible()
+        }
+        .onChange(of: store.verificationLancementTerminee) { _, _ in
+            ouvrirDetailDemandeSiPossible()
+        }
+    }
+
+    /// Ouvre le colis demandé (notification, lien kargo://colis/<uuid>, capture CI).
+    /// S'il n'est pas encore dans le store, la demande est gardée jusqu'à la fin de la synchro de lancement,
+    /// puis abandonnée si le colis reste introuvable (pas de boucle : rien n'est réécrit tant qu'on attend).
+    private func ouvrirDetailDemandeSiPossible() {
+        guard let id = store.colisSelectionnePourDetail else { return }
+        // La fiche demandée est déjà à l'écran : rien à faire.
+        if store.detailVisibleId == id {
+            store.colisSelectionnePourDetail = nil
+            return
+        }
+        let present = store.colis.contains(where: { $0.id == id })
+        switch OuvertureColisDemandee.suite(present: present, synchroTerminee: store.verificationLancementTerminee) {
+        case .ouvrir:
             if sizeClass == .regular {
                 splitSelectionId = id
                 store.colisSelectionnePourDetail = nil
-            } else {
+            } else if ouvertureEnRelance != id {
+                ouvertureEnRelance = id
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(150))
-                    if store.colis.contains(where: { $0.id == id }) {
-                        navigationId = id
-                    }
-                    if store.colisSelectionnePourDetail == id {
-                        store.colisSelectionnePourDetail = nil
-                    }
+                    await relancerOuvertureJusquaAffichage(id)
+                    if ouvertureEnRelance == id { ouvertureEnRelance = nil }
                 }
             }
+        case .abandonner:
+            store.colisSelectionnePourDetail = nil
+        case .conserver:
+            break
+        }
+    }
+
+    /// Pose la destination et vérifie que la fiche s'affiche vraiment (ColisDetailView.onAppear).
+    /// Si la demande est toujours en attente, on redéclenche la navigation (en repassant par nil si
+    /// l'id était déjà posé sans que la fiche soit apparue). La demande n'est effacée que par l'affichage.
+    private func relancerOuvertureJusquaAffichage(_ id: UUID) async {
+        for attente in [0, 350, 700, 1200, 2000] {
+            if attente > 0 { try? await Task.sleep(for: .milliseconds(attente)) }
+            guard store.colisSelectionnePourDetail == id else { return }
+            if store.detailVisibleId == id {
+                store.colisSelectionnePourDetail = nil
+                return
+            }
+            guard store.colis.contains(where: { $0.id == id }) else { continue }
+            if navigationId == id {
+                navigationId = nil
+                try? await Task.sleep(for: .milliseconds(80))
+                guard store.colisSelectionnePourDetail == id else { return }
+            }
+            navigationId = id
+        }
+        // Dernière vérification après la dernière tentative.
+        try? await Task.sleep(for: .milliseconds(1500))
+        if store.colisSelectionnePourDetail == id, store.detailVisibleId == id {
+            store.colisSelectionnePourDetail = nil
         }
     }
 

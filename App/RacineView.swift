@@ -113,6 +113,11 @@ struct RacineView: View {
                 ?? store.colisActifs.first
                 ?? store.colis.first {
                 store.colisSelectionnePourDetail = premier.id
+                try? await Task.sleep(for: .seconds(6))
+                if store.detailVisibleId != premier.id {
+                    store.colisSelectionnePourDetail = nil
+                    store.colisSelectionnePourDetail = premier.id
+                }
             }
         case "detail-stagnation":
             onglet = 0
@@ -121,6 +126,11 @@ struct RacineView: View {
                 ?? store.colisActifs.first
                 ?? store.colis.first {
                 store.colisSelectionnePourDetail = cible.id
+                try? await Task.sleep(for: .seconds(6))
+                if store.detailVisibleId != cible.id {
+                    store.colisSelectionnePourDetail = nil
+                    store.colisSelectionnePourDetail = cible.id
+                }
             }
         default: onglet = 0
         }

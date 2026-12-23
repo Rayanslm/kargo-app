@@ -142,7 +142,12 @@ struct KargoApp: App {
                     if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {
                         afficherOnboarding = true
                     }
+                    // Notification touchée au lancement à froid : ouvrir tout de suite, sans attendre le serveur.
+                    if let pending = KargoAppDelegate.pendingParcelId {
+                        store.colisSelectionnePourDetail = pending
+                    }
                     await store.verifierServeur(synchroAuto: true)
+                    // Revérifier après la synchro : le colis peut n'exister qu'une fois synchronisé.
                     if let pending = KargoAppDelegate.pendingParcelId {
                         store.colisSelectionnePourDetail = pending
                         KargoAppDelegate.pendingParcelId = nil

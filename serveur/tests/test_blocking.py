@@ -126,30 +126,10 @@ class TestBlockingDetection(unittest.TestCase):
         self.assertIsNone(blocking.detect_blocking(p, now=self.now, allow_stagnation=False))
 
     def test_shared_customs_label_table(self):
-        cases = [
-            ("En attente de dédouanement", True),
-            ("Dédouanement en attente", True),
-            ("Dédouanement bloqué", True),
-            ("Dédouanement en cours", True),
-            ("Colis non dédouané", True),
-            ("Colis pas encore dédouané", True),
-            ("Package not cleared by customs", True),
-            ("Import customs clearance started", True),
-            ("Customs clearance in progress", True),
-            ("Arrived at customs", True),
-            ("Customs clearance failed", True),
-            ("Retenu en douane à l'import", True),
-            ("Held in customs", True),
-            ("Droits de douane payés", False),
-            ("Customs duty paid", False),
-            ("Export customs clearance started", False),
-            ("Colis dédouané", False),
-            ("Dédouanement import terminé", False),
-            ("Libéré par la douane", False),
-            ("Customs cleared", False),
-            ("Released from customs", False),
-            ("Import customs clearance completed", False),
-        ]
+        # Liste commune avec Tests/BlocageColisTests.swift (testSharedCustomsLabelTable).
+        with open(os.path.join(os.path.dirname(__file__), "phrases_douane.json"), encoding="utf-8") as f:
+            cases = [(c["texte"], c["douane"]) for c in json.load(f)["phrases"]]
+        self.assertGreaterEqual(len(cases), 22)
         for label, expected in cases:
             p = self._parcel(events=[
                 {"date": _iso(self.now - timedelta(hours=3)), "titre": label, "detail": "", "lieu": "Roissy CDG"},

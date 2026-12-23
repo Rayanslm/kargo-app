@@ -527,3 +527,20 @@ struct Colis: Identifiable, Codable, Hashable {
         ]
     }
 }
+
+/// Décision d'ouverture d'un colis demandé par une notification, un lien kargo://colis/<uuid> ou une capture CI.
+enum OuvertureColisDemandee {
+    enum Suite: Equatable {
+        /// Le colis est dans le store : ouvrir sa fiche.
+        case ouvrir
+        /// Pas encore présent, synchro pas terminée : garder la demande.
+        case conserver
+        /// Toujours absent après la synchro : abandonner la demande.
+        case abandonner
+    }
+
+    static func suite(present: Bool, synchroTerminee: Bool) -> Suite {
+        if present { return .ouvrir }
+        return synchroTerminee ? .abandonner : .conserver
+    }
+}
