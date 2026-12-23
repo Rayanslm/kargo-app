@@ -149,7 +149,7 @@ jobs:
 
       - name: Capturer toutes les pages
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
