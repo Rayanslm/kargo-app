@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     name: Compiler IPA
+    if: github.ref != 'refs/heads/verify/tvos'
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
@@ -91,6 +92,7 @@ jobs:
 
   visual-screenshots:
     name: Captures visuelles (simulateur)
+    if: github.ref != 'refs/heads/verify/tvos'
     runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
