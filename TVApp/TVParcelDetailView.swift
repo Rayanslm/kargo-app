@@ -4,7 +4,7 @@ import MapKit
 struct TVParcelDetailView: View {
     @ObservedObject var store: TVStore
     let parcelId: UUID
-    @Environment(.scenePhase) private var scenePhase
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var codeRevealed: Bool = false
     @State private var secondsRemaining: Int = 0

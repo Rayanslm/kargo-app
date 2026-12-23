@@ -141,7 +141,7 @@ final class TVStore: ObservableObject {
         case .inTransit: return 3
         case .shipped: return 4
         case .ordered: return 5
-        case .outForDelivery, .delivered: return 6
+        case .outForDelivery, .delivered, .exception: return 6
         }
     }
 

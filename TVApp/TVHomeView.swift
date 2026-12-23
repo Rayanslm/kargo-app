@@ -3,7 +3,7 @@ import SwiftUI
 struct TVHomeView: View {
     @ObservedObject var store: TVStore
     @Binding var selectedParcelId: UUID?
-    @Environment(.scenePhase) private var scenePhase
+    @Environment(\.scenePhase) private var scenePhase
 
     @FocusState private var focusedCardId: UUID?
     @State private var lastVisitedParcelId: UUID? = nil
@@ -43,7 +43,7 @@ struct TVHomeView: View {
                                 ForEach(store.activeParcels) { parcel in
                                     Button {
                                         lastVisitedParcelId = parcel.id
-                                        lastKnownOrder = store.activeParcels.map(.id)
+                                        lastKnownOrder = store.activeParcels.map(\.id)
                                         selectedParcelId = parcel.id
                                     } label: {
                                         TVParcelCardView(colis: parcel)
@@ -159,7 +159,7 @@ struct TVHomeView: View {
     }
 
     private func restoreFocusIfNeeded() {
-        let currentIds = store.activeParcels.map(.id)
+        let currentIds = store.activeParcels.map(\.id)
         guard !currentIds.isEmpty else { return }
 
         if let visited = lastVisitedParcelId {
