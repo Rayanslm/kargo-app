@@ -109,14 +109,13 @@ targets:
     platform: iOS
     sources:
       - Tests
+      - Shared/BlocageColis.swift
+      - Shared/Colis.swift
+      - Shared/Transporteur.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tests
         GENERATE_INFOPLIST_FILE: "YES"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kargo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kargo"
-        BUNDLE_LOADER: "$(TEST_HOST)"
-    dependencies:
-      - target: Kargo
 
   KargoUITests:
     type: bundle.ui-testing

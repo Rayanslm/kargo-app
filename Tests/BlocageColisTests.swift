@@ -1,5 +1,4 @@
 import XCTest
-@testable import Kargo
 
 final class BlocageColisTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_798_027_200) // 2026-12-23 12:00:00 UTC

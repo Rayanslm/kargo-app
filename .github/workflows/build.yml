@@ -141,8 +141,13 @@ jobs:
         run: |
           set -o pipefail
           python3 -m unittest discover -s serveur/tests -v
-          xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
-          grep -q "TEST SUCCEEDED" unittests.log
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
+          if ! grep -q "TEST SUCCEEDED" unittests.log; then
+            grep -E "error:|failed|XCTAssert" unittests.log | tail -20 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+            exit 1
+          fi
+          summary=$(grep -E "Executed [0-9]+ tests?" unittests.log | tail -1 || true)
+          echo "::notice::KargoTests OK — $summary"
 
       - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
         if: github.event_name == 'workflow_dispatch'
