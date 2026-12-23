@@ -141,7 +141,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -m venv /tmp/kargo-test-venv
-          /tmp/kargo-test-venv/bin/pip install --quiet requests
+          /tmp/kargo-test-venv/bin/pip install --quiet requests cryptography
           /tmp/kargo-test-venv/bin/python -m unittest discover -s serveur/tests -v
           xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
           if ! grep -q "TEST SUCCEEDED" unittests.log; then
