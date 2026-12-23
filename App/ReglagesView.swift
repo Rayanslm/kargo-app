@@ -77,7 +77,7 @@ struct ReglagesView: View {
                             if actif {
                                 Task {
                                     let ok = await NotificationsManager.shared.demanderAutorisation()
-                                    Task { await actualiserStatutNotifications() }
+                                    await actualiserStatutNotifications()
                                     if !ok {
                                         notifsActives = false
                                         testNotifMessage = "Autorise les notifications dans Réglages iOS › Kargo."
@@ -197,7 +197,7 @@ struct ReglagesView: View {
             .navigationTitle("Réglages")
             .onAppear {
                 KargoReglagesPartages.masquerPinVerrouille = masquerPinVerrouille
-                await actualiserStatutNotifications()
+                Task { await actualiserStatutNotifications() }
             }
         }
     }
