@@ -97,7 +97,7 @@ actor TVTrackingClient {
             let c = try dec.singleValueContainer()
             let str = try c.decode(String.self)
             if let d = parseISODate(str) { return d }
-            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Date ISO invalide: (str)")
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Date ISO invalide: \(str)")
         }
         return decoder
     }
@@ -140,7 +140,7 @@ actor TVTrackingClient {
 
     private func applyAuth(_ request: inout URLRequest, token: String?) {
         if let token, !token.isEmpty {
-            request.setValue("Bearer (token)", forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
     }
 
@@ -164,7 +164,7 @@ actor TVTrackingClient {
         }
         if http.statusCode == 401 { throw TVClientError.unauthorized }
         guard (200...299).contains(http.statusCode) else {
-            throw TVClientError.serverError("Erreur serveur ((http.statusCode)).")
+            throw TVClientError.serverError("Erreur serveur (\(http.statusCode)).")
         }
         let decoded = try Self.isoDecoder().decode(TVServerSyncResponse.self, from: data)
         return decoded.parcels
@@ -185,7 +185,7 @@ actor TVTrackingClient {
         }
         if http.statusCode == 401 { throw TVClientError.unauthorized }
         guard (200...299).contains(http.statusCode) else {
-            throw TVClientError.serverError("Erreur suivi ((http.statusCode)).")
+            throw TVClientError.serverError("Erreur suivi (\(http.statusCode)).")
         }
         return try JSONDecoder().decode(TVServerTrackResponse.self, from: data)
     }
@@ -226,7 +226,7 @@ actor TVTrackingClient {
         }
         if http.statusCode == 404 { throw TVClientError.pairingUnsupported }
         guard (200...299).contains(http.statusCode) else {
-            throw TVClientError.serverError("Impossible de démarrer le jumelage ((http.statusCode)).")
+            throw TVClientError.serverError("Impossible de démarrer le jumelage (\(http.statusCode)).")
         }
         return try JSONDecoder().decode(TVPairStartResponse.self, from: data)
     }
@@ -246,7 +246,7 @@ actor TVTrackingClient {
         }
         if http.statusCode == 404 { throw TVClientError.pairingUnsupported }
         guard (200...299).contains(http.statusCode) else {
-            throw TVClientError.serverError("Erreur statut jumelage ((http.statusCode)).")
+            throw TVClientError.serverError("Erreur statut jumelage (\(http.statusCode)).")
         }
         return try JSONDecoder().decode(TVPairStatusResponse.self, from: data)
     }

@@ -97,7 +97,7 @@ struct TVHomeView: View {
                             .background(TVPalette.ambre.opacity(0.16), in: Capsule())
                     }
                 }
-                Text("Mis à jour à (TVStore.formattedHour(store.lastSyncDate))")
+                Text("Mis à jour à \(TVStore.formattedHour(store.lastSyncDate))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -120,7 +120,7 @@ struct TVHomeView: View {
                 .font(.headline)
                 .foregroundStyle(TVPalette.ambre)
 
-            Text("Serveur hors ligne · Dernière synchro à (TVStore.formattedHour(store.lastSyncDate))")
+            Text("Serveur hors ligne · Dernière synchro à \(TVStore.formattedHour(store.lastSyncDate))")
                 .font(.callout)
                 .foregroundStyle(.primary)
 

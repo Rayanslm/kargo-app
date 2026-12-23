@@ -9,11 +9,11 @@ final class ContentProvider: TVTopShelfContentProvider {
         if let snapshot, !snapshot.items.isEmpty {
             items = snapshot.items.prefix(4).map { parcel in
                 let item = TVTopShelfSectionedItem(identifier: parcel.numeroSuivi)
-                let etaPart = parcel.etaTexte.map { " · ($0)" } ?? ""
-                item.title = "(parcel.nom) — (parcel.statutLibelle)(etaPart)"
+                let etaPart = parcel.etaTexte.map { " · \($0)" } ?? ""
+                item.title = "\(parcel.nom) — \(parcel.statutLibelle)\(etaPart)"
                 item.imageShape = .hdtv
                 if let encoded = parcel.numeroSuivi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-                   let url = URL(string: "kargotv://parcel/(encoded)") {
+                   let url = URL(string: "kargotv://parcel/\(encoded)") {
                     item.displayAction = TVTopShelfAction(url: url)
                     item.playAction = TVTopShelfAction(url: url)
                 }

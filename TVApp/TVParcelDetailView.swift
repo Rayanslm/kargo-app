@@ -102,13 +102,13 @@ struct TVParcelDetailView: View {
                                 .font(.headline)
                         }
                         if let eta = colis.etaTexte, !eta.isEmpty {
-                            Text("· (eta)")
+                            Text("· \(eta)")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }
 
-                    Text("Mis à jour à (TVStore.formattedHour(store.lastSyncDate ?? colis.derniereMaj))")
+                    Text("Mis à jour à \(TVStore.formattedHour(store.lastSyncDate ?? colis.derniereMaj))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -210,7 +210,7 @@ struct TVParcelDetailView: View {
                 .allowsHitTesting(false)
                 .frame(height: 340)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .accessibilityLabel("Position actuelle : (colis.lieuActuel)")
+                .accessibilityLabel("Position actuelle : \(colis.lieuActuel)")
             }
 
             // Prédiction / estimation sur 2 lignes
@@ -248,10 +248,10 @@ struct TVParcelDetailView: View {
                         .font(.title3)
                         .fontWeight(.semibold)
                         .monospacedDigit()
-                        .accessibilityLabel(codeRevealed ? "Code de retrait : (code)" : "Code de retrait masqué")
+                        .accessibilityLabel(codeRevealed ? "Code de retrait : \(code)" : "Code de retrait masqué")
 
                     if codeRevealed {
-                        Text("Masqué automatiquement dans (secondsRemaining) s")
+                        Text("Masqué automatiquement dans \(secondsRemaining) s")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {

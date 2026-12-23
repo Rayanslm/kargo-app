@@ -48,15 +48,17 @@ struct TVStatusAlert: Identifiable, Hashable, Codable {
 
     var message: String {
         if lieu.isEmpty {
-            return "(nomColis) — (nouveauStatut.libelle)"
+            return "\(nomColis) — \(nouveauStatut.libelle)"
         }
-        return "(nomColis) · (lieu)"
+        return "\(nomColis) · \(lieu)"
     }
 }
 
 enum TVScreenRoute: String {
     case accueil
     case detail
+    case livres
+    case reglages
     case alerte
     case vide
     case jumelage
@@ -165,7 +167,7 @@ final class TVStore: ObservableObject {
     /// URL QR sans adresse serveur : kargo://pair?id=<id>
     var pairingQRString: String? {
         guard let id = pairingId, !id.isEmpty else { return nil }
-        return "kargo://pair?id=(id)"
+        return "kargo://pair?id=\(id)"
     }
 
     static func formattedHour(_ date: Date?) -> String {
@@ -201,7 +203,7 @@ final class TVStore: ObservableObject {
     func showTransientToast(_ alert: TVStatusAlert, durationSeconds: UInt64 = 5) {
         toastTask?.cancel()
         activeToast = alert
-        AccessibilityNotification.Announcement("(alert.titre) : (alert.message)").post()
+        AccessibilityNotification.Announcement("\(alert.titre) : \(alert.message)").post()
         if durationSeconds > 0 {
             toastTask = Task {
                 try? await Task.sleep(nanoseconds: durationSeconds * 1_000_000_000)
@@ -416,7 +418,7 @@ final class TVStore: ObservableObject {
     static func formatSixDigitCode(_ raw: String) -> String {
         let digits = raw.filter { $0.isNumber }
         if digits.count == 6 {
-            return "(digits.prefix(3)) (digits.suffix(3))"
+            return "\(digits.prefix(3)) \(digits.suffix(3))"
         }
         return raw
     }

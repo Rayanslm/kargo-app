@@ -31,6 +31,6 @@ struct TVStatusToastView: View {
         .frame(maxWidth: 620, alignment: .leading)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("(alert.titre). (alert.message)")
+        .accessibilityLabel("\(alert.titre). \(alert.message)")
     }
 }

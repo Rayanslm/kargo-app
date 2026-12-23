@@ -30,7 +30,7 @@ struct TVDeliveredView: View {
                                     Text("Livrés")
                                         .font(.title3)
                                         .fontWeight(.semibold)
-                                    Text("Mis à jour à (TVStore.formattedHour(store.lastSyncDate))")
+                                    Text("Mis à jour à \(TVStore.formattedHour(store.lastSyncDate))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

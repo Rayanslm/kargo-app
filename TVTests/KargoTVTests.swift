@@ -75,7 +75,7 @@ final class KargoTVTests: XCTestCase {
         if case .douane = blocage {
             // expected
         } else {
-            XCTFail("Expected customs blockage, got (String(describing: blocage))")
+            XCTFail("Expected customs blockage, got \(String(describing: blocage))")
         }
     }
 

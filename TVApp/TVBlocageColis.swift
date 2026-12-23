@@ -16,18 +16,18 @@ enum TVTypeBlocage: Equatable, Hashable {
         switch self {
         case .douane(let jours):
             if let jours, jours > 0 {
-                return jours == 1 ? "En douane depuis 1 jour" : "En douane depuis (jours) jours"
+                return jours == 1 ? "En douane depuis 1 jour" : "En douane depuis \(jours) jours"
             }
             return "En douane"
         case .sansMouvement(let jours):
-            return "Sans mouvement depuis (jours) jours"
+            return "Sans mouvement depuis \(jours) jours"
         }
     }
 
     var titreDetail: String {
         switch self {
         case .douane: return "Colis en douane"
-        case .sansMouvement(let jours): return "Sans mouvement depuis (jours) jours"
+        case .sansMouvement(let jours): return "Sans mouvement depuis \(jours) jours"
         }
     }
 
@@ -63,7 +63,7 @@ enum TVBlocageColis {
 
         // 1. Douane prioritaire sur « sans mouvement »
         if let derniere = etapesTriees.first {
-            let texte = "(derniere.titre) (derniere.detail) (colis.lieuActuel)".lowercased()
+            let texte = "\(derniere.titre) \(derniere.detail) \(colis.lieuActuel)".lowercased()
             let estTermine = motsDouaneTerminee.contains { texte.contains($0) }
             let estEnDouane = !estTermine && motsDouane.contains { texte.contains($0) }
             if estEnDouane {

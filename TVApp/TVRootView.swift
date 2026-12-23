@@ -70,6 +70,14 @@ struct TVRootView: View {
             store.enableDemoMode(withSampleToast: false)
             selectedTab = .enCours
             selectedParcelId = store.activeParcels.first?.id
+        case .livres:
+            store.enableDemoMode(withSampleToast: false)
+            selectedTab = .livres
+            selectedParcelId = nil
+        case .reglages:
+            store.enableDemoMode(withSampleToast: false)
+            selectedTab = .reglages
+            selectedParcelId = nil
         case .alerte:
             store.enableDemoMode(withSampleToast: true)
             selectedTab = .enCours
