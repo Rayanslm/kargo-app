@@ -280,7 +280,7 @@ struct CarteColisView: View {
                                         }
                                         if !estPaysageCompact {
                                         ProgressView(value: min(max(c.progression, 0.05), 1.0))
-                                            .tint(c.statut.couleur)
+                                            .tint(Color.accentColor)
                                         HStack(spacing: 8) {
                                             Text(c.lieuExactAffiche)
                                                 .font(.caption2.weight(.medium))

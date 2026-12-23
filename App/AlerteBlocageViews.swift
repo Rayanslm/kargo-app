@@ -4,6 +4,7 @@ import UIKit
 /// Ligne d'alerte ambre compacte dans les listes (remplace le sous-titre quand un colis est bloqué).
 struct LigneBlocageCarte: View {
     let alerte: AlerteBlocageColis
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -14,7 +15,8 @@ struct LigneBlocageCarte: View {
             Text(alerte.texteCarte)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(KargoPalette.ambre)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -58,7 +60,7 @@ struct BandeauBlocageColis: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(KargoPalette.ambre)
+                .tint(Color.accentColor)
                 .controlSize(.regular)
             } else {
                 Button {
@@ -75,7 +77,7 @@ struct BandeauBlocageColis: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(KargoPalette.ambre)
+                .tint(Color.accentColor)
                 .controlSize(.regular)
             }
 

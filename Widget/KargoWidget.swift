@@ -206,7 +206,7 @@ struct KargoWidgetView: View {
                         .widgetAccentable()
                 }
                 ProgressView(value: safeProgress(first.progression))
-                    .tint(estPleineCouleur ? first.statut.couleur : .primary)
+                    .tint(estPleineCouleur ? Color(red: 0.36, green: 0.56, blue: 1.00) : .primary)
                     .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(.quaternary), in: .capsule)
                     .widgetAccentable()
                 HStack(spacing: 3) {
@@ -296,7 +296,7 @@ struct KargoWidgetView: View {
                                     .lineLimit(1)
                                 }
                                 ProgressView(value: safeProgress(item.progression))
-                                    .tint(estPleineCouleur ? item.statut.couleur : .primary)
+                                    .tint(estPleineCouleur ? Color(red: 0.36, green: 0.56, blue: 1.00) : .primary)
                                     .widgetAccentable()
                             }
                         }
@@ -407,7 +407,7 @@ struct KargoWidgetView: View {
                             }
 
                             ProgressView(value: safeProgress(item.progression))
-                                .tint(estPleineCouleur ? item.statut.couleur : .primary)
+                                .tint(estPleineCouleur ? Color(red: 0.36, green: 0.56, blue: 1.00) : .primary)
                                 .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
                                 .widgetAccentable()
                         }

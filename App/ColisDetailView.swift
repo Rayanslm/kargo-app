@@ -415,7 +415,13 @@ struct ColisDetailView: View {
 
                 // Actions rapides
                 Section("Actions") {
-                    HStack(spacing: 10) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 10),
+                            GridItem(.flexible(), spacing: 10),
+                        ],
+                        spacing: 10
+                    ) {
                         if c.estActif {
                             Button {
                                 Task {
@@ -763,6 +769,7 @@ struct ColisDetailView: View {
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(16)
+            .contentMargins(.top, 16, for: .scrollContent)
             .task(id: defilerEnBasCapture) {
                 guard defilerEnBasCapture else { return }
                 try? await Task.sleep(for: .milliseconds(900))
@@ -1087,11 +1094,13 @@ private struct ActionRapideLabelStyle: LabelStyle {
             configuration.icon
                 .font(.body.weight(.semibold))
             configuration.title
-                .font(.caption2.weight(.medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .font(.caption.weight(.medium))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 6)
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, minHeight: 56)
     }
 }

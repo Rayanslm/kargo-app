@@ -134,7 +134,6 @@ jobs:
             test -s "$out"
           }
           capture_un "$SIM_UDID" captures/kargo-accueil.png "--screenshot-tab accueil -kargo_apparence clair" 7
-          capture_un "$SIM_UDID" captures/kargo-accueil-bas.png "--screenshot-tab accueil-bas -kargo_apparence clair" 8
           capture_un "$SIM_UDID" captures/kargo-accueil-sombre.png "--screenshot-tab accueil -kargo_apparence sombre" 7
           capture_un "$SIM_UDID" captures/kargo-detail.png "--screenshot-tab detail -kargo_apparence clair" 7
           capture_un "$SIM_UDID" captures/kargo-detail-bas.png "--screenshot-tab detail-bas -kargo_apparence clair" 8
@@ -150,9 +149,37 @@ jobs:
           xcrun simctl ui "$SIM_UDID" content_size large || true
           ls -lh captures
 
+      - name: Tests UI & métriques (XCUITest)
+        if: always() && steps.simbuild.outcome == 'success' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/ios27'))
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          mkdir -p "$PWD/captures/uitest"
+          TEST_RUNNER_CAPTURES_DIR="$PWD/captures/uitest" xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -destination "id=$SIM_UDID" -only-testing:KargoUITests -resultBundlePath KargoUITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|measured \[|\*\* TEST" || true
+          echo "=== MÉTRIQUES XCUITEST ==="
+          grep -E "measured \[|values:" uitest.log | head -40 || true
+          ls -lh captures/uitest || true
+          grep -q "TEST SUCCEEDED" uitest.log
+
+      - name: Téléverser les captures XCUITest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-uitest-captures
+          path: captures/uitest/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Éteindre l'iPhone 18 Pro
+        if: always()
+        run: |
+          xcrun simctl shutdown "$SIM_UDID" || true
+
       - name: Captures iPad Pro 11" et 13" (iPadOS 27.2)
         if: always() && steps.simbuild.outcome == 'success'
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           for pair in "ipad11|$IPAD11_UDID|colis,carte,archives,reglages" "ipad13|$IPAD13_UDID|colis,carte"; do
@@ -233,34 +260,6 @@ jobs:
           path: |
             Kargo.ipa
             source.json
-
-      - name: Tests UI & métriques (XCUITest)
-        if: always() && steps.simbuild.outcome == 'success' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/ios27'))
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          mkdir -p "$PWD/captures/uitest"
-          TEST_RUNNER_CAPTURES_DIR="$PWD/captures/uitest" xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
-            -destination "id=$SIM_UDID" -only-testing:KargoUITests -resultBundlePath KargoUITests.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|measured \[|\*\* TEST" || true
-          echo "=== MÉTRIQUES XCUITEST ==="
-          grep -E "measured \[|values:" uitest.log | head -40 || true
-          ls -lh captures/uitest || true
-          grep -q "TEST SUCCEEDED" uitest.log
-
-      - name: Téléverser les captures XCUITest
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Kargo-uitest-captures
-          path: captures/uitest/*.png
-          retention-days: 14
-          if-no-files-found: warn
-
-      - name: Éteindre l'iPhone 18 Pro
-        if: always()
-        run: |
-          xcrun simctl shutdown "$SIM_UDID" || true
 
   publish:
     name: Publier sur SideStore (main uniquement)

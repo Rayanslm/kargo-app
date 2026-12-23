@@ -76,7 +76,7 @@ struct KargoLiveActivity: Widget {
                 }
 
                 ProgressView(value: max(prog, 0.05))
-                    .tint(s.statut.couleur)
+                    .tint(Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.56, blue: 1.00, alpha: 1) : UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1) }))
 
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
@@ -125,7 +125,7 @@ struct KargoLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
                         ProgressView(value: max(prog, 0.05))
-                            .tint(s.statut.couleur)
+                            .tint(Color(red: 0.36, green: 0.56, blue: 1.00))
                         HStack {
                             Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
                                 .font(.caption2)

@@ -153,11 +153,14 @@ struct StatutBadge: View {
                 .font(.caption2.weight(.semibold))
             Text(statut.libelle)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .foregroundStyle(statut.couleur)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(statut.couleur.opacity(0.14), in: .capsule)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

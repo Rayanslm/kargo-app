@@ -42,6 +42,7 @@ struct ColisListView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.ouvrirReglages) private var ouvrirReglages
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var filtre: FiltreColis = .enCours
     @State private var tri: TriColis = .eta
@@ -530,27 +531,22 @@ struct ColisListView: View {
         .listRowBackground(estSplit && splitSelectionId == item.id ? Color.accentColor.opacity(0.12) : nil)
     }
 
+    @ViewBuilder
     private func rowContent(_ c: Colis, estSelectionne: Bool) -> some View {
         let lieu = c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche
         let sousTitre = lieu.isEmpty ? c.transporteur.nom : "\(c.transporteur.nom) · \(lieu)"
-        return HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(c.statut.couleur.opacity(0.14))
-                    .frame(width: 36, height: 36)
-                Image(systemName: c.transporteur.symbole)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(c.statut.couleur)
-            }
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(c.nom)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(c.statut.couleur.opacity(0.14))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: c.transporteur.symbole)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(c.statut.couleur)
+                    }
+                    .accessibilityHidden(true)
                     if liveManager.estEpingle(c) {
                         Image(systemName: "pin.fill")
                             .font(.caption2)
@@ -558,7 +554,17 @@ struct ColisListView: View {
                             .accessibilityLabel("Épinglé")
                     }
                     Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
+
+                Text(c.nom)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let alerte = c.alerteBlocage {
                     LigneBlocageCarte(alerte: alerte)
@@ -566,28 +572,78 @@ struct ColisListView: View {
                     Text(sousTitre)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                HStack(spacing: 8) {
-                    StatutBadge(statut: c.statut)
-                    Spacer(minLength: 4)
-                    if let eta = c.compteAReboursETA, c.alerteBlocage == nil {
-                        Text(eta)
-                            .font(.caption.monospacedDigit())
+                StatutBadge(statut: c.statut)
+
+                if let eta = c.compteAReboursETA, c.alerteBlocage == nil {
+                    Text(eta)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+        } else {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(c.statut.couleur.opacity(0.14))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: c.transporteur.symbole)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(c.statut.couleur)
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(c.nom)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if liveManager.estEpingle(c) {
+                            Image(systemName: "pin.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityLabel("Épinglé")
+                        }
+                        Spacer(minLength: 4)
+                    }
+
+                    if let alerte = c.alerteBlocage {
+                        LigneBlocageCarte(alerte: alerte)
+                    } else {
+                        Text(sousTitre)
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                }
-            }
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+                    HStack(spacing: 8) {
+                        StatutBadge(statut: c.statut)
+                        Spacer(minLength: 4)
+                        if let eta = c.compteAReboursETA, c.alerteBlocage == nil {
+                            Text(eta)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .contentShape(.rect)
         }
-        .padding(.vertical, 8)
-        .contentShape(.rect)
     }
 
     private func lancerApercuGmail() async {
