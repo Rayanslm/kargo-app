@@ -57,6 +57,11 @@ final class KargoStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.fileURL = docs.appendingPathComponent("kargo_colis_v1.json")
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
+        // Captures CI uniquement : état vide (aucun colis, rien n'est relu ni sauvegardé).
+        if ProcessInfo.processInfo.arguments.contains("--etat-vide") {
+            colis = []
+            return
+        }
         chargerTombstones()
         charger()
         if colis.isEmpty && !storeCorrompu {
