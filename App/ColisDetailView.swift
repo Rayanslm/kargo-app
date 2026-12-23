@@ -135,9 +135,10 @@ struct ColisDetailView: View {
 
                     HStack {
                         if let countdown = c.compteAReboursETA {
+                            let estAujourdhui = countdown.localizedCaseInsensitiveContains("aujourd'hui")
                             Label(countdown, systemImage: "clock.fill")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(c.statut.couleur)
+                                .foregroundStyle(estAujourdhui ? .primary : .secondary)
                         } else if let duree = c.dureeDepuisExpedition {
                             Label(duree, systemImage: "calendar")
                                 .font(.caption.weight(.medium))

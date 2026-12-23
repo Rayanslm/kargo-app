@@ -208,13 +208,7 @@ struct BarreEtapes: View {
                         .fill(Color.primary.opacity(0.10))
                         .frame(height: 6)
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.accentColor, statut.couleur],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Color.accentColor)
                         .frame(width: w * p, height: 6)
                 }
             }
@@ -222,15 +216,16 @@ struct BarreEtapes: View {
             .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = progression } }
             .onChange(of: progression) { _, v in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = v } }
 
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 ForEach(Array(etapes.enumerated()), id: \.offset) { idx, st in
-                    let align: Alignment = idx == 0 ? .leading : (idx == etapes.count - 1 ? .trailing : .center)
+                    if idx > 0 {
+                        Spacer(minLength: 4)
+                    }
                     Text(st.libelleCourt)
                         .font(.caption2.weight(idx <= statut.etapeIndex ? .semibold : .regular))
-                        .foregroundStyle(idx <= statut.etapeIndex ? statut.couleur : .secondary)
+                        .foregroundStyle(idx <= statut.etapeIndex ? Color.accentColor : .secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                        .frame(maxWidth: .infinity, alignment: align)
                 }
             }
             .frame(maxWidth: .infinity)

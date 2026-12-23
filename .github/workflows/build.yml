@@ -211,6 +211,20 @@ jobs:
               xcrun simctl io "$SIM_UDID" screenshot "captures/accueil-checks/kargo-accueil-t3.png"
             fi
           done
+          # Variantes Accueil : sombre (cobalt), autre accent (émeraude clair), et défilé (sections suivantes).
+          for variante in "sombre|cobalt|sombre|" "emeraude|emeraude|clair|" "scroll|cobalt|clair|--scroll-accueil"; do
+            IFS='|' read -r nom acc app extra <<< "$variante"
+            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+            if [ -n "$extra" ]; then
+              xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab accueil "$extra" -kargo_accent_v1 "$acc" -kargo_apparence "$app"
+            else
+              xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab accueil -kargo_accent_v1 "$acc" -kargo_apparence "$app"
+            fi
+            sleep 12
+            f="captures/kargo-accueil-$nom.png"
+            xcrun simctl io "$SIM_UDID" screenshot "$f"
+            test -s "$f"
+          done
           # État vide (« Aucun colis ici ») : clair/cobalt, sombre/émeraude, et retour de la feuille d'ajout (indigo).
           for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
             IFS='|' read -r nom tab acc app <<< "$variante"
