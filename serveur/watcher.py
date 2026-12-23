@@ -297,41 +297,34 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                 new_events = res.get("events") if isinstance(res.get("events"), list) else []
                 prev_status = prev.get("status") if isinstance(prev, dict) else p.get("statut")
 
-                # Persiste la re-détection transporteur et les mises à jour de suivi dans le store partagé
+                # Construit le snapshot à jour du colis (une seule fusion atomique avec sync_store)
                 redetected = cid in ("other", "auto", "") and new_cid and new_cid != "other"
                 status_changed = str(p.get("statut") or "") != new_status
                 loc_changed = bool(new_loc) and str(p.get("lieuActuel") or "") != new_loc
                 events_changed = len(new_events) > len(p.get("etapes") or [])
-                if redetected or status_changed or loc_changed or events_changed:
-                    try:
-                        import sync_store as _ss
-                        q = dict(p)
-                        if redetected:
-                            q["transporteurId"] = new_cid
-                            if str(q.get("marchand") or "") in ("", "Autre transporteur"):
-                                q["marchand"] = "AliExpress" if new_cid == "cainiao" else carrier_name
-                            if str(q.get("nom") or "") in ("", "Colis Autre transporteur"):
-                                q["nom"] = f"Colis {q['marchand']}"
-                            q["urlSuivi"] = str(res.get("tracking_url") or q.get("urlSuivi") or "")
-                            q["noteServeur"] = ""
-                        q["statut"] = new_status
-                        if isinstance(res.get("progress"), (int, float)):
-                            q["progression"] = float(res["progress"])
-                        if new_loc:
-                            q["lieuActuel"] = new_loc
-                        if res.get("latitude") is not None and res.get("longitude") is not None:
-                            q["latitude"] = res["latitude"]
-                            q["longitude"] = res["longitude"]
-                        if res.get("eta"):
-                            q["etaTexte"] = str(res["eta"])
-                        if new_events:
-                            q["etapes"] = _map_events_to_ios(num, new_events)
-                        if new_status == "delivered" and not q.get("dateLivraison"):
-                            q["dateLivraison"] = now_iso.replace("+00:00", "Z")
-                        q["derniereMaj"] = now_iso.replace("+00:00", "Z")
-                        _ss.merge_parcels([q], {})
-                    except Exception as exc:
-                        errors.append(f"{num}: persist {str(exc)[:60]}")
+                q = dict(p)
+                if redetected:
+                    q["transporteurId"] = new_cid
+                    if str(q.get("marchand") or "") in ("", "Autre transporteur"):
+                        q["marchand"] = "AliExpress" if new_cid == "cainiao" else carrier_name
+                    if str(q.get("nom") or "") in ("", "Colis Autre transporteur"):
+                        q["nom"] = f"Colis {q['marchand']}"
+                    q["urlSuivi"] = str(res.get("tracking_url") or q.get("urlSuivi") or "")
+                    q["noteServeur"] = ""
+                q["statut"] = new_status
+                if isinstance(res.get("progress"), (int, float)):
+                    q["progression"] = float(res["progress"])
+                if new_loc:
+                    q["lieuActuel"] = new_loc
+                if res.get("latitude") is not None and res.get("longitude") is not None:
+                    q["latitude"] = res["latitude"]
+                    q["longitude"] = res["longitude"]
+                if res.get("eta"):
+                    q["etaTexte"] = str(res["eta"])
+                if new_events:
+                    q["etapes"] = _map_events_to_ios(num, new_events)
+                if new_status == "delivered" and not q.get("dateLivraison"):
+                    q["dateLivraison"] = now_iso.replace("+00:00", "Z")
 
                 if prev_status and prev_status != new_status:
                     label = STATUS_LABELS_FR.get(new_status, new_status)
@@ -366,47 +359,45 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                     if _dispatch_alert(cfg, ev_type, title, msg, prio, tags, {"tracking_number": num, "status": new_status, "location": new_loc}):
                         alerts_sent += 1
 
-                snapshot_for_blocking = dict(p)
-                snapshot_for_blocking["statut"] = new_status
-                if new_loc:
-                    snapshot_for_blocking["lieuActuel"] = new_loc
-                if new_events:
-                    snapshot_for_blocking["etapes"] = _map_events_to_ios(num, new_events)
-
-                blocking = detect_blocking(snapshot_for_blocking, allow_stagnation=True, exclude_demo=True)
+                blocking = detect_blocking(q, allow_stagnation=True, exclude_demo=True)
                 new_blocked_key = blocking["episode_key"] if blocking else None
-                if blocking and new_blocked_key != prev_blocked_key:
-                    b_title, b_msg = format_blocking_notification(nom, blocking)
-                    ev_kind = "customs_hold" if blocking["reason"] == "customs" else "stagnation_72h"
-                    meta_b = {
-                        "tracking_number": num,
-                        "reason": blocking["reason"],
-                        "stuck_days": blocking["stuck_days"],
-                        "location": blocking["location"],
-                    }
-                    if _dispatch_alert(cfg, ev_kind, b_title, b_msg, 4, ["warning", "package"], meta_b):
-                        alerts_sent += 1
-                        try:
-                            import sync_store as _ss
-                            q_b = dict(snapshot_for_blocking)
-                            q_b["episodeBlocageNotifie"] = new_blocked_key
-                            _ss.merge_parcels([q_b], {})
-                        except Exception as exc:
-                            errors.append(f"{num}: persist_blocked {str(exc)[:60]}")
-                elif not blocking and p.get("episodeBlocageNotifie"):
+                persisted_blocked_key = prev_blocked_key
+                blocked_field_changed = False
+
+                if blocking:
+                    if new_blocked_key != prev_blocked_key:
+                        b_title, b_msg = format_blocking_notification(nom, blocking)
+                        ev_kind = "customs_hold" if blocking["reason"] == "customs" else "stagnation_72h"
+                        meta_b = {
+                            "tracking_number": num,
+                            "reason": blocking["reason"],
+                            "stuck_days": blocking["stuck_days"],
+                            "location": blocking["location"],
+                        }
+                        if _dispatch_alert(cfg, ev_kind, b_title, b_msg, 4, ["warning", "package"], meta_b):
+                            alerts_sent += 1
+                            persisted_blocked_key = new_blocked_key
+                            q["episodeBlocageNotifie"] = new_blocked_key
+                            blocked_field_changed = True
+                else:
+                    persisted_blocked_key = None
+                    if p.get("episodeBlocageNotifie"):
+                        q["episodeBlocageNotifie"] = None
+                        blocked_field_changed = True
+
+                if redetected or status_changed or loc_changed or events_changed or blocked_field_changed:
                     try:
                         import sync_store as _ss
-                        q_b = dict(snapshot_for_blocking)
-                        q_b["episodeBlocageNotifie"] = None
-                        _ss.merge_parcels([q_b], {})
+                        q["derniereMaj"] = now_iso.replace("+00:00", "Z")
+                        _ss.merge_parcels([q], {})
                     except Exception as exc:
-                        errors.append(f"{num}: clear_blocked {str(exc)[:60]}")
+                        errors.append(f"{num}: persist {str(exc)[:60]}")
 
                 parcels_state[num] = {
                     "status": new_status,
                     "location": new_loc,
                     "checked_at": now_iso,
-                    "blocked_episode_key": new_blocked_key,
+                    "blocked_episode_key": persisted_blocked_key,
                 }
 
         if cfg["check_gmail"] and gmail_status().get("connected"):

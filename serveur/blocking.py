@@ -14,6 +14,7 @@ Règles alignées avec Shared/BlocageColis.swift :
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -23,96 +24,65 @@ STAGNATION_THRESHOLD_HOURS: float = 72.0
 
 _MIN_VALID_YEAR = 2000
 
+_CUSTOMS_NEGATED_CLEARED_MARKERS = (
+    "non dedouane", "non dedouanee", "non dedouanes", "non dedouanees",
+    "pas dedouane", "pas dedouanee", "pas encore dedouane", "pas encore dedouanee",
+    "echec dedouanement", "echec du dedouanement", "dedouanement echoue",
+    "dedouanement refuse", "refuse par la douane", "refusee par la douane",
+    "not cleared", "not yet cleared", "uncleared",
+    "customs clearance failed", "import customs clearance failed", "failed customs",
+)
+
+_CUSTOMS_EXPORT_MARKERS = (
+    "export customs", "dedouanement export", "douane export",
+    "douane d export", "douane a l export", "douane exportation",
+)
+
+_CUSTOMS_PAID_MARKERS = (
+    "droits de douane payes", "droits de douane paye", "droits de douane regles", "droits de douane acquittes",
+    "frais de douane payes", "frais de douane regles", "frais de douane acquittes",
+    "taxes douanieres payees", "taxes douanieres reglees", "taxes douanieres acquittees",
+    "customs duty paid", "customs duties paid", "customs fee paid", "customs fees paid",
+    "duty paid", "duties paid", "import duty paid", "import duties paid",
+)
+
 _CUSTOMS_CLEARED_MARKERS = (
-    # Français
-    "dedouane",
-    "dedouanement termine",
-    "dedouanement effectue",
-    "dedouanement acheve",
-    "dedouanement reussi",
-    "dedouanement import termine",
-    "dedouanement export termine",
-    "libere par la douane",
-    "libere de douane",
-    "liberee par la douane",
-    "liberee de douane",
-    "sorti de douane",
-    "sortie de douane",
-    "quitte la douane",
-    "valide par la douane",
-    "passe la douane",
-    "passage en douane termine",
-    "controle douanier termine",
-    # Anglais
-    "customs cleared",
-    "cleared customs",
-    "cleared import customs",
-    "cleared export customs",
-    "customs clearance completed",
-    "customs clearance complete",
-    "import customs clearance completed",
-    "export customs clearance completed",
-    "released from customs",
-    "released by customs",
-    "customs released",
-    "customs release",
-    "passed customs",
-    "out of customs",
+    "dedouane", "dedouanee", "dedouanes", "dedouanees",
+    "dedouanement termine", "dedouanement effectue", "dedouanement acheve",
+    "dedouanement reussi", "dedouanement import termine", "dedouanement export termine",
+    "libere par la douane", "libere de douane", "liberee par la douane", "liberee de douane",
+    "sorti de douane", "sortie de douane", "quitte la douane",
+    "valide par la douane", "passe la douane", "passage en douane termine", "controle douanier termine",
+    "customs cleared", "cleared customs", "cleared import customs", "cleared export customs",
+    "customs clearance completed", "customs clearance complete",
+    "import customs clearance completed", "export customs clearance completed",
+    "released from customs", "released by customs", "customs released", "customs release",
+    "passed customs", "out of customs",
 )
 
 _CUSTOMS_HOLD_MARKERS = (
-    # Français
-    "retenu en douane",
-    "retenue en douane",
-    "retenu par la douane",
-    "retenue par la douane",
-    "bloque en douane",
-    "bloquee en douane",
-    "blocage douane",
-    "blocage douanier",
-    "en attente de dedouanement",
-    "attente de dedouanement",
-    "controle douanier",
-    "inspection douaniere",
-    "verification douaniere",
-    "droits de douane",
-    "frais de douane",
-    "taxes douanieres",
-    "documents douaniers",
-    "justificatif douanier",
-    "incident douanier",
-    "saisi par la douane",
-    "dedouanement bloque",
-    "dedouanement en attente",
-    "retenue douaniere",
-    "en douane",
-    "presentation en douane",
-    "presente en douane",
-    "formalites douanieres",
-    # Anglais
-    "held in customs",
-    "held by customs",
-    "held at customs",
-    "customs hold",
-    "stuck in customs",
-    "detained by customs",
-    "detained at customs",
-    "awaiting customs",
-    "pending customs",
-    "customs inspection",
-    "customs examination",
-    "customs delay",
-    "delayed in customs",
-    "delayed at customs",
-    "customs duty",
-    "customs fee",
-    "customs documents",
-    "customs exception",
-    "clearance delay",
-    "retained by customs",
-    "seized by customs",
-    "in customs",
-    "customs clearance delay",
+    "retenu en douane", "retenue en douane", "retenu par la douane", "retenue par la douane",
+    "bloque en douane", "bloquee en douane", "blocage douane", "blocage douanier",
+    "en attente de dedouanement", "attente de dedouanement",
+    "dedouanement en cours", "en cours de dedouanement",
+    "dedouanement bloque", "dedouanement en attente",
+    "arrive en douane", "arrivee en douane", "arrive a la douane", "arrivee a la douane",
+    "entree en douane", "entre en douane",
+    "controle douanier", "inspection douaniere", "verification douaniere",
+    "droits de douane", "frais de douane", "taxes douanieres",
+    "documents douaniers", "justificatif douanier", "incident douanier",
+    "saisi par la douane", "retenue douaniere", "en douane",
+    "presentation en douane", "presente en douane", "formalites douanieres",
+    "held in customs", "held by customs", "held at customs",
+    "customs hold", "import customs hold", "stuck in customs",
+    "detained by customs", "detained at customs", "awaiting customs", "pending customs",
+    "customs inspection", "import customs inspection", "customs examination",
+    "customs delay", "delayed in customs", "delayed at customs",
+    "customs duty", "customs fee", "customs documents", "customs exception",
+    "clearance delay", "retained by customs", "seized by customs",
+    "in customs", "at customs", "arrived at customs", "arrived in customs", "entered customs",
+    "customs clearance delay", "import customs clearance started", "customs clearance started",
+    "customs clearance in progress", "import customs clearance in progress",
 )
 
 _READY_FOR_PICKUP_MARKERS = (
@@ -139,7 +109,14 @@ def _normalize_text(text: str) -> str:
         return ""
     nfd = unicodedata.normalize("NFD", text.lower())
     stripped = "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn")
-    return " ".join(stripped.split())
+    cleaned = re.sub(r"[^a-z0-9]+", " ", stripped)
+    return " ".join(cleaned.split())
+
+
+def _contains_phrase(norm_text: str, phrase: str) -> bool:
+    if not norm_text or not phrase:
+        return False
+    return f" {phrase} " in f" {norm_text} "
 
 
 def parse_event_date(raw: Any) -> Optional[datetime]:
@@ -187,16 +164,26 @@ def _event_text(ev: dict) -> str:
 
 def is_customs_cleared_text(text: str) -> bool:
     norm = _normalize_text(text)
-    return any(m in norm for m in _CUSTOMS_CLEARED_MARKERS)
+    if not norm:
+        return False
+    if any(_contains_phrase(norm, m) for m in _CUSTOMS_NEGATED_CLEARED_MARKERS):
+        return False
+    return any(_contains_phrase(norm, m) for m in _CUSTOMS_CLEARED_MARKERS)
 
 
 def is_customs_hold_text(text: str) -> bool:
     norm = _normalize_text(text)
     if not norm:
         return False
-    if any(m in norm for m in _CUSTOMS_CLEARED_MARKERS):
+    if any(_contains_phrase(norm, m) for m in _CUSTOMS_NEGATED_CLEARED_MARKERS):
+        return True
+    if any(_contains_phrase(norm, m) for m in _CUSTOMS_EXPORT_MARKERS):
         return False
-    return any(m in norm for m in _CUSTOMS_HOLD_MARKERS)
+    if any(_contains_phrase(norm, m) for m in _CUSTOMS_PAID_MARKERS):
+        return False
+    if any(_contains_phrase(norm, m) for m in _CUSTOMS_CLEARED_MARKERS):
+        return False
+    return any(_contains_phrase(norm, m) for m in _CUSTOMS_HOLD_MARKERS)
 
 
 def _is_ready_for_pickup(parcel: dict, latest_event: Optional[dict]) -> bool:
