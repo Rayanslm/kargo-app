@@ -150,7 +150,7 @@ jobs:
 
       - name: Capturer toutes les pages
         if: always()
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
@@ -162,8 +162,25 @@ jobs:
               carte|accueil) sleep 10 ;;
               *) sleep 14 ;;
             esac
-            xcrun simctl io "$SIM_UDID" screenshot "captures/kargo-$ecran.png"
-            test -s "captures/kargo-$ecran.png"
+            f="captures/kargo-$ecran.png"
+            taille=0
+            for essai in 1 2 3; do
+              xcrun simctl io "$SIM_UDID" screenshot "$f"
+              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
+              echo "$ecran essai $essai : $taille octets"
+              [ "$taille" -ge 150000 ] && break
+              sleep 8
+            done
+            if [ "$taille" -lt 150000 ]; then
+              echo "::warning::$ecran toujours < 150 Ko, relance de l'app"
+              xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+              xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
+              sleep 12
+              xcrun simctl io "$SIM_UDID" screenshot "$f"
+              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
+              echo "$ecran après relance : $taille octets"
+            fi
+            test -s "$f"
           done
           ls -lh captures
           xcrun simctl shutdown "$SIM_UDID" || true
