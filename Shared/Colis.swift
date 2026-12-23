@@ -378,16 +378,10 @@ struct Colis: Identifiable, Codable, Hashable {
                 }
             }
         }
-        let iso = ISO8601DateFormatter()
-        if let d = iso.date(from: texte) { return d }
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "fr_FR")
-        for fmt in ["yyyy-MM-dd", "dd/MM/yyyy", "dd MMM yyyy"] {
-            df.dateFormat = fmt
-            if let d = df.date(from: texte) {
-                return cal.date(bySettingHour: 14, minute: 0, second: 0, of: d) ?? d
-            }
-        }
+        if let d = KargoFormat.parseISO8601(texte) { return d }
+        if let d = KargoFormat.parseJourISO(texte, heure: 14) { return d }
+        if let d = KargoFormat.parseDateFRSlash(texte, heure: 14) { return d }
+        if let d = KargoFormat.parseDateTexteFR(texte, heure: 14) { return d }
         return nil
     }
 

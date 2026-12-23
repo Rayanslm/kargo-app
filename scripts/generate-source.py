@@ -34,7 +34,7 @@ source = {
             "localizedDescription": os.environ.get("COMMIT_MSG", "").strip() or "Nouvelle version",
             "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Kargo.ipa",
             "size": os.path.getsize(ipa),
-            "minOSVersion": "26.0",
+            "minOSVersion": "27.0",
         }],
     }],
     "news": [],
@@ -42,4 +42,4 @@ source = {
 
 with open("source.json", "w", encoding="utf-8") as f:
     json.dump(source, f, ensure_ascii=False, indent=2)
-print(f"source.json : version {os.environ['VERSION']} ({os.environ['BUILD']}), {source['apps'][0]['versions'][0]['size']} octets")
+print(f"source.json : version {os.environ['VERSION']} ({os.environ['BUILD']}), {source['apps'][0]['versions'][0]['size']} octets, minOSVersion=27.0")

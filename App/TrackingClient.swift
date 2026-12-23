@@ -163,10 +163,8 @@ actor TrackingClient {
     static func isoEncoder() -> JSONEncoder {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .custom { date, encoder in
-            let fmt = ISO8601DateFormatter()
-            fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             var container = encoder.singleValueContainer()
-            try container.encode(fmt.string(from: date))
+            try container.encode(KargoFormat.formatISO8601(date))
         }
         return enc
     }
@@ -259,18 +257,9 @@ actor TrackingClient {
     static func parseDate(_ raw: String) -> Date {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .distantPast }
-        let iso1 = ISO8601DateFormatter()
-        iso1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = iso1.date(from: trimmed) { return d }
-        let iso2 = ISO8601DateFormatter()
-        if let d = iso2.date(from: trimmed) { return d }
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.timeZone = TimeZone(identifier: "Europe/Paris") ?? .current
-        df.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let d = df.date(from: trimmed) { return d }
-        df.dateFormat = "yyyy-MM-dd"
-        if let d = df.date(from: trimmed) { return d }
+        if let d = KargoFormat.parseISO8601(trimmed) { return d }
+        if let d = KargoFormat.parseDateHeureSQL(trimmed) { return d }
+        if let d = KargoFormat.parseJourISO(trimmed, heure: 0) { return d }
         return .distantPast
     }
 
@@ -449,13 +438,12 @@ actor TrackingClient {
     // --- Prédiction IA (Gemini côté minipc) ---
 
     func predireArrivee(baseURL: String, colis c: Colis, force: Bool = false) async throws -> (prediction: PredictionIA, usedBaseURL: String) {
-        let iso = ISO8601DateFormatter()
         var payload: [String: Any] = [
             "nom": c.nom,
             "transporteur": c.transporteur.nom,
             "statut": c.statut.libelle,
             "numeroSuivi": c.numeroSuivi,
-            "dateCommande": iso.string(from: c.dateAjout),
+            "dateCommande": KargoFormat.formatISO8601Simple(c.dateAjout),
             "lieuActuel": c.lieuActuel,
             "adresseRelais": c.noteRelais ?? "",
             "marchand": c.marchand,

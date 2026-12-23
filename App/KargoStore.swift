@@ -148,7 +148,7 @@ final class KargoStore {
         sauvegardeDebouncedTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard let self, !Task.isCancelled else { return }
-            self.ecrireDisqueMaintenant()
+            await self.ecrireDisqueEnArrierePlan()
         }
     }
 
@@ -157,6 +157,19 @@ final class KargoStore {
         sauvegardeDebouncedTask = nil
         guard !storeCorrompu else { return }
         ecrireDisqueMaintenant(reloadWidgetImmediat: true)
+    }
+
+    private func ecrireDisqueEnArrierePlan() async {
+        let snapshot = colis
+        let destination = fileURL
+        await Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: destination, options: .atomic)
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        HistoriquePredictionsIA.mesurerLivraisons(snapshot)
+        synchroniserWidget(reloadImmediat: false)
     }
 
     private func ecrireDisqueMaintenant(reloadWidgetImmediat: Bool = false) {
@@ -182,9 +195,7 @@ final class KargoStore {
     }
 
     private func enregistrerTombstone(_ id: UUID) {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        tombstones[id.uuidString.uppercased()] = fmt.string(from: Date())
+        tombstones[id.uuidString.uppercased()] = KargoFormat.formatISO8601(Date())
         sauvegarderTombstones()
     }
 
@@ -377,8 +388,6 @@ final class KargoStore {
 
             // Fusionne les tombstones (serveur + éventuels nouveaux tombstones créés pendant l'await)
             var mergedTombstones = res.sync.deleted_ids
-            let isoFmt = ISO8601DateFormatter()
-            isoFmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             for (k, v) in tombstones {
                 let uk = k.uppercased()
                 if let exist = mergedTombstones[uk] {
@@ -1241,9 +1250,7 @@ final class KargoStore {
     private func appliquerStatutPreuves(_ s: ServerProofsStatus?) {
         guard let s else { return }
         if let iso = s.derniere_purge {
-            let f = ISO8601DateFormatter()
-            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+            let d = KargoFormat.parseISO8601(iso)
             dernierePurgePreuves = d
             UserDefaults.standard.set(d, forKey: "kargo_derniere_purge_preuves")
         }

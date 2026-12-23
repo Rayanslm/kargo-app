@@ -56,13 +56,7 @@ struct TrajetEstimation: Hashable {
             return "\(arrondi) m"
         }
         let km = metres / 1000.0
-        let fmt = NumberFormatter()
-        fmt.locale = Locale(identifier: "fr_FR")
-        fmt.numberStyle = .decimal
-        fmt.minimumFractionDigits = km < 10 ? 1 : 0
-        fmt.maximumFractionDigits = km < 10 ? 1 : 0
-        let texte = fmt.string(from: NSNumber(value: km)) ?? String(format: "%.1f", km)
-        return "\(texte) km"
+        return "\(KargoFormat.formatKm(km)) km"
     }
 
     static func formaterDuree(_ secondes: TimeInterval) -> String {

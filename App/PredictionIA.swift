@@ -25,11 +25,7 @@ struct PredictionIA: Codable, Hashable {
     /// Date ISO (AAAA-MM-JJ) en jour civil Europe/Paris.
     var dateISO: Date? {
         guard let s = dateEstimeeISO, s.count >= 10 else { return nil }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.date(from: String(s.prefix(10)))
+        return KargoFormat.parseJourISO(s, heure: 0)
     }
 }
 
@@ -114,13 +110,9 @@ enum HistoriquePredictionsIA {
         guard !all.isEmpty else { return }
         var stats = lire(cleTransp, [String: Stats].self) ?? [:]
         var change = false
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateFormat = "yyyy-MM-dd HH:mm"
         for c in colis where c.statut == .delivered && !c.estDemo {
             guard var s = all[c.id.uuidString], !s.mesure, let reelle = c.dateLivraison ?? c.dateLivraisonReelle,
-                  let predite = f.date(from: String(s.derniereISO.prefix(10)) + " 14:00") else { continue }
+                  let predite = KargoFormat.parseJourISO(s.derniereISO, heure: 14) else { continue }
             let ecart = reelle.timeIntervalSince(predite) / 3600
             var st = stats[s.transporteur] ?? Stats()
             st.nb += 1

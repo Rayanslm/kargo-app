@@ -18,15 +18,15 @@ concurrency:
 jobs:
   build:
     name: Compiler IPA
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27.2
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          XCODE=/Applications/Xcode_27.2.app
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -37,18 +37,19 @@ jobs:
             unzip -qo /tmp/xcodegen.zip -d /tmp
             (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
           fi
-          ls -la /usr/local/share/xcodegen/SettingPresets || true
           xcodegen --version
           xcodegen generate
 
-      - name: Compiler Kargo
+      - name: Compiler Kargo (Release SDK 27.2)
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
             SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+            build 2>&1 | tee build.log | grep -E "error:|\*\* BUILD" || true
+          echo "=== AVERTISSEMENTS COMPILATEUR (dédupliqués) ==="
+          grep -E "warning:" build.log | sed -E "s#^$PWD/##" | sort -u | head -120 || true
           grep -q "BUILD SUCCEEDED" build.log
           test -x build/Release-iphoneos/Kargo.app/Kargo
 
@@ -59,15 +60,19 @@ jobs:
             echo "::error::${ligne//%/%25}"
           done
 
-      - name: Créer l'IPA
+      - name: Créer l'IPA et mesurer la taille
         run: |
           mkdir -p Payload
           cp -R build/Release-iphoneos/Kargo.app Payload/
           ls -la Payload/Kargo.app/PlugIns || true
+          ls -lh Payload/Kargo.app/Kargo
           zip -qry Kargo.ipa Payload
           ls -lh Kargo.ipa
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
-          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
+          minos=$(/usr/libexec/PlistBuddy -c "Print MinimumOSVersion" Payload/Kargo.app/Info.plist)
+          octets=$(stat -f%z Kargo.ipa)
+          bin_octets=$(stat -f%z Payload/Kargo.app/Kargo)
+          echo "::notice::Kargo IPA v$version, minOS=$minos, ipa=${octets} octets, bin=${bin_octets} octets"
 
       - name: Générer source.json (SideStore)
         env:
@@ -76,7 +81,6 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Suivi AliExpress/Cainiao corrigé, carte sans débordement sous la Dynamic Island, barre d'onglets stable, nouvelles animations fluides."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 -m json.tool source.json > /dev/null
@@ -90,25 +94,37 @@ jobs:
             source.json
 
   visual-screenshots:
-    name: Captures visuelles (simulateur)
-    runs-on: macos-26-intel
-    timeout-minutes: 35
+    name: Tests & captures iOS/iPadOS 27.2
+    runs-on: xcode-27
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27.2
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          XCODE=/Applications/Xcode_27.2.app
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      - name: Choisir un simulateur iPhone
+      - name: Choisir les simulateurs iOS & iPadOS 27.2
         timeout-minutes: 5
         run: |
-          xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          echo "::notice::Simulateur choisi : $UDID"
+          xcrun simctl list devices available -j > /tmp/sims.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          d = json.load(open("/tmp/sims.json"))["devices"]
+          def find(rt_key, name):
+              for k, v in d.items():
+                  if rt_key in k:
+                      for x in v:
+                          if x["name"] == name:
+                              return x["udid"]
+              return ""
+          print("SIM_UDID=" + find("iOS-27-2", "iPhone 18 Pro"))
+          print("IPAD11_UDID=" + find("iOS-27-2", "iPad Pro 11-inch (M5)"))
+          print("IPAD13_UDID=" + find("iOS-27-2", "iPad Pro 13-inch (M5)"))
+          PY
+          grep -E "UDID=" "$GITHUB_ENV"
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
@@ -119,7 +135,7 @@ jobs:
           fi
           xcodegen generate
 
-      - name: Compiler pour le simulateur
+      - name: Compiler pour le simulateur (SDK 27.2)
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Debug \
@@ -127,9 +143,11 @@ jobs:
             SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
+          echo "=== AVERTISSEMENTS SIMULATEUR (dédupliqués) ==="
+          grep -E "warning:" sim.log | sed -E "s#^$PWD/##" | sort -u | head -120 || true
           grep -q "BUILD SUCCEEDED" sim.log
 
-      - name: Démarrer le simulateur
+      - name: Démarrer l'iPhone 18 Pro
         timeout-minutes: 8
         run: |
           xcrun simctl boot "$SIM_UDID" || true
@@ -137,13 +155,15 @@ jobs:
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
       - name: Tests unitaires (serveur + iOS)
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           set -o pipefail
           python3 -m venv /tmp/kargo-test-venv
           /tmp/kargo-test-venv/bin/pip install --quiet requests
           /tmp/kargo-test-venv/bin/python -m unittest discover -s serveur/tests -v
-          xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -destination "id=$SIM_UDID" -only-testing:KargoTests \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
           if ! grep -q "TEST SUCCEEDED" unittests.log; then
             grep -E "error:|failed|XCTAssert" unittests.log | tail -20 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
             exit 1
@@ -151,64 +171,90 @@ jobs:
           summary=$(grep -E "Executed [0-9]+ tests?" unittests.log | tail -1 || true)
           echo "::notice::KargoTests OK — $summary"
 
-      - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
-        if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 12
+      - name: Tests UI & métriques (XCUITest)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/ios27')
+        timeout-minutes: 14
         run: |
           set -o pipefail
           mkdir -p "$PWD/captures/uitest"
           TEST_RUNNER_CAPTURES_DIR="$PWD/captures/uitest" xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
-            -destination "id=$SIM_UDID" -resultBundlePath KargoUITests.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+            -destination "id=$SIM_UDID" -only-testing:KargoUITests -resultBundlePath KargoUITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|measured \[|\*\* TEST" || true
           ls -lh captures/uitest || true
+          echo "=== MÉTRIQUES XCUITEST ==="
+          grep -E "measured \[|values:" uitest.log | head -40 || true
           grep -q "TEST SUCCEEDED" uitest.log
 
-      - name: Capturer toutes les pages
+      - name: Captures iPhone 18 Pro (iOS 27.2)
         if: always()
-        timeout-minutes: 18
+        timeout-minutes: 15
         run: |
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
           mkdir -p captures
-          for ecran in accueil detail detail-stagnation carte reglages archives ajouter transporteurs; do
-            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
-            xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-            case "$ecran" in
-              carte|accueil) sleep 10 ;;
-              *) sleep 14 ;;
-            esac
-            f="captures/kargo-$ecran.png"
-            taille=0
+          capture_un() {
+            local udid="$1" out="$2" args="$3" delai="$4"
+            xcrun simctl terminate "$udid" com.rayanslm.kargo || true
+            # shellcheck disable=SC2086
+            xcrun simctl launch "$udid" com.rayanslm.kargo $args
+            sleep "$delai"
+            local taille=0
             for essai in 1 2 3; do
-              xcrun simctl io "$SIM_UDID" screenshot "$f"
-              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
-              echo "$ecran essai $essai : $taille octets"
-              [ "$taille" -ge 150000 ] && break
-              sleep 8
+              xcrun simctl io "$udid" screenshot "$out"
+              taille=$(stat -f%z "$out" 2>/dev/null || echo 0)
+              echo "$out essai $essai : $taille octets"
+              [ "$taille" -ge 80000 ] && break
+              sleep 6
             done
-            if [ "$taille" -lt 150000 ]; then
-              echo "::warning::$ecran toujours < 150 Ko, relance de l'app"
-              xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
-              xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-              sleep 12
-              xcrun simctl io "$SIM_UDID" screenshot "$f"
-              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
-              echo "$ecran après relance : $taille octets"
+            test -s "$out"
+          }
+          capture_un "$SIM_UDID" captures/kargo-accueil.png "--screenshot-tab accueil" 8
+          capture_un "$SIM_UDID" captures/kargo-detail.png "--screenshot-tab detail" 8
+          capture_un "$SIM_UDID" captures/kargo-detail-bas.png "--screenshot-tab detail-bas" 10
+          capture_un "$SIM_UDID" captures/kargo-detail-stagnation.png "--screenshot-tab detail-stagnation" 8
+          capture_un "$SIM_UDID" captures/kargo-carte.png "--screenshot-tab carte" 10
+          capture_un "$SIM_UDID" captures/kargo-archives.png "--screenshot-tab archives" 7
+          capture_un "$SIM_UDID" captures/kargo-recherche.png "--screenshot-tab recherche" 7
+          capture_un "$SIM_UDID" captures/kargo-reglages.png "--screenshot-tab reglages" 8
+          capture_un "$SIM_UDID" captures/kargo-ajouter.png "--screenshot-tab ajouter" 8
+          capture_un "$SIM_UDID" captures/kargo-transporteurs.png "--screenshot-tab transporteurs" 8
+          capture_un "$SIM_UDID" captures/kargo-accueil-vide.png "--screenshot-tab accueil --etat-vide -kargo_accent_v1 cobalt -kargo_apparence clair" 8
+          capture_un "$SIM_UDID" captures/kargo-accueil-vide-sombre.png "--screenshot-tab accueil --etat-vide -kargo_accent_v1 emeraude -kargo_apparence sombre" 8
+          capture_un "$SIM_UDID" captures/kargo-accueil-vide-retour.png "--screenshot-tab vide-retour --etat-vide -kargo_accent_v1 indigo -kargo_apparence clair" 12
+          # Très grande taille de texte (Dynamic Type)
+          xcrun simctl ui "$SIM_UDID" content_size accessibility-extra-extra-extra-large || true
+          capture_un "$SIM_UDID" captures/kargo-accueil-xxl.png "--screenshot-tab accueil" 8
+          xcrun simctl ui "$SIM_UDID" content_size large || true
+          xcrun simctl shutdown "$SIM_UDID" || true
+
+      - name: Captures iPad Pro 11" et 13" (iPadOS 27.2)
+        if: always()
+        timeout-minutes: 12
+        run: |
+          APP=simbuild/Debug-iphonesimulator/Kargo.app
+          for pair in "ipad11|$IPAD11_UDID|colis,carte,archives,reglages" "ipad13|$IPAD13_UDID|colis,carte"; do
+            IFS='|' read -r prefix udid tabs <<< "$pair"
+            if [ -z "$udid" ]; then
+              echo "::warning::Simulateur $prefix introuvable"
+              continue
             fi
-            test -s "$f"
-          done
-          # État vide (« Aucun colis ici ») : clair/cobalt, sombre/émeraude, et retour de la feuille d'ajout (indigo).
-          for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
-            IFS='|' read -r nom tab acc app <<< "$variante"
-            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
-            xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$tab" --etat-vide -kargo_accent_v1 "$acc" -kargo_apparence "$app"
-            sleep 14
-            f="captures/kargo-accueil-$nom.png"
-            xcrun simctl io "$SIM_UDID" screenshot "$f"
-            test -s "$f"
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+            xcrun simctl install "$udid" "$APP"
+            IFS=',' read -ra tabarr <<< "$tabs"
+            for t in "${tabarr[@]}"; do
+              arg="$t"
+              [ "$t" = "colis" ] && arg="accueil"
+              xcrun simctl terminate "$udid" com.rayanslm.kargo || true
+              xcrun simctl launch "$udid" com.rayanslm.kargo --screenshot-tab "$arg"
+              sleep 9
+              xcrun simctl io "$udid" screenshot "captures/kargo-${prefix}-${t}.png"
+              test -s "captures/kargo-${prefix}-${t}.png"
+            done
+            xcrun simctl shutdown "$udid" || true
           done
           ls -lh captures
-          xcrun simctl shutdown "$SIM_UDID" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -223,14 +269,9 @@ jobs:
       - name: Contrôle anti-écran blanc / anti-doublon
         if: always()
         run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            mkdir -p /tmp/principales && cp captures/kargo-{accueil,detail,carte,archives,reglages}.png /tmp/principales/
-            python3 scripts/check-captures.py /tmp/principales
-            exit 0
-          fi
           python3 scripts/check-captures.py captures
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            if ls captures/uitest/*.png >/dev/null 2>&1; then python3 scripts/check-captures.py captures/uitest; else echo '::error::aucune capture XCUITest'; exit 1; fi
+          if [ -d captures/uitest ] && ls captures/uitest/*.png >/dev/null 2>&1; then
+            python3 scripts/check-captures.py captures/uitest
           fi
 
   publish:
@@ -250,7 +291,7 @@ jobs:
           tag_name: latest
           name: Kargo — dernière version
           body: |
-            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS).
+            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS 27).
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa

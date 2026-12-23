@@ -42,10 +42,6 @@ struct StatsView: View {
     private var statsMensuelles: [MoisStat] {
         let cal = Calendar.current
         let now = Date()
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "fr_FR")
-        df.dateFormat = "MMM"
-
         return (0..<6).reversed().compactMap { offset in
             guard let mois = cal.date(byAdding: .month, value: -offset, to: now),
                   let start = cal.date(from: cal.dateComponents([.year, .month], from: mois)),
@@ -53,7 +49,7 @@ struct StatsView: View {
                 return nil
             }
             let count = tousColis.filter { $0.dateAjout >= start && $0.dateAjout < end }.count
-            return MoisStat(mois: start, label: df.string(from: start).capitalized, count: count)
+            return MoisStat(mois: start, label: start.formatted(KargoFormat.moisAbregeFR).capitalized, count: count)
         }
     }
 

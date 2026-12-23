@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Indication discrète sur la carte Accueil (remplace la ligne secondaire sous le titre).
+/// Ligne d'alerte ambre compacte dans les listes (remplace le sous-titre quand un colis est bloqué).
 struct LigneBlocageCarte: View {
     let alerte: AlerteBlocageColis
 
@@ -13,14 +13,14 @@ struct LigneBlocageCarte: View {
                 .accessibilityHidden(true)
             Text(alerte.texteCarte)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.primary)
+                .foregroundStyle(KargoPalette.ambre)
                 .lineLimit(2)
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Bandeau d'alerte sur la fiche détail du colis, juste sous la carte statut.
+/// Contenu natif de la section alerte sur la fiche colis (sans verre empilé sur le contenu).
 struct BandeauBlocageColis: View {
     let colis: Colis
     let alerte: AlerteBlocageColis
@@ -53,17 +53,13 @@ struct BandeauBlocageColis: View {
                     KargoHaptics.impact(.light)
                     onOuvrirSuivi(url)
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.right.square")
-                            .symbolRenderingMode(.monochrome)
-                        Text("Ouvrir le suivi")
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
+                    Label("Ouvrir le suivi", systemImage: "arrow.up.right.square")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .tint(KargoPalette.ambre)
+                .controlSize(.regular)
             } else {
                 Button {
                     UIPasteboard.general.string = colis.numeroSuivi
@@ -74,17 +70,13 @@ struct BandeauBlocageColis: View {
                         numeroCopie = false
                     }
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: numeroCopie ? "checkmark" : "doc.on.doc")
-                            .symbolRenderingMode(.monochrome)
-                        Text(numeroCopie ? "Copié" : "Copier le numéro")
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
+                    Label(numeroCopie ? "Copié" : "Copier le numéro", systemImage: numeroCopie ? "checkmark" : "doc.on.doc")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .tint(KargoPalette.ambre)
+                .controlSize(.regular)
             }
 
             if alerte.motif == .sansMouvement {
@@ -97,21 +89,14 @@ struct BandeauBlocageColis: View {
                         messageCopie = false
                     }
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: messageCopie ? "checkmark" : "doc.on.doc")
-                        Text(messageCopie ? "Copié" : "Copier un message")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity)
+                    Label(messageCopie ? "Copié" : "Copier un message", systemImage: messageCopie ? "checkmark" : "doc.on.doc")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
             }
         }
-        .padding(16)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(
-            .regular.tint(KargoPalette.ambre.opacity(0.14)),
-            in: .rect(cornerRadius: 16, style: .continuous)
-        )
     }
 }

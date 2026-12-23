@@ -6,6 +6,7 @@ struct CarteColisView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ouvrirReglages) private var ouvrirReglages
 
     /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
@@ -105,6 +106,14 @@ struct CarteColisView: View {
                         .padding(.bottom, 8)
                 }
                 .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .topLeading) {
+                boutonCluster("gearshape", label: "Réglages") {
+                    KargoHaptics.selection()
+                    ouvrirReglages()
+                }
+                .padding(.top, 8)
+                .padding(.leading, 16)
+            }
             .overlay(alignment: .topTrailing) {
                 VStack(alignment: .trailing, spacing: 12) {
                     if !geolocalises.isEmpty {
@@ -150,19 +159,12 @@ struct CarteColisView: View {
     @ViewBuilder
     private var panneauBas: some View {
             if geolocalises.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "map")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("Aucun colis géolocalisé")
-                        .font(.headline)
-                    Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(20)
-                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                ContentUnavailableView(
+                    "Aucun colis géolocalisé",
+                    systemImage: "map",
+                    description: Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
+                )
+                .background(.regularMaterial, in: .rect(cornerRadius: KargoRayon.primaire, style: .continuous))
                 .padding()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -400,19 +402,13 @@ struct CarteColisView: View {
 }
 
 
-/// Anneau fin unique qui pulse derrière le pin sélectionné (désactivé si Réduire les animations).
+/// Anneau fin statique derrière le pin sélectionné (pas d'animation infinie).
 private struct HaloPulse: View {
     let couleur: Color
-    @State private var anime = false
     var body: some View {
         Circle()
-            .stroke(couleur.opacity(0.45), lineWidth: 1.5)
-            .frame(width: 28, height: 28)
-            .scaleEffect(anime ? 1.9 : 1.0)
-            .opacity(anime ? 0.0 : 0.55)
+            .stroke(couleur.opacity(0.45), lineWidth: 2)
+            .frame(width: 40, height: 40)
             .allowsHitTesting(false)
-            .onAppear {
-                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { anime = true }
-            }
     }
 }

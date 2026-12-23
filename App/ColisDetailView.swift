@@ -10,6 +10,7 @@ struct ColisDetailView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let colisId: UUID
+    var defilerEnBasCapture: Bool = false
 
     @State private var afficherSafari = false
     @State private var urlSafariSpecifique: URL?
@@ -48,8 +49,7 @@ struct ColisDetailView: View {
     }
 
     var body: some View {
-        ZStack {
-            KargoGlassBackground()
+        Group {
             if let colis {
                 contenu(colis)
             } else {
@@ -57,7 +57,6 @@ struct ColisDetailView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        // Tab bar Liquid Glass laissée native : la masquer ici la faisait disparaître/réapparaître au push et au swipe-back.
     }
 
     private func textePartage(_ c: Colis) -> String {
@@ -115,10 +114,11 @@ struct ColisDetailView: View {
     private func contenu(_ c: Colis) -> some View {
         let estRelaisBanner = c.aUnCodeRetrait || !(c.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) || c.dateLimiteRetrait != nil || (c.statut == .outForDelivery && c.estEnPointRelais)
 
-        ScrollView {
-            VStack(spacing: 20) {
-                // Carte principale statut & progression
-                VStack(alignment: .leading, spacing: 14) {
+        ScrollViewReader { proxy in
+            List {
+                // Statut & progression
+                Section {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(c.nom)
@@ -164,20 +164,22 @@ struct ColisDetailView: View {
                         }
                     }
                 }
-                .padding(18)
-                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
-
-                // Bandeau colis en douane / sans mouvement : juste sous la carte statut
-                if let alerte = c.alerteBlocage {
-                    BandeauBlocageColis(colis: c, alerte: alerte) { url in
-                        urlSafariSpecifique = url
-                        afficherSafari = true
-                    }
-                    .transition(.opacity)
+                .padding(.vertical, 4)
                 }
 
-                // Bloc Point relais prioritaire : juste sous la carte statut
+                // Alerte colis en douane / sans mouvement
+                if let alerte = c.alerteBlocage {
+                    Section("Alerte") {
+                        BandeauBlocageColis(colis: c, alerte: alerte) { url in
+                            urlSafariSpecifique = url
+                            afficherSafari = true
+                        }
+                    }
+                }
+
+                // Point relais & retrait
                 if estRelaisBanner {
+                    Section("Point relais & retrait") {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Label("Point relais & retrait", systemImage: "lock.open.fill")
@@ -313,12 +315,13 @@ struct ColisDetailView: View {
                         .buttonStyle(.glassProminent)
                         .buttonBorderShape(.capsule)
                     }
-                    .padding(18)
-                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                    .padding(.vertical, 4)
+                    }
                 }
 
                 // Mini-carte interactive haute précision
                 if let coord = c.coordonneeActuelle {
+                    Section("Localisation") {
                     let route = c.itineraire
                     let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
                     Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
@@ -394,14 +397,17 @@ struct ColisDetailView: View {
                     }
                 }
 
+                } // fin Localisation
+
                 // Prédiction IA (Gemini)
                 if c.estActif {
-                    carteIA(c)
+                    Section("Prédiction IA") {
+                        carteIA(c)
+                    }
                 }
 
-
-                // Actions rapides 100 % verre
-                GlassEffectContainer(spacing: 10) {
+                // Actions rapides
+                Section("Actions") {
                     HStack(spacing: 10) {
                         if c.estActif {
                             Button {
@@ -453,6 +459,7 @@ struct ColisDetailView: View {
                 }
 
                 // Numéro de suivi & info
+                Section("Informations") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -487,11 +494,12 @@ struct ColisDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(16)
-                .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+                .padding(.vertical, 2)
+                }
 
-                // Carte délai légal de rétractation (14 jours)
+                // Délai légal de rétractation (14 jours)
                 if c.estDansFenetreRetractation, let limite = c.dateLimiteRetractation, let jours = c.joursRestantsRetractation {
+                    Section("Délai de rétractation") {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Label("Délai de rétractation", systemImage: "arrow.uturn.left.circle.fill")
@@ -519,14 +527,15 @@ struct ColisDetailView: View {
                         )
                         .font(.subheadline)
                     }
-                    .padding(16)
-                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+                    .padding(.vertical, 2)
+                    }
                 }
 
-                // Carte Retour / Colis d'origine & preuve de dépôt
+                // Retour / Colis d'origine & preuve de dépôt
                 let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
                 let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
                 if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
+                    Section(c.estRetour ? "Colis retour" : "Retours & preuve de dépôt") {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Label(
@@ -659,11 +668,12 @@ struct ColisDetailView: View {
                             .buttonStyle(.glass)
                         }
                     }
-                    .padding(16)
-                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+                    .padding(.vertical, 2)
+                    }
                 }
 
                 // Timeline repliable : 3 dernières étapes par défaut
+                Section("Historique") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Historique")
@@ -686,7 +696,6 @@ struct ColisDetailView: View {
                                     Image(systemName: ev.statut.symbole)
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
-                                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && c.statut != .delivered && !reduceMotionDetail && !KargoAnim.estEnTestUI)
                                 }
                                 if idx < visibles.count - 1 {
                                     Rectangle()
@@ -719,7 +728,6 @@ struct ColisDetailView: View {
                                 }
                             }
                         }
-                        .modifier(ApparitionCascade(index: idx, decalage: 6, pas: 0.04))
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     .clipped()
@@ -736,17 +744,19 @@ struct ColisDetailView: View {
                         .buttonStyle(.borderless)
                     }
                 }
-                .padding(18)
-                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                .padding(.vertical, 4)
+                .id("historique-bas")
+                }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
+            .listStyle(.insetGrouped)
+            .task(id: defilerEnBasCapture) {
+                guard defilerEnBasCapture else { return }
+                try? await Task.sleep(for: .milliseconds(900))
+                withAnimation(.easeOut(duration: 0.25)) {
+                    proxy.scrollTo("historique-bas", anchor: .bottom)
+                }
+            }
         }
-        .contentMargins(.bottom, 28, for: .scrollContent)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .toolbarBackground(.bar, for: .navigationBar)
-        .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
-        .background(KargoGlassBackground())
         .navigationTitle(c.transporteur.nom)
         .refreshable {
             KargoHaptics.impact(.light)
@@ -898,7 +908,6 @@ struct ColisDetailView: View {
                 Label("Prédiction IA", systemImage: "sparkles")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
-                    .symbolEffect(.pulse, options: .repeating, isActive: chargementIA && !KargoAnim.estEnTestUI)
                 Spacer()
                 if let p = predictionIA {
                     Text(p.estGemini ? "Gemini · \(p.confiance) %" : "Estimation · \(p.confiance) %")
@@ -1003,8 +1012,7 @@ struct ColisDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+        .padding(.vertical, 2)
         .task(id: c.id) { await chargerIA(c) }
     }
 

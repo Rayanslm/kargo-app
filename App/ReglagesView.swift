@@ -7,6 +7,8 @@ import AppIntents
 struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    var estFeuille: Bool = false
     @AppStorage(NotificationsManager.enabledKey) private var notifsActives = true
     @AppStorage(NotificationsManager.customsAlertsEnabledKey) private var alerteDouaneActive = true
     @AppStorage(NotificationsManager.stagnationAlertsEnabledKey) private var alerteSansMouvementActive = true
@@ -195,6 +197,13 @@ struct ReglagesView: View {
                 }
             }
             .navigationTitle("Réglages")
+            .toolbar {
+                if estFeuille {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fermer") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 KargoReglagesPartages.masquerPinVerrouille = masquerPinVerrouille
                 Task { await actualiserStatutNotifications() }
