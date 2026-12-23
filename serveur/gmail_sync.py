@@ -131,13 +131,22 @@ EXCLUDED_DELIVERY_RX = re.compile(
     re.IGNORECASE,
 )
 
+# Expéditeurs / services explicitement non-colis (banque, coffre-fort numérique)
+EXCLUDED_NON_PARCEL_SENDER_RX = re.compile(
+    r"(?<!\w)(?:la\s*banque\s*postale|labanquepostale|digiposte)(?!\w)",
+    re.IGNORECASE,
+)
+
 # Patterns sensibles à la casse pour les codes transporteurs
+# Tuple: (regex, forced_carrier, is_loose)
+# - is_loose=False (Tier A) : format transporteur structuré, nécessite contexte livraison proche ou lien officiel.
+# - is_loose=True  (Tier B) : format numérique/court ambigu, nécessite lien officiel ou libellé explicite de suivi + mention transporteur.
 EXTRACTION_PATTERNS: list[tuple[re.Pattern[str], Optional[str], bool]] = [
     (re.compile(r"\b(1Z[0-9A-Z]{16})\b"), "ups", False),
     (re.compile(r"\b(TBA\d{12}|TBC\d{12}|TBM\d{12})\b"), "amazon", False),
     (re.compile(r"\b(FR\d{11}[A-Z]{2})\b"), "chronopost", False),
     (re.compile(r"\b(YT\d{16}|YUN\d{14,18})\b"), "yunexpress", False),
-    (re.compile(r"\b(LP\d{14,18}|CNFR\d{10,16})\b"), "cainiao", False),
+    (re.compile(r"\b(LP\d{14,18}|CNFR\d{10,16}|[A-Z]{2}FR\d{10,16}[A-Z]{0,3}|CN[A-Z]{2}\d{10,16})\b"), "cainiao", False),
     (re.compile(r"\b(4PX\d{12,18})\b"), "fourpx", False),
     (re.compile(r"\b(YW\d{12,18})\b"), "yanwen", False),
     (re.compile(r"\b(0034\d{16})\b"), "dhl_paket", False),
@@ -147,14 +156,13 @@ EXTRACTION_PATTERNS: list[tuple[re.Pattern[str], Optional[str], bool]] = [
     (re.compile(r"\b(3232\d{18,22})\b"), "bpost", False),
     (re.compile(r"\b([6789][A-Z]\d{11})\b"), "colissimo", False),
     (re.compile(r"\b((?:XT|XR|XW|XS|XL|XA|XB|XC|XD|XE|XF|XG|XH|XI|XJ|XK|XM|XN|XO|XP|XQ|XY|XZ|ET|EX)\d{9}[A-Z]{2})\b"), "chronopost", False),
-    (re.compile(r"\b([A-Z]{2}\d{9}(?:FR|GB|DE|ES|IT|NL|BE|CH|CA|US|CN|HK|SG|JP))\b"), None, False),
+    (re.compile(r"\b([A-Z]{2}\d{9}(?:FR|GB|DE|ES|IT|NL|BE|CH|CA|US|CN|HK|SG|JP|KR|AU|PT|AT|PL|SE|NO|DK|FI|IE|LU|CZ|SK|HU|RO|BG|GR|TW|MY|TH|VN|ID|IN|BR|MX|NZ|ZA|IL|TR|AE|SA|UA|LT|LV|EE|HR|SI))\b"), None, False),
     (re.compile(r"\b(H0[0-9A-Z]{14})\b"), "evri", False),
     (re.compile(r"\b(VG[0-9A-Z]{8,16}|VINT[0-9A-Z]{6,14})\b"), "vintedgo", False),
-    (re.compile(r"\b(6\d{23}|IP\d{10,16})\b"), "inpost", False),
+    (re.compile(r"\b(IP\d{10,16})\b"), "inpost", False),
     (re.compile(r"\b(MR\d{8,10})\b"), "mondialrelay", False),
     (re.compile(r"\b(RC\d{8,12}|[A-Z]{1,2}\d{8,10}RC)\b"), "relaiscolis", False),
-    (re.compile(r"\b([QC]\d{11}|5\d{16})\b"), "colisprive", False),
-    (re.compile(r"\b(Z\d{7,10})\b"), "gls", False),
+    (re.compile(r"\b([QC]\d{11})\b"), "colisprive", False),
     (re.compile(r"\b(GE\d{9}WW)\b"), "tnt", False),
     (re.compile(r"\b(DT\d{12})\b"), "fedex", False),
     (re.compile(r"\b(JT\d{12,16})\b"), "jtexpress", False),
@@ -167,30 +175,165 @@ EXTRACTION_PATTERNS: list[tuple[re.Pattern[str], Optional[str], bool]] = [
     (re.compile(r"\b(GM\d{16,20})\b"), "dhl_ecommerce", False),
     (re.compile(r"\b(GF\d{12,18})\b"), "temu", False),
     (re.compile(r"\b(LTN\d{8,12}N\d?)\b"), "landmark", False),
+    # Formats numériques / courts ambigus (Tier B : preuve forte exigée)
+    (re.compile(r"\b(6\d{23})\b"), "inpost", True),
+    (re.compile(r"\b(5\d{16})\b"), "colisprive", True),
+    (re.compile(r"\b(Z\d{7,10})\b"), "gls", True),
     (re.compile(r"\b(0\d{13})\b"), "dpd", True),
     (re.compile(r"\b(\d{14})\b"), "dpd", True),
+    (re.compile(r"\b(\d{12})\b"), "fedex", True),
     (re.compile(r"\b(\d{11})\b"), "gls", True),
+    (re.compile(r"\b(\d{10})\b"), "dhl_express", True),
     (re.compile(r"\b(\d{8})\b"), "mondialrelay", True),
     (re.compile(r"(?i:n[°o]?\s*de\s*suivi|num[eé]ro\s*de\s*suivi|tracking\s*(?:number|code|id|#)|suivre\s*(?:mon|votre)\s*colis|num[eé]ro\s*de\s*colis|colis\s*n[°o]?|exp[eé]dition\s*n[°o]?)\s*[:#\-]?\s*([A-Z0-9]{8,26})"), None, False),
 ]
 
-URL_TRACKING_PARAMS = {
-    "code", "tracking", "tracking-id", "trackingnumber", "tracking_number",
-    "tracknum", "trknbr", "numeroexpedition", "listenumeroslt", "mailnolist",
-    "mailnos", "match", "number", "ref", "refnumber", "itemcode", "piececode",
-    "nums", "tlabels", "id", "parcelid", "numcolis", "cons",
-}
+# Sous-domaines et chemins qui ne sont JAMAIS des liens officiels de suivi colis (trackers de clic, sondages, marketing, compte)
+_NON_TRACKING_HOST_RX = re.compile(
+    r"(?:^|\.)(?:t\d+|click|clicks|trk|link|links|go|news|newsletter|info|form|sondage|avis|moncompte|compte|boutique|aide|faq|email|e|mail)\.",
+    re.IGNORECASE,
+)
+_NON_TRACKING_PATH_RX = re.compile(
+    r"(?:^/r(?:/|$)|/webapp/|/unsubscribe|/desabonnement|/panier|/produit|/boutique|/avis|/sondage|/mon-compte|/login|/signin)",
+    re.IGNORECASE,
+)
+
+# Règles strictes d'URLs officielles de suivi : (host_substr, path_rx, allowed_params, carrier_hint)
+OFFICIAL_TRACKING_URL_RULES: list[tuple[str, re.Pattern[str], set[str], Optional[str]]] = [
+    ("laposte.fr", re.compile(r"/(?:outils/suivre-vos-envois|suivre-vos-envois|suivi|tracking|colissimo)", re.I), {"code", "numero", "tracking", "trackingnumber"}, None),
+    ("chronopost.fr", re.compile(r"/(?:tracking|suivi|track)", re.I), {"listenumeroslt", "trackingnumber", "code", "tracking"}, "chronopost"),
+    ("mondialrelay.fr", re.compile(r"/(?:suivi|tracking)", re.I), {"numeroexpedition", "code", "tracking"}, "mondialrelay"),
+    ("relaiscolis.com", re.compile(r"/(?:suivi|tracking)", re.I), {"code", "tracking", "numcolis"}, "relaiscolis"),
+    ("colisprive.com", re.compile(r"/(?:suivi|tracking|moncolis)", re.I), {"numcolis", "code", "tracking"}, "colisprive"),
+    ("dpd.fr", re.compile(r"/(?:trace|tracking|parcel|suivi)", re.I), {"match", "parcelid", "code", "tracking"}, "dpd"),
+    ("dpd.de", re.compile(r"/(?:trace|tracking|parcel)", re.I), {"match", "parcelid", "code", "tracking"}, "dpd"),
+    ("gls-group.", re.compile(r"/(?:track|parcel|suivi)", re.I), {"match", "tracking", "parcelid"}, "gls"),
+    ("ups.com", re.compile(r"/track", re.I), {"tracknum", "trackingnumber", "inquirynumber1"}, "ups"),
+    ("fedex.com", re.compile(r"/(?:fedextrack|track)", re.I), {"trknbr", "tracknumbers", "trackingnumber"}, "fedex"),
+    ("dhl.", re.compile(r"/(?:track|tracking|suivi)", re.I), {"tracking-id", "trackingnumber", "piececode"}, None),
+    ("amazon.", re.compile(r"/(?:progress-tracker|ship-track|track)", re.I), {"trackingid", "tracking_id", "trackingnumber"}, "amazon"),
+    ("cainiao.com", re.compile(r"/(?:detail|track)", re.I), {"mailnolist", "mailnos", "trackingnumber"}, "cainiao"),
+    ("vintedgo.com", re.compile(r"/(?:track|tracking|suivi)", re.I), {"code", "tracking", "trackingnumber"}, "vintedgo"),
+    ("yuntrack.com", re.compile(r"/(?:track|parcel|detail)", re.I), {"nums", "tracking", "code"}, "yunexpress"),
+    ("yw56.com.cn", re.compile(r"/(?:track|tracking)", re.I), {"nums", "tracking", "code"}, "yanwen"),
+    ("4px.com", re.compile(r"/(?:track|tracking)", re.I), {"nums", "tracking", "code"}, "fourpx"),
+    ("inpost.fr", re.compile(r"/(?:suivi|track|tracking)", re.I), {"number", "code", "tracking"}, "inpost"),
+    ("bpost.cloud", re.compile(r"/(?:track|trace|suivi)", re.I), {"itemidentifier", "barcode", "code", "tracking"}, "bpost"),
+    ("postnl.nl", re.compile(r"/(?:track|trace)", re.I), {"barcode", "code", "tracking"}, "postnl"),
+    ("evri.com", re.compile(r"/track", re.I), {"code", "tracking", "barcode"}, "evri"),
+    ("17track.net", re.compile(r"/track", re.I), {"nums", "tracking"}, None),
+    ("tnt.com", re.compile(r"/(?:track|express)", re.I), {"cons", "trackingnumber"}, "tnt"),
+    ("geodis.com", re.compile(r"/(?:suivi|track)", re.I), {"code", "tracking", "refnumber"}, "geodis"),
+    ("dbschenker.com", re.compile(r"/(?:track|tracking)", re.I), {"refnumber", "tracking", "code"}, "schenker"),
+    ("correos.es", re.compile(r"/(?:localizador|track)", re.I), {"numero", "tracking", "code"}, "correos"),
+    ("poste.it", re.compile(r"/(?:cerca|risultati-spedizioni|track)", re.I), {"code", "tracking"}, "poste_it"),
+    ("post.ch", re.compile(r"/(?:track|suivi|sendungen)", re.I), {"formattedparcelcodes", "code", "tracking"}, "swisspost"),
+    ("usps.com", re.compile(r"/(?:track|go/trackconfirmaction)", re.I), {"tlabels", "qtc_tlabels1", "trackingnumber"}, "usps"),
+    ("royalmail.com", re.compile(r"/track", re.I), {"tracknumber", "trackingnumber", "code"}, "royalmail"),
+    ("canadapost", re.compile(r"/track", re.I), {"trackingnumber", "code"}, "canadapost"),
+]
 
 URL_TRACKING_PATH_RX = re.compile(
-    r"/(?:tracking|trace|parcel|suivi|detail|risultati-spedizioni|idships)/([A-Z0-9]{8,26})(?:[/?#]|$)",
+    r"/(?:tracking|trace|parcel|suivi|suivre-vos-envois|detail|risultati-spedizioni|idships)/([A-Z0-9]{8,26})(?:[/?#]|$)",
     re.IGNORECASE,
 )
 
 HREF_RX = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
+# Mots de pré-filtre dans l'objet (ne suffit JAMAIS seul à créer un colis)
 SUBJECT_SHIPPING_WORDS = re.compile(
     r"(colis|suivi|livraison|exp[eé]di[eé]|exp[eé]dition|envoy[eé]|en transit|en cours de livraison|livr[eé]|point relais|consigne|locker|retrait|code pin|tracking|shipped|shipment|dispatched|delivery|out for delivery|delivered|parcel|package|order shipped)",
     re.IGNORECASE,
+)
+
+# Contexte local de livraison de colis (exigé près du numéro en l'absence de lien officiel)
+PARCEL_CONTEXT_RX = re.compile(
+    r"(?<!\w)(?:"
+    r"colis|colissimo|chronopost|mondial\s*relay|relais\s*colis|colis\s*priv[eé]|"
+    r"suivi\s*(?:de\s*)?(?:votre\s*|mon\s*|du\s*|de\s*la\s*)?(?:colis|livraison|exp[eé]dition|envoi)|"
+    r"suivre\s*(?:votre|mon|le)\s*(?:colis|envoi|livraison)|"
+    r"n[°o]?\s*(?:de\s*)?suivi|num[eé]ro\s*(?:de\s*)?suivi|num[eé]ro\s*(?:de\s*)?colis|"
+    r"livraison|livr[eé]e?s?|exp[eé]di[eé]e?s?|exp[eé]dition|en\s*transit|en\s*route|"
+    r"d[eé]douan[eé]|douane|transporteur|point\s*relais|consigne|locker|"
+    r"retrait\s*(?:de\s*votre\s*|du\s*)?colis|code\s*(?:de\s*)?retrait|"
+    r"tracking|shipped|shipment|dispatched|out\s*for\s*delivery|delivered|parcel|package|in\s*transit|carrier"
+    r")(?!\w)",
+    re.IGNORECASE,
+)
+
+# Mot explicite « colis » (utilisé pour lever l'ambiguïté sur un mail mentionnant courrier/facture/compte)
+EXPLICIT_PARCEL_WORD_RX = re.compile(
+    r"(?<!\w)(?:colis|colissimo|chronopost|mondial\s*relay|relais\s*colis|colis\s*priv[eé]|parcel|package|shipment|point\s*relais|locker|consigne)(?!\w)",
+    re.IGNORECASE,
+)
+
+# Libellé explicite de suivi juste avant le numéro (exigé pour les formats numériques ambigus sans lien officiel)
+EXPLICIT_TRACKING_LABEL_RX = re.compile(
+    r"(?:"
+    r"n[°o]?\s*(?:de\s*)?suivi|num[eé]ro\s*(?:de\s*)?suivi|num[eé]ro\s*(?:de\s*)?colis|"
+    r"colis\s*n[°o]?|n[°o]?\s*(?:d['’])?exp[eé]dition|exp[eé]dition\s*n[°o]?|"
+    r"suivi\s*(?:colis|chronopost|colissimo|mondial\s*relay|dpd|gls|fedex|dhl|ups)|"
+    r"tracking\s*(?:number|code|id|no\.?|#)|shipment\s*(?:number|id|#)|"
+    r"parcel\s*(?:number|id|#)|waybill|awb|suivre\s*(?:mon|votre|le)\s*colis|"
+    r"votre\s*colis|your\s*(?:parcel|package|shipment)\s*(?:is|has|number)?"
+    r")(?:[\s:;#\-–—]|(?:est|is|le|de|du|pour|colissimo|chronopost|mondial|relay|dpd|gls|fedex|dhl|ups|out|for|delivery|today)){0,35}$",
+    re.IGNORECASE,
+)
+
+# Libellés juste avant un numéro qui indiquent qu'il NE s'agit PAS d'un numéro de suivi
+NON_TRACKING_PREFIX_RX = re.compile(
+    r"(?:"
+    r"commande|order|facture|invoice|devis|client|compte|account|iban|bic|rib|"
+    r"contrat|contract|dossier|ticket|siret|siren|tva|vat|"
+    r"t[eé]l[eé]?phone|t[eé]l\.?|phone|mobile|fax|"
+    r"code\s*(?:de\s*)?(?:s[eé]curit[eé]|v[eé]rification|confirmation|promo|postal)|"
+    r"otp|carte\s*(?:bancaire|bleue)|"
+    r"r[eé]f[eé]rence\s*(?:client|facture|commande|dossier|contrat|paiement)|"
+    r"bon\s*d['’]achat|coupon|montant|total"
+    r")\s*(?:n[°o]?|num[eé]ro|#)?\s*[:\-–—]?\s*$",
+    re.IGNORECASE,
+)
+
+# Signaux d'un mail non-colis (courrier/lettre, banque, sécurité/compte, info bureau, facture énergie)
+NON_PARCEL_CONTEXT_RX = re.compile(
+    r"(?:"
+    r"lettre\s+(?:recommand[eé]e|suivie)|courrier\s+(?:suivi|recommand[eé])|"
+    r"recommand[eé]\s+[eé]lectronique|lre\b|affranchissement|timbre|"
+    r"relev[eé]\s+(?:de\s+compte|bancaire)|virement|pr[eé]l[eè]vement|carte\s+bancaire|"
+    r"banque\s+postale|digiposte|coffre[- ]fort|"
+    r"code\s+de\s+(?:v[eé]rification|s[eé]curit[eé])|mot\s+de\s+passe|"
+    r"double\s+authentification|connexion\s+inhabituelle|s[eé]curit[eé]\s+de\s+votre\s+compte|"
+    r"adapte\s+ses\s+horaires|horaires\s+d['’]ouverture|factures?\s+d['’][eé]nergie"
+    r")",
+    re.IGNORECASE,
+)
+
+# Mots-clés de mention transporteur exigés pour les formats numériques ambigus (Tier B)
+CARRIER_MENTION_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "mondialrelay": ("mondial relay", "mondialrelay"),
+    "dpd": ("dpd", "dpdgroup"),
+    "gls": ("gls",),
+    "fedex": ("fedex", "federal express"),
+    "dhl_express": ("dhl",),
+    "colisprive": ("colis privé", "colis prive", "colisprive"),
+    "inpost": ("inpost",),
+    "amazon": ("amazon", "amzn"),
+}
+
+_VALID_S10_COUNTRIES = {
+    "FR", "GB", "DE", "ES", "IT", "NL", "BE", "CH", "CA", "US", "CN", "HK", "SG", "JP",
+    "KR", "AU", "PT", "AT", "PL", "SE", "NO", "DK", "FI", "IE", "LU", "CZ", "SK", "HU",
+    "RO", "BG", "GR", "TW", "MY", "TH", "VN", "ID", "IN", "BR", "MX", "NZ", "ZA", "IL",
+    "TR", "AE", "SA", "UA", "LT", "LV", "EE", "HR", "SI",
+}
+
+_CHRONOPOST_S10_PREFIXES = {
+    "XT", "XR", "XW", "XS", "XL", "XA", "XB", "XC", "XD", "XE", "XF", "XG",
+    "XH", "XI", "XJ", "XK", "XM", "XN", "XO", "XP", "XQ", "XY", "XZ", "ET", "EX",
+}
+
+_LAPOSTE_LETTER_PREFIX_RX = re.compile(
+    r"^(?:1K|1H|1D|1A|1C|2C|2K|2L|3C|3D|3K|3S|4G|4N|5[A-Z])\d{11}$"
 )
 
 # --- Extraction code de retrait, date limite & point relais ---
@@ -471,35 +614,41 @@ def _clean_html_preserving_links(raw_html: str) -> tuple[str, list[str]]:
 
 
 def _extract_codes_from_links(links: list[str]) -> list[tuple[str, Optional[str]]]:
+    """Extrait uniquement les numéros présents dans des URLs officielles de suivi colis."""
     results: list[tuple[str, Optional[str]]] = []
-    known_hosts = (
-        "laposte.fr", "chronopost.fr", "mondialrelay.fr", "relaiscolis.com",
-        "colisprive.com", "dpd.fr", "dpd.de", "gls-group.", "ups.com",
-        "fedex.com", "dhl.", "amazon.", "vintedgo.com", "cainiao.com",
-        "yuntrack.com", "yw56.com.cn", "4px.com", "inpost.fr", "bpost.cloud",
-        "postnl.nl", "evri.com", "17track.net", "tnt.com", "geodis.com",
-        "dbschenker.com", "correos.es", "poste.it", "post.ch", "usps.com",
-        "royalmail.com", "canadapost",
-    )
+    seen: set[str] = set()
     for link in links:
         try:
             u = urlparse(unquote(link))
             host = (u.netloc or "").lower()
-            if not any(h in host for h in known_hosts):
+            path = u.path or ""
+            if not host:
                 continue
+            if _NON_TRACKING_HOST_RX.search(host) or _NON_TRACKING_PATH_RX.search(path):
+                continue
+            matched_rule = None
+            for host_sub, path_rx, allowed_params, carrier_hint in OFFICIAL_TRACKING_URL_RULES:
+                if host_sub in host and path_rx.search(path):
+                    matched_rule = (allowed_params, carrier_hint)
+                    break
+            if not matched_rule:
+                continue
+            allowed_params, carrier_hint = matched_rule
             qs = parse_qs(u.query)
             for k, vals in qs.items():
-                if k.lower() in URL_TRACKING_PARAMS:
+                if k.lower() in allowed_params:
                     for v in vals:
                         for part in re.split(r"[,;\s]+", v):
                             code = normalize_number(part)
-                            if code and not _looks_like_false_positive(code):
-                                results.append((code, None))
-            m_path = URL_TRACKING_PATH_RX.search(u.path)
+                            if code and code not in seen and not _looks_like_false_positive(code):
+                                seen.add(code)
+                                results.append((code, carrier_hint))
+            m_path = URL_TRACKING_PATH_RX.search(path)
             if m_path:
                 code = normalize_number(m_path.group(1))
-                if code and not _looks_like_false_positive(code):
-                    results.append((code, None))
+                if code and code not in seen and not _looks_like_false_positive(code):
+                    seen.add(code)
+                    results.append((code, carrier_hint))
         except Exception:
             continue
     return results
@@ -643,7 +792,11 @@ def infer_merchant(sender: str, subject: str) -> str:
 
 def is_excluded_delivery(sender: str, subject: str) -> bool:
     hay = f"{sender} {subject}"
-    return bool(EXCLUDED_DELIVERY_RX.search(hay))
+    if EXCLUDED_DELIVERY_RX.search(hay):
+        return True
+    if EXCLUDED_NON_PARCEL_SENDER_RX.search(sender or ""):
+        return True
+    return False
 
 
 def _looks_like_false_positive(candidate: str) -> bool:
@@ -661,13 +814,308 @@ def _looks_like_false_positive(candidate: str) -> bool:
     }
     if any(w in c for w in bad_words):
         return True
-    if re.match(r"^0[1-7]\d{8}$", c):
+    # Numéros de téléphone français (01..09 sur 10 chiffres, +33 sur 11 chiffres)
+    if re.match(r"^0[1-9]\d{8}$", c):
         return True
+    if re.match(r"^33[1-9]\d{8}$", c):
+        return True
+    # Dates YYYYMMDD ou timestamps 202xxxxxxx
     if re.match(r"^202\d[01]\d[0-3]\d$", c):
         return True
     if re.match(r"^202\d\d{6}$", c):
         return True
     return False
+
+
+def _ups_1z_checksum_valid(code: str) -> bool:
+    if not re.match(r"^1Z[0-9A-Z]{16}$", code):
+        return False
+    if not code[17].isdigit():
+        return False
+    odd = 0
+    even = 0
+    for idx, ch in enumerate(code[2:17]):
+        val = int(ch) if ch.isdigit() else ((ord(ch) - 63) % 10)
+        if idx % 2 == 0:
+            odd += val
+        else:
+            even += val
+    expected = (10 - ((odd + 2 * even) % 10)) % 10
+    return expected == int(code[17])
+
+
+def _fedex_12_checksum_valid(code: str) -> bool:
+    if not re.match(r"^\d{12}$", code):
+        return False
+    weights = (3, 1, 7, 3, 1, 7, 3, 1, 7, 3, 1)
+    total = sum(int(code[i]) * weights[i] for i in range(11))
+    rem = total % 11
+    expected = 0 if rem == 10 else rem
+    return expected == int(code[11])
+
+
+def _gs1_mod10_checksum_valid(code: str) -> bool:
+    if not code.isdigit() or len(code) < 10:
+        return False
+    digits = [int(ch) for ch in code]
+    check = digits[-1]
+    body = digits[:-1]
+    total = 0
+    for idx, d in enumerate(reversed(body)):
+        total += d * (3 if idx % 2 == 0 else 1)
+    expected = (10 - (total % 10)) % 10
+    return expected == check
+
+
+def _upu_s10_checksum_valid(code: str) -> bool:
+    if not re.match(r"^[A-Z]{2}\d{9}[A-Z]{2}$", code):
+        return False
+    weights = (8, 6, 4, 2, 3, 5, 9, 7)
+    total = sum(int(code[2 + i]) * weights[i] for i in range(8))
+    rem = 11 - (total % 11)
+    if rem == 10:
+        expected = 0
+    elif rem == 11:
+        expected = 5
+    else:
+        expected = rem
+    return expected == int(code[10])
+
+
+def _is_valid_carrier_code(code: str, carrier_id: str) -> bool:
+    """Valide le format et la clé de contrôle (lorsqu'elle existe) d'un numéro de suivi."""
+    if not carrier_id or carrier_id == "other":
+        return False
+    if code.startswith("1Z") and len(code) == 18:
+        return _ups_1z_checksum_valid(code)
+    if carrier_id == "fedex" and len(code) == 12 and code.isdigit():
+        return _fedex_12_checksum_valid(code)
+    if carrier_id == "dhl_paket" and re.match(r"^0034\d{16}$", code):
+        return _gs1_mod10_checksum_valid(code)
+    if carrier_id == "usps" and re.match(r"^(?:94|93|92|95)\d{18,20}$", code):
+        return _gs1_mod10_checksum_valid(code)
+    if re.match(r"^[A-Z]{2}\d{9}[A-Z]{2}$", code):
+        country = code[-2:]
+        if country not in _VALID_S10_COUNTRIES:
+            return False
+        # Chronopost FR domestique (XT..FR, XW..FR, etc.) n'utilise pas systématiquement la clé UPU S10
+        if carrier_id == "chronopost" and country == "FR" and code[:2] in _CHRONOPOST_S10_PREFIXES:
+            return True
+        return _upu_s10_checksum_valid(code)
+    return True
+
+
+def _is_loose_format(code: str, carrier_id: str, pattern_is_loose: bool = False) -> bool:
+    if pattern_is_loose:
+        return True
+    if code.isdigit():
+        return True
+    if carrier_id == "gls" and re.match(r"^Z\d{7,10}$", code):
+        return True
+    if carrier_id == "amazon" and re.match(r"^FR[A-Z0-9]{10,12}$", code):
+        return True
+    if _LAPOSTE_LETTER_PREFIX_RX.match(code):
+        return True
+    return False
+
+
+def _carrier_mentioned_in_text(carrier_id: str, text_lower: str) -> bool:
+    kws = CARRIER_MENTION_KEYWORDS.get(carrier_id)
+    if not kws:
+        return True
+    return any(kw in text_lower for kw in kws)
+
+
+def _has_valid_text_evidence(
+    code: str,
+    carrier_id: str,
+    is_loose: bool,
+    subject: str,
+    sender: str,
+    haystack: str,
+) -> bool:
+    """Vérifie qu'au moins une occurrence textuelle du code possède un contexte de livraison valide."""
+    hay_upper = haystack.upper()
+    subject_has_parcel_ctx = bool(PARCEL_CONTEXT_RX.search(subject))
+    subject_has_explicit_parcel = bool(EXPLICIT_PARCEL_WORD_RX.search(subject))
+    subj_len = len(subject)
+
+    # Cherche toutes les occurrences du code dans le texte (y compris avec espaces/tirets éventuels)
+    positions: list[int] = []
+    start = 0
+    while True:
+        idx = hay_upper.find(code, start)
+        if idx < 0:
+            break
+        positions.append(idx)
+        start = idx + len(code)
+    if not positions:
+        # Fallback si le code contenait des séparateurs dans le mail
+        sep_rx = re.compile(r"[\s\-]?".join(re.escape(ch) for ch in code), re.IGNORECASE)
+        for m in sep_rx.finditer(haystack):
+            positions.append(m.start())
+    if not positions:
+        return False
+
+    is_letter_prefix = bool(_LAPOSTE_LETTER_PREFIX_RX.match(code))
+
+    for pos in positions:
+        before_short = haystack[max(0, pos - 45):pos]
+        before_label = haystack[max(0, pos - 75):pos]
+        window = haystack[max(0, pos - 180):pos + len(code) + 180]
+        combined_ctx = f"{subject} {window}"
+
+        # Rejette les numéros précédés d'un libellé non-colis (commande, facture, téléphone, client, IBAN...)
+        if NON_TRACKING_PREFIX_RX.search(before_short):
+            continue
+
+        # Rejette les mails de courrier/lettre, banque, sécurité/compte, info bureau sans mot explicite « colis »
+        if NON_PARCEL_CONTEXT_RX.search(combined_ctx):
+            if not (subject_has_explicit_parcel or EXPLICIT_PARCEL_WORD_RX.search(window)):
+                continue
+
+        # Préfixes La Poste courrier (1K, 2C, etc.) : exigent un mot explicite « colis » à proximité
+        if is_letter_prefix and not (subject_has_explicit_parcel or EXPLICIT_PARCEL_WORD_RX.search(window)):
+            continue
+
+        if is_loose:
+            in_shipping_subject = pos < subj_len and subject_has_parcel_ctx
+            has_label = bool(EXPLICIT_TRACKING_LABEL_RX.search(before_label))
+            if not (has_label or in_shipping_subject):
+                continue
+            mention_scope = f"{sender} {subject} {window}".lower()
+            if not _carrier_mentioned_in_text(carrier_id, mention_scope):
+                continue
+            return True
+        else:
+            # Tier A (format transporteur structuré) : contexte de livraison dans la fenêtre locale ou dans l'objet
+            if PARCEL_CONTEXT_RX.search(window) or subject_has_parcel_ctx:
+                return True
+
+    return False
+
+
+def should_scan_email_headers(sender: str, subject: str) -> bool:
+    """Pré-filtre IMAP sur les en-têtes : ne suffit jamais seul à importer un colis."""
+    if is_excluded_delivery(sender, subject):
+        return False
+    is_merchant = _matches_merchant_domain(f"{sender} {subject}") is not None
+    is_shipping = bool(SUBJECT_SHIPPING_WORDS.search(subject))
+    return is_merchant or is_shipping
+
+
+def extract_parcels_from_email(
+    subject: str,
+    sender: str,
+    body: str,
+    links: list[str],
+    email_dt: Optional[datetime] = None,
+) -> list[dict]:
+    """Extrait les colis plausibles d'un e-mail.
+
+    Règle de décision :
+    - L'expéditeur seul ne suffit jamais.
+    - Chaque numéro doit correspondre à un format transporteur connu (jamais 'other')
+      et passer la clé de contrôle lorsqu'elle existe (UPS 1Z, FedEx 12, UPU S10, GS1 mod-10).
+    - Il doit en plus être porté par un lien officiel de suivi OU entouré d'un contexte
+      local de livraison colis (les formats numériques ambigus exigent un lien officiel
+      ou un libellé explicite de suivi + mention du transporteur).
+    """
+    if is_excluded_delivery(sender, subject):
+        return []
+
+    if email_dt is None:
+        email_dt = datetime.now(timezone.utc)
+    iso_date = email_dt.isoformat()
+
+    haystack = f"{subject}\n{body}"
+    merchant = infer_merchant(sender, subject)
+    title = _clean_title(subject, merchant)
+    pickup = extract_pickup_metadata(haystack, email_dt)
+
+    found: dict[str, dict] = {}
+    link_codes = _extract_codes_from_links(links)
+    link_code_map: dict[str, Optional[str]] = {}
+    for lc, hint in link_codes:
+        link_code_map.setdefault(lc, hint)
+
+    def register(
+        raw_code: str,
+        forced_carrier: Optional[str],
+        from_official_link: bool,
+        pattern_is_loose: bool = False,
+    ) -> None:
+        code = normalize_number(raw_code)
+        if _looks_like_false_positive(code):
+            return
+        if not any(ch.isdigit() for ch in code):
+            return
+        if code in found:
+            return
+
+        det = detect_carrier(code)
+        carrier = det
+        # Un lien officiel ou un pattern dédié peut préciser le transporteur,
+        # mais un code non reconnu ('other') sans format valide est TOUJOURS rejeté.
+        if carrier["id"] == "other":
+            return
+        if forced_carrier and det["id"] in ("mondialrelay", "dpd", "gls", "fedex", "dhl_express", "laposte", "colissimo"):
+            # Si le lien officiel indique explicitement le transporteur compatible, on le respecte
+            if from_official_link and forced_carrier in (det["id"], "colissimo", "laposte"):
+                carrier = get_carrier(forced_carrier)
+
+        carrier_id = carrier["id"]
+        if not _is_valid_carrier_code(code, carrier_id):
+            return
+
+        is_loose = _is_loose_format(code, carrier_id, pattern_is_loose)
+
+        if from_official_link:
+            # Même via un lien officiel, rejeter un mail de courrier/lettre sans contexte colis pour un préfixe lettre
+            if _LAPOSTE_LETTER_PREFIX_RX.match(code) and NON_PARCEL_CONTEXT_RX.search(haystack):
+                if not EXPLICIT_PARCEL_WORD_RX.search(haystack):
+                    return
+            if is_loose:
+                # Format numérique ambigu dans un lien : vérifier que le mail n'est pas clairement non-colis
+                if NON_PARCEL_CONTEXT_RX.search(subject) and not EXPLICIT_PARCEL_WORD_RX.search(haystack):
+                    return
+                if forced_carrier and forced_carrier != carrier_id:
+                    carrier = get_carrier(forced_carrier)
+                    carrier_id = carrier["id"]
+                    if not _is_valid_carrier_code(code, carrier_id):
+                        return
+        else:
+            if not _has_valid_text_evidence(code, carrier_id, is_loose, subject, sender, haystack):
+                return
+
+        found[code] = {
+            "tracking_number": code,
+            "carrier": carrier["id"],
+            "carrier_name": carrier["name"],
+            "merchant": merchant,
+            "title": title,
+            "email_subject": subject[:120],
+            "email_date": iso_date,
+            "tracking_url": tracking_url(code, carrier["id"]),
+            "pickup_code": pickup["pickup_code"],
+            "pickup_deadline": pickup["pickup_deadline"],
+            "pickup_location": pickup["pickup_location"],
+        }
+
+    # 1) Codes issus de liens officiels de suivi
+    for code, hint in link_codes:
+        register(code, hint, from_official_link=True, pattern_is_loose=False)
+
+    # 2) Codes extraits du texte (objet + corps)
+    for rx, forced_carrier, pat_is_loose in EXTRACTION_PATTERNS:
+        for m in rx.finditer(haystack):
+            code_raw = m.group(1)
+            norm = normalize_number(code_raw)
+            if norm in found:
+                continue
+            register(code_raw, forced_carrier, from_official_link=False, pattern_is_loose=pat_is_loose)
+
+    return list(found.values())
 
 
 def connect_gmail(addr: str, app_password: str) -> dict:
@@ -817,7 +1265,7 @@ def sync_gmail(days: int = 45) -> dict:
         recent_ids = all_ids[-200:]
         recent_ids.reverse()
 
-        candidates: list[tuple[bytes, str, str, str, bool]] = []
+        candidates: list[tuple[bytes, str, str, str]] = []
         for start in range(0, len(recent_ids), 50):
             batch = recent_ids[start:start + 50]
             id_set = b",".join(batch)
@@ -839,20 +1287,13 @@ def sync_gmail(days: int = 45) -> dict:
                 subject = _decode_str(header_msg.get("Subject"))
                 sender = _decode_str(header_msg.get("From"))
                 date_hdr = header_msg.get("Date") or ""
-                if is_excluded_delivery(sender, subject):
+                if not should_scan_email_headers(sender, subject):
                     continue
-                is_merchant = _matches_merchant_domain(f"{sender} {subject}") is not None
-                is_shipping = bool(SUBJECT_SHIPPING_WORDS.search(subject))
-                if not (is_merchant or is_shipping):
-                    continue
-                candidates.append((msg_id, subject, sender, date_hdr, is_shipping))
+                candidates.append((msg_id, subject, sender, date_hdr))
 
-        for msg_id, subject, sender, date_hdr, is_shipping in candidates:
+        for msg_id, subject, sender, date_hdr in candidates:
             scanned += 1
             body, links = _fetch_message_text_and_links(imap, msg_id)
-            haystack = f"{subject}\n{body}"
-            hay_lower = haystack.lower()
-            has_shipping_context = is_shipping or bool(SUBJECT_SHIPPING_WORDS.search(hay_lower))
 
             email_dt = datetime.now(timezone.utc)
             try:
@@ -862,65 +1303,21 @@ def sync_gmail(days: int = 45) -> dict:
                 email_dt = dt.astimezone(timezone.utc)
             except Exception:
                 pass
-            iso_date = email_dt.isoformat()
 
-            merchant = infer_merchant(sender, subject)
-            title = _clean_title(subject, merchant)
-            pickup = extract_pickup_metadata(haystack, email_dt)
-
-            def register(raw_code: str, forced_carrier: Optional[str]) -> None:
-                code = normalize_number(raw_code)
-                if _looks_like_false_positive(code):
-                    return
-                if not any(ch.isdigit() for ch in code):
-                    return
+            extracted = extract_parcels_from_email(subject, sender, body, links, email_dt)
+            for item in extracted:
+                code = item["tracking_number"]
                 if code in found:
                     existing = found[code]
                     # Fusionne les métadonnées point relais provenant d'autres mails du même colis
-                    if not existing.get("pickup_code") and pickup["pickup_code"]:
-                        existing["pickup_code"] = pickup["pickup_code"]
-                    if not existing.get("pickup_deadline") and pickup["pickup_deadline"]:
-                        existing["pickup_deadline"] = pickup["pickup_deadline"]
-                    if not existing.get("pickup_location") and pickup["pickup_location"]:
-                        existing["pickup_location"] = pickup["pickup_location"]
-                    return
-                carrier = detect_carrier(code)
-                if forced_carrier and carrier["id"] == "other":
-                    carrier = get_carrier(forced_carrier)
-                if carrier["id"] == "other":
-                    hint = infer_carrier_from_context(f"{sender} {subject} {haystack}")
-                    if hint:
-                        carrier = get_carrier(hint)
-                if carrier["id"] == "other" and not is_shipping:
-                    return
-                found[code] = {
-                    "tracking_number": code,
-                    "carrier": carrier["id"],
-                    "carrier_name": carrier["name"],
-                    "merchant": merchant,
-                    "title": title,
-                    "email_subject": subject[:120],
-                    "email_date": iso_date,
-                    "tracking_url": tracking_url(code, carrier["id"]),
-                    "pickup_code": pickup["pickup_code"],
-                    "pickup_deadline": pickup["pickup_deadline"],
-                    "pickup_location": pickup["pickup_location"],
-                }
-
-            for code, hint in _extract_codes_from_links(links):
-                register(code, hint)
-
-            for rx, forced_carrier, req_ctx in EXTRACTION_PATTERNS:
-                if req_ctx and not has_shipping_context:
+                    if not existing.get("pickup_code") and item.get("pickup_code"):
+                        existing["pickup_code"] = item["pickup_code"]
+                    if not existing.get("pickup_deadline") and item.get("pickup_deadline"):
+                        existing["pickup_deadline"] = item["pickup_deadline"]
+                    if not existing.get("pickup_location") and item.get("pickup_location"):
+                        existing["pickup_location"] = item["pickup_location"]
                     continue
-                if req_ctx and forced_carrier == "mondialrelay" and "mondial" not in hay_lower:
-                    continue
-                if req_ctx and forced_carrier == "dpd" and "dpd" not in hay_lower:
-                    continue
-                if req_ctx and forced_carrier == "gls" and "gls" not in hay_lower:
-                    continue
-                for m in rx.finditer(haystack):
-                    register(m.group(1), forced_carrier)
+                found[code] = item
     except Exception as exc:
         store["last_error"] = str(exc)[:180]
         _save_store(store)
