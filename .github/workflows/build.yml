@@ -136,14 +136,20 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
-      - name: Tests unitaires (serveur + iOS)
-        timeout-minutes: 8
+      - name: Tests unitaires serveur (Python)
+        timeout-minutes: 5
+        run: |
+          python3 -m venv /tmp/kargo-test-venv
+          /tmp/kargo-test-venv/bin/pip install --only-binary=:all: requests cryptography
+          /tmp/kargo-test-venv/bin/python -u -m unittest discover -s serveur/tests -v
+
+      - name: Tests unitaires iOS (KargoTests)
+        timeout-minutes: 15
         run: |
           set -o pipefail
-          python3 -m venv /tmp/kargo-test-venv
-          /tmp/kargo-test-venv/bin/pip install --quiet requests cryptography
-          /tmp/kargo-test-venv/bin/python -m unittest discover -s serveur/tests -v
-          xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -destination "id=$SIM_UDID" -only-testing:KargoTests \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
           if ! grep -q "TEST SUCCEEDED" unittests.log; then
             grep -E "error:|failed|XCTAssert" unittests.log | tail -20 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
             exit 1
@@ -175,6 +181,7 @@ jobs:
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
             case "$ecran" in
               carte|accueil) sleep 10 ;;
+              ajouter) sleep 18 ;;
               *) sleep 14 ;;
             esac
             f="captures/kargo-$ecran.png"
@@ -196,6 +203,13 @@ jobs:
               echo "$ecran après relance : $taille octets"
             fi
             test -s "$f"
+            if [ "$ecran" = "accueil" ]; then
+              mkdir -p captures/accueil-checks
+              sleep 4
+              xcrun simctl io "$SIM_UDID" screenshot "captures/accueil-checks/kargo-accueil-t2.png"
+              sleep 4
+              xcrun simctl io "$SIM_UDID" screenshot "captures/accueil-checks/kargo-accueil-t3.png"
+            fi
           done
           # État vide (« Aucun colis ici ») : clair/cobalt, sombre/émeraude, et retour de la feuille d'ajout (indigo).
           for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
@@ -216,6 +230,7 @@ jobs:
           name: Kargo-captures
           path: |
             captures/*.png
+            captures/accueil-checks/*.png
             captures/uitest/*.png
           retention-days: 14
           if-no-files-found: error
