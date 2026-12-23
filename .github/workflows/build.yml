@@ -182,6 +182,16 @@ jobs:
             fi
             test -s "$f"
           done
+          # État vide (« Aucun colis ici ») : clair/cobalt, sombre/émeraude, et retour de la feuille d'ajout (indigo).
+          for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
+            IFS='|' read -r nom tab acc app <<< "$variante"
+            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
+            xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$tab" --etat-vide -kargo_accent_v1 "$acc" -kargo_apparence "$app"
+            sleep 14
+            f="captures/kargo-accueil-$nom.png"
+            xcrun simctl io "$SIM_UDID" screenshot "$f"
+            test -s "$f"
+          done
           ls -lh captures
           xcrun simctl shutdown "$SIM_UDID" || true
 

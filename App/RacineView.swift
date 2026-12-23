@@ -94,6 +94,13 @@ struct RacineView: View {
             onglet = 0
             try? await Task.sleep(for: .milliseconds(600))
             captureFeuille = "ajouter"
+        case "vide-retour":
+            // État vide après aller-retour sur la feuille d'ajout : le « + » doit rester visible.
+            onglet = 0
+            try? await Task.sleep(for: .milliseconds(800))
+            captureFeuille = "ajouter"
+            try? await Task.sleep(for: .milliseconds(2500))
+            captureFeuille = nil
         case "transporteurs":
             onglet = 0
             try? await Task.sleep(for: .milliseconds(600))

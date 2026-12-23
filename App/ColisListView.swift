@@ -345,10 +345,19 @@ struct ColisListView: View {
                         Button {
                             afficherAjout = true
                         } label: {
-                            Label("Ajouter un colis", systemImage: "plus")
-                                .fontWeight(.semibold)
+                            // Icône et texte dessinés explicitement en blanc : dans une ligne de List,
+                            // l'icône d'un Label reçoit la teinte d'accent (listItemTint) au lieu du
+                            // style de premier plan du bouton prominent → « + » bleu sur fond bleu.
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                Text("Ajouter un colis")
+                            }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.white)
                         }
                         .buttonStyle(.borderedProminent)
+                        .listItemTint(.white)
+                        .accessibilityIdentifier("bouton-ajouter-vide")
                         .padding(.top, 4)
                     }
                     .padding(.vertical, 36)
