@@ -140,7 +140,9 @@ jobs:
         timeout-minutes: 8
         run: |
           set -o pipefail
-          python3 -m unittest discover -s serveur/tests -v
+          python3 -m venv /tmp/kargo-test-venv
+          /tmp/kargo-test-venv/bin/pip install --quiet requests
+          /tmp/kargo-test-venv/bin/python -m unittest discover -s serveur/tests -v
           xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|Executed|\*\* TEST" || true
           if ! grep -q "TEST SUCCEEDED" unittests.log; then
             grep -E "error:|failed|XCTAssert" unittests.log | tail -20 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
@@ -168,7 +170,7 @@ jobs:
           APP=simbuild/Debug-iphonesimulator/Kargo.app
           xcrun simctl install "$SIM_UDID" "$APP"
           mkdir -p captures
-          for ecran in accueil detail carte reglages archives ajouter transporteurs; do
+          for ecran in accueil detail detail-stagnation carte reglages archives ajouter transporteurs; do
             xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
             xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
             case "$ecran" in

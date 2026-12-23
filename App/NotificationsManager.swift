@@ -44,7 +44,8 @@ final class NotificationsManager {
         UNUserNotificationCenter.current().add(req)
     }
 
-    func evaluerAlertesBlocage(colis liste: [Colis], synchroReussie: Bool = true, now: Date = Date()) {
+    @discardableResult
+    func evaluerAlertesBlocage(colis liste: [Colis], synchroReussie: Bool = true, now: Date = Date()) -> [UUID: String?] {
         let douaneActive = UserDefaults.standard.object(forKey: Self.customsAlertsEnabledKey) as? Bool ?? true
         let sansMouvementActif = UserDefaults.standard.object(forKey: Self.stagnationAlertsEnabledKey) as? Bool ?? true
 
@@ -58,6 +59,14 @@ final class NotificationsManager {
             synchroReussie: synchroReussie
         )
         UserDefaults.standard.set(tracker.episodesNotifies, forKey: Self.blockedEpisodesKey)
+
+        var misesAJour: [UUID: String?] = [:]
+        for colis in liste where !colis.estDemo {
+            let episodeCourant = tracker.episodesNotifies[colis.id.uuidString]
+            if colis.episodeBlocageNotifie != episodeCourant {
+                misesAJour[colis.id] = episodeCourant
+            }
+        }
 
         for (colis, alerte) in nouvelles {
             let (titre, corps) = alerte.notificationContenu(nomColis: colis.nom)
@@ -76,6 +85,7 @@ final class NotificationsManager {
             )
             UNUserNotificationCenter.current().add(req)
         }
+        return misesAJour
     }
 
     func notifierDecalageIA(colis: Colis, libelle: String, iso: String) {

@@ -136,6 +136,7 @@ struct Colis: Identifiable, Codable, Hashable {
     var preuveDepotFichier: String? = nil
     var dateLivraison: Date? = nil
     var rappelRetractationActif: Bool = false
+    var episodeBlocageNotifie: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
@@ -176,7 +177,8 @@ struct Colis: Identifiable, Codable, Hashable {
         colisOrigineId: UUID? = nil,
         preuveDepotFichier: String? = nil,
         dateLivraison: Date? = nil,
-        rappelRetractationActif: Bool = false
+        rappelRetractationActif: Bool = false,
+        episodeBlocageNotifie: String? = nil
     ) {
         self.id = id
         self.numeroSuivi = numeroSuivi
@@ -209,6 +211,7 @@ struct Colis: Identifiable, Codable, Hashable {
         self.preuveDepotFichier = preuveDepotFichier
         self.dateLivraison = dateLivraison
         self.rappelRetractationActif = rappelRetractationActif
+        self.episodeBlocageNotifie = episodeBlocageNotifie
     }
 
     init(from decoder: Decoder) throws {
@@ -244,6 +247,7 @@ struct Colis: Identifiable, Codable, Hashable {
         preuveDepotFichier = try c.decodeIfPresent(String.self, forKey: .preuveDepotFichier)
         dateLivraison = try c.decodeIfPresent(Date.self, forKey: .dateLivraison)
         rappelRetractationActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetractationActif) ?? false
+        episodeBlocageNotifie = try c.decodeIfPresent(String.self, forKey: .episodeBlocageNotifie)
     }
 
     var transporteur: Transporteur {

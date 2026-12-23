@@ -64,7 +64,7 @@ final class BlocageColisTests: XCTestCase {
         ]
         for titre in clearedTitles {
             let c = makeParcel(etapes: [etape(hoursAgo: 5, titre: titre)])
-            XCTAssertNil(BlocageColis.detecter(colis: c, now: now), "Ne doit pas déclencher pour : (titre)")
+            XCTAssertNil(BlocageColis.detecter(colis: c, now: now), "Ne doit pas déclencher pour : \(titre)")
         }
     }
 
@@ -140,5 +140,85 @@ final class BlocageColisTests: XCTestCase {
 
         let unknown = makeParcel(transporteurId: "other", urlSuivi: "https://tracking.email-redirect.example/abc")
         XCTAssertNil(unknown.urlSuiviTransporteurOfficiel)
+    }
+
+    func testExactFinalStrings() {
+        // 1. Douane 2 jours
+        let douane2j = makeParcel(
+            nom: "Clavier mécanique",
+            etapes: [etape(hoursAgo: 52, titre: "Retenu en douane", lieu: "Roissy CDG")]
+        )
+        let a2 = try! XCTUnwrap(BlocageColis.detecter(colis: douane2j, now: now))
+        XCTAssertEqual(a2.episodeKey, "douane")
+        XCTAssertEqual(a2.texteCarte, "En douane depuis 2 jours")
+        XCTAssertEqual(a2.titreBandeau, "Colis en douane")
+        XCTAssertEqual(a2.descriptionBandeau, "Vérifie sur le suivi officiel si un document ou un paiement est demandé.")
+        let notifDouane = a2.notificationContenu(nomColis: douane2j.nom)
+        XCTAssertEqual(notifDouane.titre, "Colis en douane")
+        XCTAssertEqual(notifDouane.corps, "Clavier mécanique est en douane. Vérifie si une démarche est demandée.")
+
+        // 2. Douane 1 jour et < 1 jour
+        let douane1j = makeParcel(etapes: [etape(hoursAgo: 26, titre: "Retenu en douane")])
+        XCTAssertEqual(BlocageColis.detecter(colis: douane1j, now: now)?.texteCarte, "En douane depuis 1 jour")
+        let douane0j = makeParcel(etapes: [etape(hoursAgo: 4, titre: "Retenu en douane")])
+        XCTAssertEqual(BlocageColis.detecter(colis: douane0j, now: now)?.texteCarte, "En douane")
+
+        // 3. Sans mouvement 4 jours avec lieu
+        let etapeBordeaux = etape(hoursAgo: 98, titre: "Pris en charge par Colissimo", lieu: "Bordeaux")
+        let stagn = makeParcel(
+            nom: "Baskets retro running",
+            etapes: [etapeBordeaux]
+        )
+        let aStagn = try! XCTUnwrap(BlocageColis.detecter(colis: stagn, now: now))
+        let expectedTs = Int(etapeBordeaux.date.timeIntervalSince1970)
+        XCTAssertEqual(aStagn.episodeKey, "stagnation|\(expectedTs)")
+        XCTAssertEqual(aStagn.texteCarte, "Sans mouvement depuis 4 jours")
+        XCTAssertEqual(aStagn.titreBandeau, "Aucun mouvement depuis 4 jours")
+        let dateStr = aStagn.dateDerniereEtapeFormatee
+        XCTAssertFalse(dateStr.isEmpty)
+        XCTAssertEqual(
+            aStagn.descriptionBandeau,
+            "Dernière étape : Bordeaux, le \(dateStr). Consulte le suivi ou contacte le vendeur."
+        )
+        XCTAssertEqual(
+            aStagn.messageVendeur(numeroSuivi: "6A91827364551"),
+            "Bonjour, mon colis 6A91827364551 n'a pas bougé depuis le \(dateStr). Pouvez-vous vérifier auprès du transporteur ? Merci."
+        )
+        let notifStagn = aStagn.notificationContenu(nomColis: stagn.nom)
+        XCTAssertEqual(notifStagn.titre, "Colis sans mouvement")
+        XCTAssertEqual(notifStagn.corps, "Baskets retro running n'a pas bougé depuis 4 jours.")
+
+        // 4. Sans mouvement sans lieu + nom vide
+        let sansLieu = Colis(
+            numeroSuivi: "6A91827364551",
+            nom: "   ",
+            marchand: "Test",
+            transporteurId: "colissimo",
+            statut: .inTransit,
+            progression: 0.4,
+            lieuActuel: "",
+            etapes: [etape(hoursAgo: 75, titre: "En transit", lieu: "")]
+        )
+        let aSansLieu = try! XCTUnwrap(BlocageColis.detecter(colis: sansLieu, now: now))
+        XCTAssertEqual(aSansLieu.texteCarte, "Sans mouvement depuis 3 jours")
+        XCTAssertEqual(aSansLieu.titreBandeau, "Aucun mouvement depuis 3 jours")
+        XCTAssertEqual(
+            aSansLieu.descriptionBandeau,
+            "Dernière étape le \(aSansLieu.dateDerniereEtapeFormatee). Consulte le suivi ou contacte le vendeur."
+        )
+        XCTAssertEqual(
+            aSansLieu.notificationContenu(nomColis: sansLieu.nom).corps,
+            "Ton colis n'a pas bougé depuis 3 jours."
+        )
+    }
+
+    func testServerNotifiedEpisodeNotDuplicatedByApp() {
+        var tracker = BlocageNotificationTracker()
+        let ev = etape(hoursAgo: 98, titre: "En transit", lieu: "Bordeaux")
+        let key = "stagnation|\(Int(ev.date.timeIntervalSince1970))"
+        var parcel = makeParcel(etapes: [ev])
+        parcel.episodeBlocageNotifie = key
+        XCTAssertEqual(tracker.evaluer(colis: [parcel], now: now).count, 0)
+        XCTAssertEqual(tracker.episodesNotifies[parcel.id.uuidString], key)
     }
 }

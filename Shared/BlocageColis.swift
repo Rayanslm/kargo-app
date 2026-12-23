@@ -24,11 +24,11 @@ struct AlerteBlocageColis: Hashable {
     var texteCarte: String {
         switch motif {
         case .douane:
-            if joursBloque >= 2 { return "En douane depuis (joursBloque) jours" }
+            if joursBloque >= 2 { return "En douane depuis \(joursBloque) jours" }
             if joursBloque == 1 { return "En douane depuis 1 jour" }
             return "En douane"
         case .sansMouvement:
-            return "Sans mouvement depuis (max(3, joursBloque)) jours"
+            return "Sans mouvement depuis \(max(3, joursBloque)) jours"
         }
     }
 
@@ -37,7 +37,7 @@ struct AlerteBlocageColis: Hashable {
         case .douane:
             return "Colis en douane"
         case .sansMouvement:
-            return "Aucun mouvement depuis (max(3, joursBloque)) jours"
+            return "Aucun mouvement depuis \(max(3, joursBloque)) jours"
         }
     }
 
@@ -53,14 +53,14 @@ struct AlerteBlocageColis: Hashable {
             let dateStr = dateDerniereEtapeFormatee
             let lieu = lieuDerniereEtape.trimmingCharacters(in: .whitespacesAndNewlines)
             if lieu.isEmpty {
-                return "Dernière étape le (dateStr). Consulte le suivi ou contacte le vendeur."
+                return "Dernière étape le \(dateStr). Consulte le suivi ou contacte le vendeur."
             }
-            return "Dernière étape : (lieu), le (dateStr). Consulte le suivi ou contacte le vendeur."
+            return "Dernière étape : \(lieu), le \(dateStr). Consulte le suivi ou contacte le vendeur."
         }
     }
 
     func messageVendeur(numeroSuivi: String) -> String {
-        "Bonjour, mon colis (numeroSuivi) n'a pas bougé depuis le (dateDerniereEtapeFormatee). Pouvez-vous vérifier auprès du transporteur ? Merci."
+        "Bonjour, mon colis \(numeroSuivi) n'a pas bougé depuis le \(dateDerniereEtapeFormatee). Pouvez-vous vérifier auprès du transporteur ? Merci."
     }
 
     func notificationContenu(nomColis: String) -> (titre: String, corps: String) {
@@ -70,12 +70,12 @@ struct AlerteBlocageColis: Hashable {
         case .douane:
             return (
                 "Colis en douane",
-                "(nomAffiche) est en douane. Vérifie si une démarche est demandée."
+                "\(nomAffiche) est en douane. Vérifie si une démarche est demandée."
             )
         case .sansMouvement:
             return (
                 "Colis sans mouvement",
-                "(nomAffiche) n'a pas bougé depuis (max(3, joursBloque)) jours."
+                "\(nomAffiche) n'a pas bougé depuis \(max(3, joursBloque)) jours."
             )
         }
     }
@@ -293,7 +293,7 @@ enum BlocageColis {
             let ts = Int(derniere.date.timeIntervalSince1970)
             return AlerteBlocageColis(
                 motif: .sansMouvement,
-                episodeKey: "stagnation|(ts)",
+                episodeKey: "stagnation|\(ts)",
                 dateDebut: derniere.date,
                 dateDerniereEtape: derniere.date,
                 lieuDerniereEtape: lieuAffiche,
@@ -350,6 +350,11 @@ struct BlocageNotificationTracker {
             case .sansMouvement: sansMouvementActif
             }
             guard reglageActif else { continue }
+
+            if colis.episodeBlocageNotifie == alerte.episodeKey {
+                episodesNotifies[key] = alerte.episodeKey
+                continue
+            }
 
             if episodesNotifies[key] != alerte.episodeKey {
                 episodesNotifies[key] = alerte.episodeKey

@@ -281,7 +281,10 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                     continue
 
                 prev = parcels_state.get(num)
-                prev_blocked_key = prev.get("blocked_episode_key") if isinstance(prev, dict) else None
+                prev_blocked_key = (
+                    (prev.get("blocked_episode_key") if isinstance(prev, dict) else None)
+                    or (str(p.get("episodeBlocageNotifie") or "").strip() or None)
+                )
 
                 if not res.get("live"):
                     # Échec ou réponse non-live : ne pas envoyer d'alerte « sans mouvement »
@@ -383,6 +386,21 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                     }
                     if _dispatch_alert(cfg, ev_kind, b_title, b_msg, 4, ["warning", "package"], meta_b):
                         alerts_sent += 1
+                        try:
+                            import sync_store as _ss
+                            q_b = dict(snapshot_for_blocking)
+                            q_b["episodeBlocageNotifie"] = new_blocked_key
+                            _ss.merge_parcels([q_b], {})
+                        except Exception as exc:
+                            errors.append(f"{num}: persist_blocked {str(exc)[:60]}")
+                elif not blocking and p.get("episodeBlocageNotifie"):
+                    try:
+                        import sync_store as _ss
+                        q_b = dict(snapshot_for_blocking)
+                        q_b["episodeBlocageNotifie"] = None
+                        _ss.merge_parcels([q_b], {})
+                    except Exception as exc:
+                        errors.append(f"{num}: clear_blocked {str(exc)[:60]}")
 
                 parcels_state[num] = {
                     "status": new_status,

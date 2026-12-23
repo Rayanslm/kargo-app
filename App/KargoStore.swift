@@ -426,7 +426,7 @@ final class KargoStore {
                 colis = merged
                 sauvegarder()
             }
-            NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
+            evaluerAlertesBlocageEtPersister(synchroReussie: true)
             let preuvesManquantes = merged
                 .filter { !$0.estDemo }
                 .compactMap(\.preuveDepotFichier)
@@ -669,6 +669,23 @@ final class KargoStore {
         }
     }
 
+    private func evaluerAlertesBlocageEtPersister(synchroReussie: Bool) {
+        let maj = NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: synchroReussie)
+        guard !maj.isEmpty else { return }
+        var modifie = false
+        for (id, episode) in maj {
+            if let idx = colis.firstIndex(where: { $0.id == id }), !colis[idx].estDemo {
+                if colis[idx].episodeBlocageNotifie != episode {
+                    colis[idx].episodeBlocageNotifie = episode
+                    modifie = true
+                }
+            }
+        }
+        if modifie {
+            sauvegarder()
+        }
+    }
+
     private func appliquerReponseServeur(_ res: ServerTrackResponse, colisId: UUID) async {
         guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
         let ancien = colis[i].statut
@@ -708,7 +725,7 @@ final class KargoStore {
         }
         sauvegarder()
         NotificationsManager.shared.notifierChangementStatut(colis: finalUpdated, ancienStatut: ancien)
-        NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
+        evaluerAlertesBlocageEtPersister(synchroReussie: true)
         await LiveActivityManager.shared.mettreAJour(colis: finalUpdated)
     }
 
@@ -748,7 +765,7 @@ final class KargoStore {
                     }
                     sauvegarder()
                     NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
-                    NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
+                    evaluerAlertesBlocageEtPersister(synchroReussie: true)
                     await LiveActivityManager.shared.mettreAJour(colis: updated)
                     return true
                 }

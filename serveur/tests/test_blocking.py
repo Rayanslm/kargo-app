@@ -210,6 +210,83 @@ class TestWatcherBlockingDeduplication(unittest.TestCase):
             self.assertEqual(dispatched[0][0], "stagnation_72h")
             self.assertEqual(dispatched[1][0], "stagnation_72h")
 
+    def test_watcher_skips_episode_already_notified_by_app_and_persists_server_notification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = os.path.join(tmp, "cfg.json")
+            state_path = os.path.join(tmp, "state.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "enabled": True,
+                    "ntfy_url": "https://ntfy.example/test",
+                    "webhook_url": "",
+                    "check_gmail": False,
+                    "check_parcels": True,
+                }, f)
+
+            now = datetime.now(timezone.utc)
+            ev_dt = now - timedelta(hours=80)
+            ev_iso = _iso(ev_dt)
+            expected_key = f"stagnation|{int(ev_dt.timestamp())}"
+
+            parcel_already_notified = {
+                "numeroSuivi": "LP999000111CN",
+                "nom": "Clavier déjà notifié",
+                "transporteurId": "cainiao",
+                "statut": "in_transit",
+                "archive": False,
+                "estDemo": False,
+                "codeRetrait": "",
+                "episodeBlocageNotifie": expected_key,
+                "etapes": [],
+            }
+
+            dispatched = []
+            merged_calls = []
+
+            def fake_dispatch(cfg, event, title, message, priority, tags, meta):
+                dispatched.append(event)
+                return True
+
+            def fake_merge(parcels, tombstones):
+                merged_calls.extend(parcels)
+
+            def fake_track(num, cid, force=True):
+                return {
+                    "live": True,
+                    "status": "in_transit",
+                    "carrier": "cainiao",
+                    "carrier_name": "Cainiao",
+                    "current_location": "Roissy",
+                    "progress": 0.5,
+                    "events": [{"date": ev_iso, "title": "En transit", "description": "", "location": "Roissy", "status": "in_transit"}],
+                }
+
+            with patch.object(watcher, "CONFIG_PATH", cfg_path),                  patch.object(watcher, "STATE_PATH", state_path),                  patch.object(watcher, "get_sync_state", return_value={"parcels": [parcel_already_notified]}),                  patch.object(watcher, "_dispatch_alert", side_effect=fake_dispatch),                  patch("sync_store.merge_parcels", side_effect=fake_merge):
+                r1 = watcher.run_watch(force=True, track_fn=fake_track)
+
+            self.assertEqual(r1["alerts_sent"], 0)
+            self.assertEqual(len(dispatched), 0)
+
+            # Now test a fresh customs parcel: server notifies and persists episodeBlocageNotifie="douane"
+            parcel_fresh = dict(parcel_already_notified, numeroSuivi="LP999000222CN", episodeBlocageNotifie=None)
+
+            def fake_track_customs(num, cid, force=True):
+                return {
+                    "live": True,
+                    "status": "in_transit",
+                    "carrier": "cainiao",
+                    "carrier_name": "Cainiao",
+                    "current_location": "Roissy CDG",
+                    "progress": 0.6,
+                    "events": [{"date": _iso(now - timedelta(hours=3)), "title": "Retenu en douane", "description": "", "location": "Roissy CDG", "status": "in_transit"}],
+                }
+
+            with patch.object(watcher, "CONFIG_PATH", cfg_path),                  patch.object(watcher, "STATE_PATH", state_path),                  patch.object(watcher, "get_sync_state", return_value={"parcels": [parcel_fresh]}),                  patch.object(watcher, "_dispatch_alert", side_effect=fake_dispatch),                  patch("sync_store.merge_parcels", side_effect=fake_merge):
+                r2 = watcher.run_watch(force=True, track_fn=fake_track_customs)
+
+            self.assertEqual(r2["alerts_sent"], 1)
+            self.assertTrue(any(p.get("episodeBlocageNotifie") == "douane" for p in merged_calls))
+
 
 if __name__ == "__main__":
     unittest.main()

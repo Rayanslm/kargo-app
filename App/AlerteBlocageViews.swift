@@ -10,6 +10,7 @@ struct LigneBlocageCarte: View {
             Image(systemName: alerte.symbole)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(KargoPalette.ambre)
+                .accessibilityHidden(true)
             Text(alerte.texteCarte)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.primary)

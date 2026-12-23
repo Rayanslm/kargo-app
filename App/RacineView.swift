@@ -108,8 +108,19 @@ struct RacineView: View {
         case "detail":
             onglet = 0
             try? await Task.sleep(for: .milliseconds(800))
-            if let premier = store.colisActifs.first(where: { $0.alerteBlocage != nil }) ?? store.colisActifs.first ?? store.colis.first {
+            if let premier = store.colisActifs.first(where: { $0.alerteBlocage?.motif == .douane })
+                ?? store.colisActifs.first(where: { $0.alerteBlocage != nil })
+                ?? store.colisActifs.first
+                ?? store.colis.first {
                 store.colisSelectionnePourDetail = premier.id
+            }
+        case "detail-stagnation":
+            onglet = 0
+            try? await Task.sleep(for: .milliseconds(800))
+            if let cible = store.colisActifs.first(where: { $0.alerteBlocage?.motif == .sansMouvement })
+                ?? store.colisActifs.first
+                ?? store.colis.first {
+                store.colisSelectionnePourDetail = cible.id
             }
         default: onglet = 0
         }
