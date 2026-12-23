@@ -12,9 +12,9 @@ struct KargoTimelineProvider: TimelineProvider {
             date: Date(),
             snapshot: WidgetSnapshot(
                 misAJour: Date(),
-                nbActifs: 2,
+                nbActifs: 4,
                 nbEnLivraison: 1,
-                nbLivres: 4,
+                nbLivres: 6,
                 items: [
                     WidgetColisItem(
                         id: "preview-1",
@@ -38,6 +38,28 @@ struct KargoTimelineProvider: TimelineProvider {
                         progression: 0.65,
                         lieu: "Roissy CDG",
                         eta: "Demain"
+                    ),
+                    WidgetColisItem(
+                        id: "preview-3",
+                        nom: "Veste technique",
+                        transporteur: "Mondial Relay",
+                        symbole: "shippingbox.fill",
+                        statutRaw: StatutColis.inTransit.rawValue,
+                        statutLibelle: "En transit",
+                        progression: 0.48,
+                        lieu: "Hub Lyon Sud",
+                        eta: "Dans 2 jours"
+                    ),
+                    WidgetColisItem(
+                        id: "preview-4",
+                        nom: "SSD NVMe 2 To",
+                        transporteur: "Colissimo",
+                        symbole: "box.truck.fill",
+                        statutRaw: StatutColis.shipped.rawValue,
+                        statutLibelle: "Expédié",
+                        progression: 0.28,
+                        lieu: "Plateforme Orly",
+                        eta: "Dans 4 jours"
                     ),
                 ]
             )
@@ -65,7 +87,7 @@ struct KargoWidget: Widget {
         }
         .configurationDisplayName("Suivi Kargo")
         .description("Tes prochains colis, progression et codes de retrait en un coup d'œil.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
 
@@ -76,6 +98,23 @@ struct KargoWidgetView: View {
 
     private var estPleineCouleur: Bool {
         renderingMode == .fullColor
+    }
+
+    private var masquerPin: Bool {
+        entry.snapshot.masquerPinVerrouille || KargoReglagesPartages.masquerPinVerrouille
+    }
+
+    private func pinVisible(pour item: WidgetColisItem) -> String? {
+        guard !masquerPin else { return nil }
+        guard let pin = item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines), !pin.isEmpty else {
+            return nil
+        }
+        return pin
+    }
+
+    private func safeProgress(_ value: Double) -> Double {
+        guard value.isFinite else { return 0.05 }
+        return min(max(value, 0.05), 1.0)
     }
 
     private func deepLink(pour id: String?) -> URL {
@@ -92,16 +131,20 @@ struct KargoWidgetView: View {
                 smallView
             case .systemMedium:
                 mediumView
+            case .systemLarge:
+                largeView
             case .accessoryRectangular:
                 rectAccessoryView
             case .accessoryCircular:
                 circAccessoryView
+            case .accessoryInline:
+                inlineAccessoryView
             default:
                 smallView
             }
         }
         .containerBackground(for: .widget) {
-            if family == .systemSmall || family == .systemMedium {
+            if family == .systemSmall || family == .systemMedium || family == .systemLarge {
                 if estPleineCouleur {
                     LinearGradient(
                         colors: [
@@ -153,7 +196,7 @@ struct KargoWidgetView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(estPleineCouleur ? .white : .primary)
                     .lineLimit(2)
-                if let pin = first.codeRetrait, !pin.isEmpty {
+                if let pin = pinVisible(pour: first) {
                     Label(pin, systemImage: "lock.open.fill")
                         .font(.caption2.monospaced().weight(.bold))
                         .foregroundStyle(estPleineCouleur ? .white : .primary)
@@ -162,7 +205,7 @@ struct KargoWidgetView: View {
                         .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
                         .widgetAccentable()
                 }
-                ProgressView(value: min(max(first.progression, 0.05), 1.0))
+                ProgressView(value: safeProgress(first.progression))
                     .tint(estPleineCouleur ? first.statut.couleur : .primary)
                     .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(.quaternary), in: .capsule)
                     .widgetAccentable()
@@ -172,9 +215,9 @@ struct KargoWidgetView: View {
                     }
                     Text(first.etaAffichee.isEmpty ? first.lieu : first.etaAffichee)
                 }
-                    .font(.caption2)
-                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
-                    .lineLimit(1)
+                .font(.caption2)
+                .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
+                .lineLimit(1)
             } else {
                 Spacer()
                 Text("Aucun colis en cours")
@@ -232,7 +275,7 @@ struct KargoWidgetView: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(estPleineCouleur ? .white : .primary)
                                         .lineLimit(1)
-                                    if let pin = item.codeRetrait, !pin.isEmpty {
+                                    if let pin = pinVisible(pour: item) {
                                         Text("PIN \(pin)")
                                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                                             .foregroundStyle(estPleineCouleur ? .white : .primary)
@@ -248,11 +291,11 @@ struct KargoWidgetView: View {
                                         }
                                         Text(item.etaAffichee.isEmpty ? item.statutLibelle : item.etaAffichee)
                                     }
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.8) : .secondary)
-                                        .lineLimit(1)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(estPleineCouleur ? .white.opacity(0.8) : .secondary)
+                                    .lineLimit(1)
                                 }
-                                ProgressView(value: min(max(item.progression, 0.05), 1.0))
+                                ProgressView(value: safeProgress(item.progression))
                                     .tint(estPleineCouleur ? item.statut.couleur : .primary)
                                     .widgetAccentable()
                             }
@@ -260,6 +303,127 @@ struct KargoWidgetView: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+        }
+        .widgetURL(URL(string: "kargo://colis"))
+    }
+
+    private var largeView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Kargo · Suivi actif", systemImage: "shippingbox.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(estPleineCouleur ? .white : .primary)
+                    .widgetAccentable()
+                Spacer()
+                HStack(spacing: 6) {
+                    if entry.snapshot.nbEnLivraison > 0 {
+                        Text("\(entry.snapshot.nbEnLivraison) livr.")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.20)) : AnyShapeStyle(.quaternary), in: .capsule)
+                            .foregroundStyle(estPleineCouleur ? .white : .primary)
+                    }
+                    Text("\(entry.snapshot.nbActifs) actif\(entry.snapshot.nbActifs > 1 ? "s" : "")")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.14)) : AnyShapeStyle(.quaternary), in: .capsule)
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.9) : .secondary)
+                }
+            }
+
+            if entry.snapshot.items.isEmpty {
+                Spacer()
+                VStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
+                        .widgetAccentable()
+                    Text("Tous tes colis sont livrés")
+                        .font(.headline)
+                        .foregroundStyle(estPleineCouleur ? .white : .primary)
+                    Text("Ouvre Kargo pour ajouter un suivi ou synchroniser Gmail.")
+                        .font(.caption)
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.7) : .secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                ForEach(entry.snapshot.items.prefix(4)) { item in
+                    Link(destination: deepLink(pour: item.id)) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.symbole)
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                    .frame(width: 34, height: 34)
+                                    .background(
+                                        estPleineCouleur ? AnyShapeStyle(item.statut.couleur.opacity(0.38)) : AnyShapeStyle(.quaternary),
+                                        in: .rect(cornerRadius: 10, style: .continuous)
+                                    )
+                                    .widgetAccentable()
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.nom)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                        .lineLimit(1)
+                                    Text("\(item.transporteur) · \(item.statutLibelle)")
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.78) : .secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    if let pin = pinVisible(pour: item) {
+                                        Label(pin, systemImage: "lock.open.fill")
+                                            .font(.caption2.monospaced().weight(.bold))
+                                            .foregroundStyle(estPleineCouleur ? .white : .primary)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.2)) : AnyShapeStyle(.quaternary), in: .capsule)
+                                            .widgetAccentable()
+                                    } else {
+                                        HStack(spacing: 2) {
+                                            if item.etaIA != nil {
+                                                Image(systemName: "sparkles").font(.system(size: 8, weight: .semibold))
+                                            }
+                                            Text(item.etaAffichee.isEmpty ? item.lieu : item.etaAffichee)
+                                        }
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.9) : .primary)
+                                        .lineLimit(1)
+                                    }
+                                    if pinVisible(pour: item) != nil && !item.etaAffichee.isEmpty {
+                                        Text(item.etaAffichee)
+                                            .font(.caption2)
+                                            .foregroundStyle(estPleineCouleur ? .white.opacity(0.72) : .secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+
+                            ProgressView(value: safeProgress(item.progression))
+                                .tint(estPleineCouleur ? item.statut.couleur : .primary)
+                                .background(estPleineCouleur ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+                                .widgetAccentable()
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack {
+                    Text("\(entry.snapshot.nbLivres) livré\(entry.snapshot.nbLivres > 1 ? "s" : "") au total")
+                        .font(.caption2)
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.65) : .secondary)
+                    Spacer()
+                    Text("MàJ \(entry.snapshot.misAJour.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(estPleineCouleur ? .white.opacity(0.65) : .secondary)
+                }
             }
         }
         .widgetURL(URL(string: "kargo://colis"))
@@ -274,14 +438,14 @@ struct KargoWidgetView: View {
                         .widgetAccentable()
                     Text(first.nom).font(.headline).lineLimit(1)
                 }
-                ProgressView(value: min(max(first.progression, 0.05), 1.0))
+                ProgressView(value: safeProgress(first.progression))
                     .widgetAccentable()
                 if let lim = entry.snapshot.retractationLimite, lim > Date(), lim.timeIntervalSinceNow < 3 * 86_400 {
                     Label("Retour avant le \(lim.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))", systemImage: "arrow.uturn.backward")
                         .font(.caption2.weight(.semibold))
                         .lineLimit(1)
                         .widgetAccentable()
-                } else if let pin = first.codeRetrait, !pin.isEmpty {
+                } else if let pin = pinVisible(pour: first) {
                     Text("PIN \(pin) · \(first.statutLibelle)")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
@@ -308,7 +472,7 @@ struct KargoWidgetView: View {
         let first = entry.snapshot.items.first
         return ZStack {
             if let first {
-                Gauge(value: min(max(first.progression, 0.05), 1.0)) {
+                Gauge(value: safeProgress(first.progression)) {
                     Image(systemName: "shippingbox.fill")
                         .widgetAccentable()
                 }
@@ -317,6 +481,24 @@ struct KargoWidgetView: View {
                 Image(systemName: "shippingbox")
                     .font(.title3)
                     .widgetAccentable()
+            }
+        }
+        .widgetURL(deepLink(pour: first?.id))
+    }
+
+    private var inlineAccessoryView: some View {
+        let first = entry.snapshot.items.first
+        return Group {
+            if let first {
+                if let pin = pinVisible(pour: first) {
+                    Label("\(first.nom) · PIN \(pin)", systemImage: first.statut.symbole)
+                } else if !first.etaAffichee.isEmpty {
+                    Label("\(first.nom) · \(first.etaAffichee)", systemImage: first.statut.symbole)
+                } else {
+                    Label("\(first.nom) · \(first.statutLibelle)", systemImage: first.statut.symbole)
+                }
+            } else {
+                Label("Kargo · Aucun colis", systemImage: "shippingbox.fill")
             }
         }
         .widgetURL(deepLink(pour: first?.id))

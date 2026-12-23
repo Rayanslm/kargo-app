@@ -85,7 +85,13 @@ final class NotificationsManager {
         let pin = colis.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let relais = colis.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var details: [String] = []
-        if !pin.isEmpty { details.append("Code : \(pin)") }
+        if !pin.isEmpty {
+            if KargoReglagesPartages.masquerPinVerrouille {
+                details.append("Code masqué (ouvre Kargo)")
+            } else {
+                details.append("Code : \(pin)")
+            }
+        }
         if !relais.isEmpty { details.append(relais) }
         let suffix = details.isEmpty ? "Pense à le récupérer avant le retour expéditeur." : details.joined(separator: " · ")
         content.body = "\(colis.transporteur.nom) — \(suffix)"

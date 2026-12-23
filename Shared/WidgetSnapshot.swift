@@ -82,6 +82,29 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     }
 }
 
+enum KargoReglagesPartages {
+    static let masquerPinVerrouilleKey = "kargo_masquer_pin_verrouille"
+    static let apparenceKey = "kargo_apparence"
+
+    static func defaultsAppGroup() -> UserDefaults? {
+        guard let gid = WidgetSnapshot.appGroupActif() else { return nil }
+        return UserDefaults(suiteName: gid)
+    }
+
+    static var masquerPinVerrouille: Bool {
+        get {
+            if let d = defaultsAppGroup(), d.object(forKey: masquerPinVerrouilleKey) != nil {
+                return d.bool(forKey: masquerPinVerrouilleKey)
+            }
+            return UserDefaults.standard.bool(forKey: masquerPinVerrouilleKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: masquerPinVerrouilleKey)
+            defaultsAppGroup()?.set(newValue, forKey: masquerPinVerrouilleKey)
+        }
+    }
+}
+
 struct WidgetSnapshot: Codable {
     static let baseAppGroup = "group.com.rayanslm.kargo"
     static let key = "kargo_widget_snapshot_v1"
@@ -93,6 +116,43 @@ struct WidgetSnapshot: Codable {
     let items: [WidgetColisItem]
     var retractationNom: String? = nil
     var retractationLimite: Date? = nil
+    var masquerPinVerrouille: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case misAJour, nbActifs, nbEnLivraison, nbLivres, items, retractationNom, retractationLimite, masquerPinVerrouille
+    }
+
+    init(
+        misAJour: Date,
+        nbActifs: Int,
+        nbEnLivraison: Int,
+        nbLivres: Int,
+        items: [WidgetColisItem],
+        retractationNom: String? = nil,
+        retractationLimite: Date? = nil,
+        masquerPinVerrouille: Bool = false
+    ) {
+        self.misAJour = misAJour
+        self.nbActifs = nbActifs
+        self.nbEnLivraison = nbEnLivraison
+        self.nbLivres = nbLivres
+        self.items = items
+        self.retractationNom = retractationNom
+        self.retractationLimite = retractationLimite
+        self.masquerPinVerrouille = masquerPinVerrouille
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        misAJour = try c.decode(Date.self, forKey: .misAJour)
+        nbActifs = try c.decode(Int.self, forKey: .nbActifs)
+        nbEnLivraison = try c.decode(Int.self, forKey: .nbEnLivraison)
+        nbLivres = try c.decode(Int.self, forKey: .nbLivres)
+        items = try c.decode([WidgetColisItem].self, forKey: .items)
+        retractationNom = try c.decodeIfPresent(String.self, forKey: .retractationNom)
+        retractationLimite = try c.decodeIfPresent(Date.self, forKey: .retractationLimite)
+        masquerPinVerrouille = try c.decodeIfPresent(Bool.self, forKey: .masquerPinVerrouille) ?? false
+    }
 
     /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).
     static func appGroupActif() -> String? {

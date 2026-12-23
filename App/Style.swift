@@ -40,6 +40,32 @@ enum KargoPalette {
     static let fondClair = Color(uiColor: .systemGroupedBackground)
 }
 
+
+enum KargoApparence: String, CaseIterable, Identifiable {
+    case systeme
+    case clair
+    case sombre
+
+    static let key = KargoReglagesPartages.apparenceKey
+    var id: String { rawValue }
+
+    var libelle: String {
+        switch self {
+        case .systeme: return "Système"
+        case .clair: return "Clair"
+        case .sombre: return "Sombre"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .systeme: return nil
+        case .clair: return .light
+        case .sombre: return .dark
+        }
+    }
+}
+
 enum KargoAccent: String, CaseIterable, Identifiable {
     case cobalt, indigo, emeraude, ocean
 
@@ -196,16 +222,19 @@ struct BarreEtapes: View {
             .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = progression } }
             .onChange(of: progression) { _, v in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = v } }
 
-            HStack {
+            HStack(spacing: 4) {
                 ForEach(Array(etapes.enumerated()), id: \.offset) { idx, st in
+                    let align: Alignment = idx == 0 ? .leading : (idx == etapes.count - 1 ? .trailing : .center)
                     Text(st.libelleCourt)
                         .font(.caption2.weight(idx <= statut.etapeIndex ? .semibold : .regular))
                         .foregroundStyle(idx <= statut.etapeIndex ? statut.couleur : .secondary)
-                    if idx < etapes.count - 1 {
-                        Spacer()
-                    }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .frame(maxWidth: .infinity, alignment: align)
                 }
             }
+            .frame(maxWidth: .infinity)
         }
+        .frame(maxWidth: .infinity)
     }
 }

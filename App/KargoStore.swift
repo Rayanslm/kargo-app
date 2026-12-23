@@ -215,7 +215,8 @@ final class KargoStore {
             nbLivres: colisLivres.count,
             items: Array(items),
             retractationNom: urgentRetract?.nom,
-            retractationLimite: urgentRetract?.dateLimiteRetractation
+            retractationLimite: urgentRetract?.dateLimiteRetractation,
+            masquerPinVerrouille: KargoReglagesPartages.masquerPinVerrouille
         )
         WidgetSnapshot.sauvegarder(snap)
         if reloadImmediat {
@@ -504,6 +505,13 @@ final class KargoStore {
 
     // --- Gestion colis ---
 
+    enum ResultatAjoutColis: Equatable {
+        case ajoute
+        case doublon(nom: String)
+        case invalide
+    }
+
+    @discardableResult
     func ajouterColis(
         numeroRaw: String,
         nom: String,
@@ -511,14 +519,14 @@ final class KargoStore {
         transporteurId: String,
         estRetour: Bool = false,
         colisOrigineId: UUID? = nil
-    ) async {
+    ) async -> ResultatAjoutColis {
         let numero = Transporteur.normaliser(numeroRaw)
-        guard !numero.isEmpty else { return }
+        guard numero.count >= 6 else { return .invalide }
 
-        if colis.contains(where: { $0.numeroSuivi == numero }) {
+        if let existant = colis.first(where: { $0.numeroSuivi == numero }) {
             KargoHaptics.warning()
             afficherBandeau("Ce colis est déjà suivi.")
-            return
+            return .doublon(nom: existant.nom)
         }
 
         let tr = transporteurId == "auto" ? Transporteur.detecter(numero) : Transporteur.trouver(transporteurId)
@@ -548,6 +556,7 @@ final class KargoStore {
         afficherBandeau("Colis ajouté · actualisation…")
         await rafraichir(colisId: nouveau.id, force: true)
         await synchroniserMultiAppareils(silencieux: true)
+        return .ajoute
     }
 
     func rafraichirTout(silencieux: Bool = false) async {

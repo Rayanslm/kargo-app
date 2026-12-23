@@ -1,13 +1,24 @@
 import SwiftUI
 
+private struct MoisArchiveSection: Identifiable {
+    let id: String
+    let dateReference: Date
+    let titre: String
+    let items: [Colis]
+}
+
 struct ArchivesView: View {
     @Environment(KargoStore.self) private var store
     @State private var recherche = ""
 
+    private var rechercheActive: Bool {
+        !recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var filtered: [Colis] {
         let base = store.colisArchives
-        if recherche.trimmingCharacters(in: .whitespaces).isEmpty { return base }
-        let q = recherche.lowercased()
+        guard rechercheActive else { return base }
+        let q = recherche.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return base.filter {
             $0.nom.lowercased().contains(q)
             || $0.marchand.lowercased().contains(q)
@@ -16,68 +27,128 @@ struct ArchivesView: View {
         }
     }
 
+    private var sectionsParMois: [MoisArchiveSection] {
+        let cal = Calendar.current
+        let fmt = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).month(.wide).year()
+        var dict: [String: (date: Date, titre: String, items: [Colis])] = [:]
+        for item in filtered {
+            let ref = item.dateLivraisonReelle ?? item.derniereMaj
+            let comps = cal.dateComponents([.year, .month], from: ref)
+            let cle = String(format: "%04d-%02d", comps.year ?? 0, comps.month ?? 0)
+            let moisDebut = cal.date(from: comps) ?? ref
+            let rawTitre = moisDebut.formatted(fmt)
+            let titre = rawTitre.prefix(1).uppercased() + rawTitre.dropFirst()
+            if var exist = dict[cle] {
+                exist.items.append(item)
+                dict[cle] = exist
+            } else {
+                dict[cle] = (date: moisDebut, titre: titre, items: [item])
+            }
+        }
+        return dict.map { key, val in
+            MoisArchiveSection(
+                id: key,
+                dateReference: val.date,
+                titre: val.titre,
+                items: val.items.sorted { ($0.dateLivraisonReelle ?? $0.derniereMaj) > ($1.dateLivraisonReelle ?? $1.derniereMaj) }
+            )
+        }
+        .sorted { $0.dateReference > $1.dateReference }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 KargoGlassBackground()
 
                 if filtered.isEmpty {
-                    ContentUnavailableView(
-                        "Aucune archive",
-                        systemImage: "archivebox",
-                        description: Text("Les colis archivés apparaîtront ici. Tu peux les restaurer à tout moment.")
-                    )
+                    if rechercheActive {
+                        ContentUnavailableView.search(text: recherche)
+                    } else {
+                        ContentUnavailableView(
+                            "Aucune archive",
+                            systemImage: "archivebox",
+                            description: Text("Les colis archivés apparaîtront ici. Tu peux les restaurer à tout moment.")
+                        )
+                    }
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(filtered) { item in
-                                NavigationLink {
-                                    ColisDetailView(colisId: item.id)
-                                } label: {
-                                    HStack(spacing: 14) {
-                                        Image(systemName: item.statut.symbole)
-                                            .font(.title3.weight(.semibold))
-                                            .foregroundStyle(item.statut.couleur)
-                                            .frame(width: 44, height: 44)
-                                            .background(item.statut.couleur.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(item.nom)
-                                                .font(.headline)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            Text("\(item.transporteur.nom) · \(item.marchand)")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                            Text(item.numeroSuivi)
-                                                .font(.caption2.monospaced())
-                                                .foregroundStyle(.secondary)
+                    List {
+                        ForEach(sectionsParMois) { section in
+                            Section {
+                                ForEach(section.items) { item in
+                                    NavigationLink {
+                                        ColisDetailView(colisId: item.id)
+                                    } label: {
+                                        HStack(spacing: 14) {
+                                            Image(systemName: item.statut.symbole)
+                                                .font(.title3.weight(.semibold))
+                                                .foregroundStyle(item.statut.couleur)
+                                                .frame(width: 44, height: 44)
+                                                .background(item.statut.couleur.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.nom)
+                                                    .font(.headline)
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                Text("\(item.transporteur.nom) · \(item.marchand)")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                Text(item.numeroSuivi)
+                                                    .font(.caption2.monospaced())
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            StatutBadge(statut: item.statut)
                                         }
-                                        Spacer()
-                                        StatutBadge(statut: item.statut)
+                                        .padding(14)
+                                        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
                                     }
-                                    .padding(14)
-                                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
+                                    .buttonStyle(.plain)
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                        Button {
+                                            KargoHaptics.success()
+                                            store.archiver(item.id, archive: false)
+                                        } label: {
+                                            Label("Restaurer", systemImage: "arrow.uturn.backward")
+                                        }
+                                        .tint(Color.accentColor)
+                                    }
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        Button(role: .destructive) {
+                                            store.supprimer(item.id)
+                                        } label: {
+                                            Label("Supprimer", systemImage: "trash")
+                                        }
+                                    }
+                                    .contextMenu {
+                                        Button {
+                                            store.archiver(item.id, archive: false)
+                                        } label: {
+                                            Label("Restaurer", systemImage: "arrow.uturn.backward")
+                                        }
+                                        Button(role: .destructive) {
+                                            store.supprimer(item.id)
+                                        } label: {
+                                            Label("Supprimer", systemImage: "trash")
+                                        }
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button {
-                                        store.archiver(item.id, archive: false)
-                                    } label: {
-                                        Label("Restaurer", systemImage: "arrow.uturn.backward")
-                                    }
-                                    Button(role: .destructive) {
-                                        store.supprimer(item.id)
-                                    } label: {
-                                        Label("Supprimer", systemImage: "trash")
-                                    }
-                                }
+                            } header: {
+                                Text(section.titre)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .textCase(nil)
+                                    .padding(.leading, 4)
                             }
                         }
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                        .padding(.bottom, 24)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .contentMargins(.bottom, 28, for: .scrollContent)
                 }
             }
             .navigationTitle("Archives")

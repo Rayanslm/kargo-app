@@ -1,9 +1,12 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 struct AjouterColisView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+
+    @FocusState private var champNumeroActif: Bool
 
     @State private var numero = ""
     @State private var nom: String
@@ -13,6 +16,9 @@ struct AjouterColisView: View {
     @State private var colisOrigineId: UUID?
     @State private var afficherScanner = false
     @State private var extractionInfo: String?
+    @State private var ajoutEnCours = false
+    @State private var messageErreur: String?
+    @State private var messageSucces: String?
 
     init(
         nomInitial: String = "",
@@ -34,7 +40,17 @@ struct AjouterColisView: View {
         transporteurId == "auto" ? detecte : Transporteur.trouver(transporteurId)
     }
 
+    private var estEnModeCaptureOuTest: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("--screenshot-tab")
+            || args.contains("--capture-ajouter")
+            || args.contains("--ui-testing")
+            || args.contains("--uitest")
+    }
+
     private func appliquerEntreeIntelligente(_ raw: String) {
+        messageErreur = nil
+        messageSucces = nil
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://") {
             let extrait = Transporteur.extraireDepuisTexteOuURL(trimmed)
@@ -51,34 +67,84 @@ struct AjouterColisView: View {
         }
     }
 
+    private func validerEtAjouter() {
+        guard !ajoutEnCours else { return }
+        messageErreur = nil
+        messageSucces = nil
+        let code = numero
+        let titre = nom
+        let shop = marchand
+        let carrier = transporteurId
+        let retour = estRetour
+        let origine = colisOrigineId
+
+        ajoutEnCours = true
+        champNumeroActif = false
+
+        Task {
+            let resultat = await store.ajouterColis(
+                numeroRaw: code,
+                nom: titre,
+                marchand: shop,
+                transporteurId: carrier,
+                estRetour: retour,
+                colisOrigineId: origine
+            )
+            ajoutEnCours = false
+            switch resultat {
+            case .ajoute:
+                messageSucces = "Colis ajouté au suivi !"
+                try? await Task.sleep(for: .milliseconds(450))
+                dismiss()
+            case .doublon(let existantNom):
+                messageErreur = "Ce numéro est déjà suivi sous « \(existantNom) »."
+            case .invalide:
+                messageErreur = "Saisis un numéro de suivi valide (6 caractères minimum)."
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         TextField("Numéro ou lien de suivi", text: $numero)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .font(.body.monospaced())
+                            .focused($champNumeroActif)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                if Transporteur.normaliser(numero).count >= 6 {
+                                    validerEtAjouter()
+                                }
+                            }
                             .onChange(of: numero) { _, newValue in
+                                messageErreur = nil
+                                messageSucces = nil
                                 if newValue.lowercased().hasPrefix("http://") || newValue.lowercased().hasPrefix("https://") {
                                     appliquerEntreeIntelligente(newValue)
                                 }
                             }
-                        Button {
-                            if let clip = UIPasteboard.general.string {
-                                appliquerEntreeIntelligente(clip)
+
+                        PasteButton(payloadType: String.self) { strings in
+                            if let first = strings.first {
+                                Task { @MainActor in
+                                    appliquerEntreeIntelligente(first)
+                                }
                             }
-                        } label: {
-                            Image(systemName: "doc.on.clipboard")
                         }
-                        .buttonStyle(.borderless)
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.capsule)
+                        .tint(Color.accentColor)
                         .accessibilityLabel("Coller")
 
                         Button {
                             afficherScanner = true
                         } label: {
                             Image(systemName: "barcode.viewfinder")
+                                .font(.body.weight(.medium))
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Scanner")
@@ -88,6 +154,28 @@ struct AjouterColisView: View {
                         Label(extractionInfo, systemImage: "wand.and.stars")
                             .font(.caption)
                             .foregroundStyle(Color.accentColor)
+                    }
+
+                    if let messageErreur {
+                        Label(messageErreur, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(KargoPalette.ambre)
+                    }
+
+                    if let messageSucces {
+                        Label(messageSucces, systemImage: "checkmark.circle.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(KargoPalette.emeraude)
+                    }
+
+                    if ajoutEnCours {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Ajout et recherche du suivi…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if !numero.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -138,38 +226,33 @@ struct AjouterColisView: View {
             }
             .navigationTitle(estRetour ? "Créer un retour" : "Ajouter un colis")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(ajoutEnCours)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annuler") { dismiss() }
+                        .disabled(ajoutEnCours)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Ajouter") {
-                        let code = numero
-                        let titre = nom
-                        let shop = marchand
-                        let carrier = transporteurId
-                        let retour = estRetour
-                        let origine = colisOrigineId
-                        dismiss()
-                        Task {
-                            await store.ajouterColis(
-                                numeroRaw: code,
-                                nom: titre,
-                                marchand: shop,
-                                transporteurId: carrier,
-                                estRetour: retour,
-                                colisOrigineId: origine
-                            )
+                    if ajoutEnCours {
+                        ProgressView()
+                    } else {
+                        Button("Ajouter") {
+                            validerEtAjouter()
                         }
+                        .fontWeight(.semibold)
+                        .disabled(Transporteur.normaliser(numero).count < 6)
                     }
-                    .fontWeight(.semibold)
-                    .disabled(Transporteur.normaliser(numero).count < 6)
                 }
             }
             .sheet(isPresented: $afficherScanner) {
                 BarcodeScannerView { code in
                     appliquerEntreeIntelligente(code)
                 }
+            }
+            .task {
+                guard !estEnModeCaptureOuTest else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                champNumeroActif = true
             }
         }
     }

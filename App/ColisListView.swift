@@ -12,11 +12,30 @@ private enum SousFiltrePill: String, CaseIterable, Identifiable {
 }
 
 private enum TriColis: String, CaseIterable, Identifiable {
-    case derniereMaj = "Dernière mise à jour"
     case eta = "Livraison la plus proche"
+    case derniereMaj = "Dernière mise à jour"
     case transporteur = "Transporteur"
     case ajoutRecent = "Ajout récent"
     var id: String { rawValue }
+}
+
+private enum GroupeEcheance: String, CaseIterable, Identifiable {
+    case aujourdhui = "Aujourd'hui"
+    case demain = "Demain"
+    case cetteSemaine = "Cette semaine"
+    case plusTard = "Plus tard"
+    case enAttente = "En attente"
+    var id: String { rawValue }
+
+    static func pour(_ colis: Colis) -> GroupeEcheance {
+        guard let target = colis.dateLivraisonPourCalendrier else { return .enAttente }
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: target)).day ?? 0
+        if days <= 0 { return .aujourdhui }
+        if days == 1 { return .demain }
+        if days <= 7 { return .cetteSemaine }
+        return .plusTard
+    }
 }
 
 struct ColisListView: View {
@@ -24,9 +43,10 @@ struct ColisListView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var pill: SousFiltrePill = .enCours
-    @State private var tri: TriColis = .derniereMaj
+    @State private var tri: TriColis = .eta
     @State private var recherche = ""
     @State private var afficherAjout = false
+    @State private var colisGuichet: Colis?
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
     @State private var liveManager = LiveActivityManager.shared
@@ -96,6 +116,18 @@ struct ColisListView: View {
         }
     }
 
+    private var sectionsParEcheance: [(groupe: GroupeEcheance, items: [Colis])] {
+        var dict: [GroupeEcheance: [Colis]] = [:]
+        for item in liste {
+            let g = GroupeEcheance.pour(item)
+            dict[g, default: []].append(item)
+        }
+        return GroupeEcheance.allCases.compactMap { g in
+            guard let items = dict[g], !items.isEmpty else { return nil }
+            return (groupe: g, items: items)
+        }
+    }
+
     var body: some View {
         Group {
             if sizeClass == .regular {
@@ -127,6 +159,9 @@ struct ColisListView: View {
         }
         .sheet(isPresented: $afficherApercuGmail) {
             GmailImportPreviewSheet(candidats: gmailCandidats, scannedCount: gmailScanned)
+        }
+        .sheet(item: $colisGuichet) { c in
+            GuichetPassView(colis: c)
         }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             guard let id = newValue else { return }
@@ -322,98 +357,24 @@ struct ColisListView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 12, trailing: 16))
+                } else if tri == .eta {
+                    ForEach(sectionsParEcheance, id: \.groupe.id) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                ligneColis(item, estSplit: estSplit)
+                            }
+                        } header: {
+                            Text(section.groupe.rawValue)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .textCase(nil)
+                                .padding(.leading, 4)
+                                .padding(.top, 4)
+                        }
+                    }
                 } else {
                     ForEach(liste) { item in
-                        Button {
-                            KargoHaptics.selection()
-                            if estSplit {
-                                splitSelectionId = item.id
-                            } else {
-                                navigationId = item.id
-                            }
-                        } label: {
-                            carteColis(item, estSelectionne: estSplit && splitSelectionId == item.id)
-                        }
-                        .buttonStyle(CartePressionStyle())
-                        .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
-                        .transition(.opacity)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            if item.estActif {
-                                Button {
-                                    Task {
-                                        let msg = await liveManager.basculer(item)
-                                        store.afficherBandeau(msg)
-                                    }
-                                } label: {
-                                    let epingle = liveManager.estEpingle(item)
-                                    Label(epingle ? "Retirer" : "Épingler", systemImage: epingle ? "pin.slash" : "pin")
-                                }
-                                .tint(Color.accentColor)
-                            }
-                            Button {
-                                UIPasteboard.general.string = item.numeroSuivi
-                                KargoHaptics.success()
-                                store.afficherBandeau("Numéro copié !")
-                            } label: {
-                                Label("Copier", systemImage: "doc.on.doc")
-                            }
-                            .tint(.secondary)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                store.supprimer(item.id)
-                            } label: {
-                                Label("Supprimer", systemImage: "trash")
-                            }
-                            Button {
-                                store.archiver(item.id, archive: true)
-                            } label: {
-                                Label("Archiver", systemImage: "archivebox")
-                            }
-                            .tint(.indigo)
-                        }
-                        .contextMenu {
-                            if item.estActif {
-                                Button {
-                                    Task {
-                                        let msg = await liveManager.basculer(item)
-                                        store.afficherBandeau(msg)
-                                    }
-                                } label: {
-                                    let epingle = liveManager.estEpingle(item)
-                                    Label(epingle ? "Retirer la Live Activity" : "Épingler (Live Activity)", systemImage: epingle ? "pin.slash" : "pin")
-                                }
-                            }
-                            if let pin = item.codeRetrait, !pin.isEmpty {
-                                Button {
-                                    UIPasteboard.general.string = pin
-                                    KargoHaptics.success()
-                                    store.afficherBandeau("Code de retrait copié !")
-                                } label: {
-                                    Label("Copier le code PIN (\(pin))", systemImage: "lock.open.fill")
-                                }
-                            }
-                            Button {
-                                UIPasteboard.general.string = item.numeroSuivi
-                                KargoHaptics.success()
-                                store.afficherBandeau("Numéro copié !")
-                            } label: {
-                                Label("Copier le n°", systemImage: "doc.on.doc")
-                            }
-                            Button {
-                                store.archiver(item.id, archive: true)
-                            } label: {
-                                Label("Archiver", systemImage: "archivebox")
-                            }
-                            Button(role: .destructive) {
-                                store.supprimer(item.id)
-                            } label: {
-                                Label("Supprimer", systemImage: "trash")
-                            }
-                        }
+                        ligneColis(item, estSplit: estSplit)
                     }
                 }
 
@@ -498,7 +459,108 @@ struct ColisListView: View {
         }
     }
 
-    private func lancerApercuGmail() async {
+    private func ligneColis(_ item: Colis, estSplit: Bool) -> some View {
+        Button {
+            KargoHaptics.selection()
+            if estSplit {
+                splitSelectionId = item.id
+            } else {
+                navigationId = item.id
+            }
+        } label: {
+            carteColis(item, estSelectionne: estSplit && splitSelectionId == item.id)
+        }
+        .buttonStyle(CartePressionStyle())
+        .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
+        .transition(.opacity)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if item.estActif {
+                Button {
+                    Task {
+                        let msg = await liveManager.basculer(item)
+                        store.afficherBandeau(msg)
+                    }
+                } label: {
+                    let epingle = liveManager.estEpingle(item)
+                    Label(epingle ? "Retirer" : "Épingler", systemImage: epingle ? "pin.slash" : "pin")
+                }
+                .tint(Color.accentColor)
+            }
+            Button {
+                UIPasteboard.general.string = item.numeroSuivi
+                KargoHaptics.success()
+                store.afficherBandeau("Numéro copié !")
+            } label: {
+                Label("Copier", systemImage: "doc.on.doc")
+            }
+            .tint(.secondary)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                store.supprimer(item.id)
+            } label: {
+                Label("Supprimer", systemImage: "trash")
+            }
+            Button {
+                store.archiver(item.id, archive: true)
+            } label: {
+                Label("Archiver", systemImage: "archivebox")
+            }
+            .tint(.indigo)
+        }
+        .contextMenu {
+            if item.estActif || item.aUnCodeRetrait || item.estEnPointRelais {
+                Button {
+                    KargoHaptics.impact(.light)
+                    colisGuichet = item
+                } label: {
+                    Label("Présenter au guichet", systemImage: "qrcode")
+                }
+            }
+            if item.estActif {
+                Button {
+                    Task {
+                        let msg = await liveManager.basculer(item)
+                        store.afficherBandeau(msg)
+                    }
+                } label: {
+                    let epingle = liveManager.estEpingle(item)
+                    Label(epingle ? "Retirer la Live Activity" : "Épingler (Live Activity)", systemImage: epingle ? "pin.slash" : "pin")
+                }
+            }
+            if let pin = item.codeRetrait, !pin.isEmpty {
+                Button {
+                    UIPasteboard.general.string = pin
+                    KargoHaptics.success()
+                    store.afficherBandeau("Code de retrait copié !")
+                } label: {
+                    Label("Copier le code PIN (\(pin))", systemImage: "lock.open.fill")
+                }
+            }
+            Button {
+                UIPasteboard.general.string = item.numeroSuivi
+                KargoHaptics.success()
+                store.afficherBandeau("Numéro copié !")
+            } label: {
+                Label("Copier le n°", systemImage: "doc.on.doc")
+            }
+            Button {
+                store.archiver(item.id, archive: true)
+            } label: {
+                Label("Archiver", systemImage: "archivebox")
+            }
+            Button(role: .destructive) {
+                store.supprimer(item.id)
+            } label: {
+                Label("Supprimer", systemImage: "trash")
+            }
+        }
+    }
+
+        private func lancerApercuGmail() async {
         do {
             let scan = try await store.analyserGmail(days: 45)
             gmailCandidats = scan.parcels

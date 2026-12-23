@@ -6,6 +6,7 @@ import PhotosUI
 
 struct ColisDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotionDetail
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(KargoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let colisId: UUID
@@ -21,6 +22,7 @@ struct ColisDetailView: View {
     @State private var trajetEstimation: TrajetEstimation?
     @State private var calculEtaEnCours = false
     @State private var afficherCreerRetour = false
+    @State private var afficherGuichet = false
     @State private var ouvrirColisLieId: UUID?
     @State private var preuveSelection: PhotosPickerItem?
     @State private var afficherPreuvePleinEcran = false
@@ -35,8 +37,18 @@ struct ColisDetailView: View {
         store.colis.first { $0.id == colisId }
     }
 
+    private var opaciteFondTeinte: Double {
+        colorScheme == .dark ? 0.14 : 0.12
+    }
+
+    private func pourcentage(_ val: Double) -> Int {
+        guard val.isFinite else { return 0 }
+        return Int((min(max(val, 0.0), 1.0) * 100.0).rounded())
+    }
+
     var body: some View {
-        Group {
+        ZStack {
+            KargoGlassBackground()
             if let colis {
                 contenu(colis)
             } else {
@@ -52,7 +64,7 @@ struct ColisDetailView: View {
             "📦 \(c.nom)",
             "Transporteur : \(c.transporteur.nom)",
             "N° de suivi : \(c.numeroSuivi)",
-            "Statut : \(c.statut.libelle) (\(Int(c.progression * 100)) %)",
+            "Statut : \(c.statut.libelle) (\(pourcentage(c.progression)) %)",
         ]
         if let pin = c.codeRetrait, !pin.isEmpty {
             lignes.append("Code de retrait : \(pin)")
@@ -131,7 +143,7 @@ struct ColisDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text("\(Int(c.progression * 100)) %")
+                        Text("\(pourcentage(c.progression)) %")
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -278,6 +290,18 @@ struct ColisDetailView: View {
                             }
                             .buttonStyle(.glass)
                         }
+
+                        Button {
+                            KargoHaptics.impact(.light)
+                            afficherGuichet = true
+                        } label: {
+                            Label("Présenter au guichet", systemImage: "qrcode")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
                     }
                     .padding(18)
                     .kargoGlassCard(cornerRadius: KargoRayon.primaire)
@@ -535,7 +559,7 @@ struct ColisDetailView: View {
                                         .foregroundStyle(.tertiary)
                                 }
                                 .padding(10)
-                                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                                .background(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.05), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -563,7 +587,7 @@ struct ColisDetailView: View {
                                         .foregroundStyle(.tertiary)
                                 }
                                 .padding(10)
-                                .background(KargoPalette.indigo.opacity(0.08), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                                .background(KargoPalette.indigo.opacity(opaciteFondTeinte), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -790,6 +814,9 @@ struct ColisDetailView: View {
         }
         .sheet(isPresented: $afficherEdition) {
             ColisEditSheet(colis: c)
+        }
+        .sheet(isPresented: $afficherGuichet) {
+            GuichetPassView(colis: c)
         }
         .sheet(isPresented: $afficherCreerRetour) {
             AjouterColisView(

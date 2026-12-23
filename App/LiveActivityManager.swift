@@ -86,6 +86,13 @@ final class LiveActivityManager {
         }
     }
 
+    func rafraichirToutes(colis liste: [Colis]) async {
+        for act in Activity<KargoActivityAttributes>.activities {
+            guard let c = liste.first(where: { $0.id.uuidString == act.attributes.colisId }) else { continue }
+            await mettreAJour(colis: c)
+        }
+    }
+
     private static func borner(_ s: String, max: Int) -> String {
         let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > max else { return trimmed }
@@ -110,7 +117,7 @@ final class LiveActivityManager {
             lieuActuel: Self.borner(colis.lieuExactAffiche, max: 120),
             etaTexte: Self.borner(colis.etaTexte ?? "", max: 48),
             derniereMaj: colis.derniereMaj,
-            codeRetrait: Self.bornerOpt(colis.codeRetrait, max: 24),
+            codeRetrait: KargoReglagesPartages.masquerPinVerrouille ? nil : Self.bornerOpt(colis.codeRetrait, max: 24),
             etaIA: Self.bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 48)
         )
     }

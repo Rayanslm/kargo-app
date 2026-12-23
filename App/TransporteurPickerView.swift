@@ -52,7 +52,7 @@ struct TransporteurPickerRow: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .contentShape(Rectangle())
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $afficherSheet) {
@@ -88,9 +88,9 @@ struct TransporteurPickerSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 ZStack {
-                                    Circle()
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(Color.accentColor.opacity(0.14))
-                                        .frame(width: 30, height: 30)
+                                        .frame(width: 32, height: 32)
                                     Image(systemName: "sparkles")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(Color.accentColor)
@@ -116,6 +116,7 @@ struct TransporteurPickerSheet: View {
                                         .foregroundStyle(Color.accentColor)
                                 }
                             }
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                     }
@@ -130,9 +131,9 @@ struct TransporteurPickerSheet: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     ZStack {
-                                        Circle()
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                                             .fill(tr.couleur.opacity(0.14))
-                                            .frame(width: 30, height: 30)
+                                            .frame(width: 32, height: 32)
                                         Image(systemName: tr.symbole)
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(tr.couleur)
@@ -152,6 +153,7 @@ struct TransporteurPickerSheet: View {
                                             .foregroundStyle(Color.accentColor)
                                     }
                                 }
+                                .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                         }
@@ -166,9 +168,9 @@ struct TransporteurPickerSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 ZStack {
-                                    Circle()
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(Color.secondary.opacity(0.14))
-                                        .frame(width: 30, height: 30)
+                                        .frame(width: 32, height: 32)
                                     Image(systemName: "shippingbox")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.secondary)
@@ -182,6 +184,7 @@ struct TransporteurPickerSheet: View {
                                         .foregroundStyle(Color.accentColor)
                                 }
                             }
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                     }

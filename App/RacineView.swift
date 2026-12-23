@@ -1,10 +1,22 @@
 import SwiftUI
+import UIKit
 
 struct RacineView: View {
     @Environment(KargoStore.self) private var store
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
+
+    private func iconeBandeau(_ msg: String) -> (String, Color) {
+        let low = msg.lowercased()
+        if low.contains("impossible") || low.contains("injoignable") || low.contains("erreur") || low.contains("échou") || low.contains("invalide") || low.contains("déjà suivi") || low.contains("corrompue") {
+            return ("exclamationmark.triangle.fill", KargoPalette.ambre)
+        }
+        if low.contains("copié") || low.contains("ajouté") || low.contains("actualisé") || low.contains("épinglé") || low.contains("enregistr") || low.contains("succès") || low.contains("synchronis") || low.contains("restauré") {
+            return ("checkmark.circle.fill", KargoPalette.emeraude)
+        }
+        return ("info.circle.fill", Color.accentColor)
+    }
 
     var body: some View {
         TabView(selection: $onglet) {
@@ -21,20 +33,41 @@ struct RacineView: View {
                 ReglagesView()
             }
         }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let bandeau = store.bandeau {
-                Text(bandeau)
-                    .font(.subheadline.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .kargoGlassCapsule()
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 68)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                let (icone, couleur) = iconeBandeau(bandeau)
+                HStack(spacing: 8) {
+                    Image(systemName: icone)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(couleur)
+                    Text(bandeau)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .kargoGlassCapsule(interactive: true)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .onTapGesture {
+                    withAnimation(.snappy(duration: 0.24)) {
+                        store.bandeau = nil
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(bandeau)
+                .accessibilityAddTraits(.isStaticText)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.28), value: store.bandeau)
+        .onChange(of: store.bandeau) { _, msg in
+            if let msg, !msg.isEmpty {
+                UIAccessibility.post(notification: .announcement, argument: msg)
+            }
+        }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             if newValue != nil { onglet = 0 }
         }
