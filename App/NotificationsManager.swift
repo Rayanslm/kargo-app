@@ -5,8 +5,16 @@ import UserNotifications
 final class NotificationsManager {
     static let shared = NotificationsManager()
     static let enabledKey = "kargo_notifs_enabled_v1"
+    static let customsAlertsEnabledKey = "kargo_alert_customs_enabled_v1"
+    static let stagnationAlertsEnabledKey = "kargo_alert_stagnation_enabled_v1"
+    private static let blockedEpisodesKey = "kargo_blocked_episodes_v1"
 
     private init() {}
+
+    func statutAutorisation() async -> UNAuthorizationStatus {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus
+    }
 
     func demanderAutorisation() async -> Bool {
         do {
@@ -34,6 +42,40 @@ final class NotificationsManager {
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.8, repeats: false)
         )
         UNUserNotificationCenter.current().add(req)
+    }
+
+    func evaluerAlertesBlocage(colis liste: [Colis], synchroReussie: Bool = true, now: Date = Date()) {
+        let douaneActive = UserDefaults.standard.object(forKey: Self.customsAlertsEnabledKey) as? Bool ?? true
+        let sansMouvementActif = UserDefaults.standard.object(forKey: Self.stagnationAlertsEnabledKey) as? Bool ?? true
+
+        let stored = UserDefaults.standard.dictionary(forKey: Self.blockedEpisodesKey) as? [String: String] ?? [:]
+        var tracker = BlocageNotificationTracker(episodesNotifies: stored)
+        let nouvelles = tracker.evaluer(
+            colis: liste,
+            now: now,
+            douaneActive: douaneActive,
+            sansMouvementActif: sansMouvementActif,
+            synchroReussie: synchroReussie
+        )
+        UserDefaults.standard.set(tracker.episodesNotifies, forKey: Self.blockedEpisodesKey)
+
+        for (colis, alerte) in nouvelles {
+            let (titre, corps) = alerte.notificationContenu(nomColis: colis.nom)
+            let content = UNMutableNotificationContent()
+            content.title = titre
+            content.body = corps
+            content.sound = .default
+            content.interruptionLevel = .active
+            content.userInfo = ["colisId": colis.id.uuidString]
+
+            let safeKey = alerte.episodeKey.replacingOccurrences(of: "|", with: "-")
+            let req = UNNotificationRequest(
+                identifier: "kargo-blocage-\(colis.id.uuidString)-\(safeKey)",
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1.0, repeats: false)
+            )
+            UNUserNotificationCenter.current().add(req)
+        }
     }
 
     func notifierDecalageIA(colis: Colis, libelle: String, iso: String) {

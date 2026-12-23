@@ -136,6 +136,14 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
+      - name: Tests unitaires (serveur + iOS)
+        timeout-minutes: 8
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s serveur/tests -v
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo             -destination "id=$SIM_UDID" -only-testing:KargoTests             CODE_SIGNING_ALLOWED=NO 2>&1 | tee unittests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+          grep -q "TEST SUCCEEDED" unittests.log
+
       - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 12

@@ -266,6 +266,23 @@ struct Colis: Identifiable, Codable, Hashable {
         return url
     }
 
+    /// URL de suivi officielle du transporteur uniquement (jamais un lien extrait d'un e-mail).
+    var urlSuiviTransporteurOfficiel: URL? {
+        guard transporteur.id != "other",
+              !numeroSuivi.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let url = transporteur.url(pour: numeroSuivi),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    var alerteBlocage: AlerteBlocageColis? {
+        BlocageColis.detecter(colis: self)
+    }
+
     var coordonneePointRelais: CLLocationCoordinate2D? {
         guard let lat = pickupLat, let lon = pickupLon else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
@@ -439,17 +456,17 @@ struct Colis: Identifiable, Codable, Hashable {
                 latitude: 49.0097,
                 longitude: 2.5479,
                 etapes: [
-                    EtapeColis(date: h(6), titre: "Dédouanement import terminé", detail: "Le colis a quitté la plateforme aéroportuaire de Roissy CDG.", lieu: "Roissy CDG", statut: .inTransit, latitude: 49.0097, longitude: 2.5479),
-                    EtapeColis(date: h(28), titre: "Arrivé en Europe", detail: "Enregistrement au hub européen de Liège.", lieu: "Liège", statut: .inTransit, latitude: 50.6326, longitude: 5.5797),
-                    EtapeColis(date: h(76), titre: "Vol cargo parti", detail: "Vol international en direction de l'Europe.", lieu: "Hong Kong", statut: .inTransit, latitude: 22.3193, longitude: 114.1694),
-                    EtapeColis(date: h(110), titre: "Expédié par le vendeur", detail: "Pris en charge par Cainiao au centre de tri.", lieu: "Shenzhen", statut: .shipped, latitude: 22.5431, longitude: 114.0579),
-                    EtapeColis(date: h(126), titre: "Commande confirmée", detail: "Étiquette de transport générée.", lieu: "Shenzhen", statut: .ordered, latitude: 22.5431, longitude: 114.0579),
+                    EtapeColis(date: h(52), titre: "Retenu en douane à l'import", detail: "Contrôle douanier en cours à Roissy CDG.", lieu: "Roissy CDG", statut: .inTransit, latitude: 49.0097, longitude: 2.5479),
+                    EtapeColis(date: h(76), titre: "Arrivé en Europe", detail: "Enregistrement au hub européen de Liège.", lieu: "Liège", statut: .inTransit, latitude: 50.6326, longitude: 5.5797),
+                    EtapeColis(date: h(112), titre: "Vol cargo parti", detail: "Vol international en direction de l'Europe.", lieu: "Hong Kong", statut: .inTransit, latitude: 22.3193, longitude: 114.1694),
+                    EtapeColis(date: h(146), titre: "Expédié par le vendeur", detail: "Pris en charge par Cainiao au centre de tri.", lieu: "Shenzhen", statut: .shipped, latitude: 22.5431, longitude: 114.0579),
+                    EtapeColis(date: h(162), titre: "Commande confirmée", detail: "Étiquette de transport générée.", lieu: "Shenzhen", statut: .ordered, latitude: 22.5431, longitude: 114.0579),
                 ],
                 urlSuivi: "https://global.cainiao.com/detail.htm?mailNoList=LP00648291045123",
                 sourceEmail: true,
                 estDemo: true,
-                dateAjout: h(126),
-                derniereMaj: h(6),
+                dateAjout: h(162),
+                derniereMaj: h(52),
                 noteServeur: "Colis de démonstration"
             ),
             Colis(
@@ -493,14 +510,14 @@ struct Colis: Identifiable, Codable, Hashable {
                 latitude: 44.8378,
                 longitude: -0.5792,
                 etapes: [
-                    EtapeColis(date: h(12), titre: "Pris en charge par Colissimo", detail: "Dépôt en bureau de poste confirmé.", lieu: "Bordeaux", statut: .shipped, latitude: 44.8378, longitude: -0.5792),
-                    EtapeColis(date: h(20), titre: "Étiquette créée", detail: "Colis en préparation par le vendeur.", lieu: "Bordeaux", statut: .ordered, latitude: 44.8378, longitude: -0.5792),
+                    EtapeColis(date: h(98), titre: "Pris en charge par Colissimo", detail: "Dépôt en bureau de poste confirmé.", lieu: "Bordeaux", statut: .shipped, latitude: 44.8378, longitude: -0.5792),
+                    EtapeColis(date: h(110), titre: "Étiquette créée", detail: "Colis en préparation par le vendeur.", lieu: "Bordeaux", statut: .ordered, latitude: 44.8378, longitude: -0.5792),
                 ],
                 urlSuivi: "https://www.laposte.fr/outils/suivre-vos-envois?code=6A91827364551",
                 sourceEmail: false,
                 estDemo: true,
-                dateAjout: h(20),
-                derniereMaj: h(12),
+                dateAjout: h(110),
+                derniereMaj: h(98),
                 noteServeur: "Colis de démonstration"
             ),
         ]

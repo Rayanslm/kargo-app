@@ -1,15 +1,27 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 import UniformTypeIdentifiers
 import AppIntents
 
 struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(NotificationsManager.enabledKey) private var notifsActives = true
+    @AppStorage(NotificationsManager.customsAlertsEnabledKey) private var alerteDouaneActive = true
+    @AppStorage(NotificationsManager.stagnationAlertsEnabledKey) private var alerteSansMouvementActive = true
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = false
+    @State private var notifsRefusees = false
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.cobalt.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
 
     @State private var testNotifMessage: String?
+
+
+    private func actualiserStatutNotifications() async {
+        let status = await NotificationsManager.shared.statutAutorisation()
+        notifsRefusees = (status == .denied)
+    }
 
     private var versionComplete: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -60,10 +72,12 @@ struct ReglagesView: View {
 
                 Section {
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
+                        .disabled(notifsRefusees)
                         .onChange(of: notifsActives) { _, actif in
                             if actif {
                                 Task {
                                     let ok = await NotificationsManager.shared.demanderAutorisation()
+                                    await actualiserStatutNotifications()
                                     if !ok {
                                         notifsActives = false
                                         testNotifMessage = "Autorise les notifications dans Réglages iOS › Kargo."
@@ -71,6 +85,42 @@ struct ReglagesView: View {
                                 }
                             }
                         }
+
+                    Toggle(isOn: $alerteDouaneActive) {
+                        Label("Passage en douane", systemImage: "building.columns")
+                    }
+                    .disabled(notifsRefusees)
+                    .onChange(of: alerteDouaneActive) { _, actif in
+                        if actif {
+                            Task {
+                                _ = await NotificationsManager.shared.demanderAutorisation()
+                                await actualiserStatutNotifications()
+                            }
+                        }
+                    }
+
+                    Toggle(isOn: $alerteSansMouvementActive) {
+                        Label("Sans mouvement depuis 72 h", systemImage: "clock.badge.exclamationmark")
+                    }
+                    .disabled(notifsRefusees)
+                    .onChange(of: alerteSansMouvementActive) { _, actif in
+                        if actif {
+                            Task {
+                                _ = await NotificationsManager.shared.demanderAutorisation()
+                                await actualiserStatutNotifications()
+                            }
+                        }
+                    }
+
+                    if notifsRefusees {
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Label("Autoriser les notifications", systemImage: "gear")
+                        }
+                    }
 
                     Toggle(isOn: $masquerPinVerrouille) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -89,6 +139,7 @@ struct ReglagesView: View {
                     Button {
                         Task {
                             testNotifMessage = await NotificationsManager.shared.envoyerTestNotification()
+                            await actualiserStatutNotifications()
                         }
                     } label: {
                         Label("Tester une notification (3s)", systemImage: "bell.badge.fill")
@@ -101,6 +152,8 @@ struct ReglagesView: View {
                     }
                 } header: {
                     Text("Notifications & confidentialité")
+                } footer: {
+                    Text("Une seule alerte par blocage. Les indications restent visibles dans l'app.")
                 }
 
                 Section("Statistiques") {
@@ -136,9 +189,15 @@ struct ReglagesView: View {
                 }
             }
             .contentMargins(.bottom, 28, for: .scrollContent)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await actualiserStatutNotifications() }
+                }
+            }
             .navigationTitle("Réglages")
             .onAppear {
                 KargoReglagesPartages.masquerPinVerrouille = masquerPinVerrouille
+                await actualiserStatutNotifications()
             }
         }
     }

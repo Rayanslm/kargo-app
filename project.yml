@@ -104,6 +104,20 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
 
+  KargoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kargo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kargo"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: Kargo
+
   KargoUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -122,7 +136,9 @@ schemes:
     build:
       targets:
         Kargo: all
+        KargoTests: [test]
         KargoUITests: [test]
     test:
       targets:
+        - KargoTests
         - KargoUITests

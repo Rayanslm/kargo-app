@@ -17,6 +17,7 @@ import requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gmail_sync import gmail_status, sync_gmail
 from sync_store import get_sync_state
+from blocking import detect_blocking, format_blocking_notification
 
 CONFIG_PATH = os.environ.get("KARGO_WATCHER_CONFIG", "/var/lib/kargo-server/watcher_config.json")
 STATE_PATH = os.environ.get("KARGO_WATCHER_STATE", "/var/lib/kargo-server/watcher_state.json")
@@ -279,7 +280,11 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                     errors.append(f"{num}: {str(exc)[:60]}")
                     continue
 
+                prev = parcels_state.get(num)
+                prev_blocked_key = prev.get("blocked_episode_key") if isinstance(prev, dict) else None
+
                 if not res.get("live"):
+                    # Échec ou réponse non-live : ne pas envoyer d'alerte « sans mouvement »
                     continue
 
                 new_status = str(res.get("status") or "in_transit")
@@ -287,7 +292,6 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                 carrier_name = str(res.get("carrier_name") or cid)
                 new_cid = str(res.get("carrier") or "")
                 new_events = res.get("events") if isinstance(res.get("events"), list) else []
-                prev = parcels_state.get(num)
                 prev_status = prev.get("status") if isinstance(prev, dict) else p.get("statut")
 
                 # Persiste la re-détection transporteur et les mises à jour de suivi dans le store partagé
@@ -359,10 +363,32 @@ def run_watch(force: bool = False, track_fn: Optional[Callable[..., dict]] = Non
                     if _dispatch_alert(cfg, ev_type, title, msg, prio, tags, {"tracking_number": num, "status": new_status, "location": new_loc}):
                         alerts_sent += 1
 
+                snapshot_for_blocking = dict(p)
+                snapshot_for_blocking["statut"] = new_status
+                if new_loc:
+                    snapshot_for_blocking["lieuActuel"] = new_loc
+                if new_events:
+                    snapshot_for_blocking["etapes"] = _map_events_to_ios(num, new_events)
+
+                blocking = detect_blocking(snapshot_for_blocking, allow_stagnation=True, exclude_demo=True)
+                new_blocked_key = blocking["episode_key"] if blocking else None
+                if blocking and new_blocked_key != prev_blocked_key:
+                    b_title, b_msg = format_blocking_notification(nom, blocking)
+                    ev_kind = "customs_hold" if blocking["reason"] == "customs" else "stagnation_72h"
+                    meta_b = {
+                        "tracking_number": num,
+                        "reason": blocking["reason"],
+                        "stuck_days": blocking["stuck_days"],
+                        "location": blocking["location"],
+                    }
+                    if _dispatch_alert(cfg, ev_kind, b_title, b_msg, 4, ["warning", "package"], meta_b):
+                        alerts_sent += 1
+
                 parcels_state[num] = {
                     "status": new_status,
                     "location": new_loc,
                     "checked_at": now_iso,
+                    "blocked_episode_key": new_blocked_key,
                 }
 
         if cfg["check_gmail"] and gmail_status().get("connected"):

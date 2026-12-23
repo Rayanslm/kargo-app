@@ -824,11 +824,17 @@ struct ColisListView: View {
                                 .background(couleurRetract.opacity(0.14), in: .capsule)
                         }
                     }
-                    Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if let alerte = c.alerteBlocage {
+                        LigneBlocageCarte(alerte: alerte)
+                            .transition(.opacity)
+                    } else {
+                        Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
+                .animation(KargoAnim.layout(reduceMotion), value: c.alerteBlocage)
                 Spacer(minLength: 4)
                 StatutBadge(statut: c.statut)
             }

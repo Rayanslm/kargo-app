@@ -12,6 +12,7 @@ struct ColisDetailView: View {
     let colisId: UUID
 
     @State private var afficherSafari = false
+    @State private var urlSafariSpecifique: URL?
     @State private var afficherEdition = false
     @State private var positionCarte: MapCameraPosition = .automatic
     @State private var copieOk = false
@@ -165,6 +166,15 @@ struct ColisDetailView: View {
                 }
                 .padding(18)
                 .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+
+                // Bandeau colis en douane / sans mouvement : juste sous la carte statut
+                if let alerte = c.alerteBlocage {
+                    BandeauBlocageColis(colis: c, alerte: alerte) { url in
+                        urlSafariSpecifique = url
+                        afficherSafari = true
+                    }
+                    .transition(.opacity)
+                }
 
                 // Bloc Point relais prioritaire : juste sous la carte statut
                 if estRelaisBanner {
@@ -807,8 +817,8 @@ struct ColisDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $afficherSafari) {
-            if let url = c.urlOfficielle {
+        .sheet(isPresented: $afficherSafari, onDismiss: { urlSafariSpecifique = nil }) {
+            if let url = urlSafariSpecifique ?? c.urlOfficielle {
                 SafariView(url: url).ignoresSafeArea()
             }
         }

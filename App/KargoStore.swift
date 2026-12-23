@@ -421,6 +421,7 @@ final class KargoStore {
                 colis = merged
                 sauvegarder()
             }
+            NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
             let preuvesManquantes = merged
                 .filter { !$0.estDemo }
                 .compactMap(\.preuveDepotFichier)
@@ -702,6 +703,7 @@ final class KargoStore {
         }
         sauvegarder()
         NotificationsManager.shared.notifierChangementStatut(colis: finalUpdated, ancienStatut: ancien)
+        NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
         await LiveActivityManager.shared.mettreAJour(colis: finalUpdated)
     }
 
@@ -741,6 +743,7 @@ final class KargoStore {
                     }
                     sauvegarder()
                     NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
+                    NotificationsManager.shared.evaluerAlertesBlocage(colis: colis, synchroReussie: true)
                     await LiveActivityManager.shared.mettreAJour(colis: updated)
                     return true
                 }
