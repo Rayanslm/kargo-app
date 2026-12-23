@@ -182,6 +182,7 @@ jobs:
             case "$ecran" in
               carte|accueil) sleep 10 ;;
               ajouter) sleep 18 ;;
+              detail|detail-stagnation) sleep 24 ;;
               *) sleep 14 ;;
             esac
             f="captures/kargo-$ecran.png"

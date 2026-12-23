@@ -94,7 +94,16 @@ for f in fichiers:
         print(f"::error::{f} semble blanche/uniforme (variance={var:.1f}, blanc={pct_blanc:.1f}%)", flush=True)
         ko = 1
     if hsh in vus:
-        print(f"::error::{f} est identique à {vus[hsh]}", flush=True)
-        ko = 1
+        noms = {os.path.basename(f), os.path.basename(vus[hsh])}
+        paires_attendues = [
+            {"kargo-detail-stagnation.png", "kargo-detail-stagnation-2.png"},
+            {"kargo-detail-lien.png", "kargo-detail-lien-chaud.png"},
+        ]
+        if noms in paires_attendues:
+            # Seconde capture volontaire de la même fiche : identique = fiche stable, ce n'est pas un doublon.
+            print(f"{f} identique à {vus[hsh]} (attendu : deux captures de la même fiche)", flush=True)
+        else:
+            print(f"::error::{f} est identique à {vus[hsh]}", flush=True)
+            ko = 1
     vus[hsh] = f
 sys.exit(ko)
