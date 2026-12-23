@@ -450,10 +450,10 @@ actor TrackingClient {
             "estRetour": c.estRetour,
             "force": force,
             "evenements": c.etapes.sorted { $0.date > $1.date }.prefix(25).map { e in
-                ["date": iso.string(from: e.date), "lieu": e.lieu, "description": e.detail.isEmpty ? e.titre : "\(e.titre) — \(e.detail)"]
+                ["date": KargoFormat.formatISO8601Simple(e.date), "lieu": e.lieu, "description": e.detail.isEmpty ? e.titre : "\(e.titre) — \(e.detail)"]
             }
         ]
-        if let d = c.dateLivraisonEstimee { payload["dateLivraisonEstimee"] = iso.string(from: d) }
+        if let d = c.dateLivraisonEstimee { payload["dateLivraisonEstimee"] = KargoFormat.formatISO8601Simple(d) }
         var envoi: [String: Any] = ["colis": payload, "force": force]
         if let h = HistoriquePredictionsIA.historique(transporteur: c.transporteur.nom) {
             envoi["historiqueTransporteur"] = [
@@ -729,7 +729,7 @@ actor TrackingClient {
 
     func gmailDisconnect(baseURL: String) async throws -> (status: GmailStatusResponse, usedBaseURL: String) {
         let res = try await executeWithFallback(baseURL: baseURL) { base in
-            var req = try makeRequest(base, path: "/gmail/disconnect", method: "POST")
+            let req = try makeRequest(base, path: "/gmail/disconnect", method: "POST")
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse else { throw TrackingClientError.badURL }
             if http.statusCode == 401 { throw TrackingClientError.unauthorized }

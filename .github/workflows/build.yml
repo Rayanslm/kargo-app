@@ -159,7 +159,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -m venv /tmp/kargo-test-venv
-          /tmp/kargo-test-venv/bin/pip install --quiet requests
+          /tmp/kargo-test-venv/bin/pip install --quiet requests cryptography beautifulsoup4
           /tmp/kargo-test-venv/bin/python -m unittest discover -s serveur/tests -v
           xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
             -destination "id=$SIM_UDID" -only-testing:KargoTests \
