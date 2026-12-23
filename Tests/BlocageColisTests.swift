@@ -222,4 +222,41 @@ final class BlocageColisTests: XCTestCase {
         XCTAssertEqual(tracker.evaluer(colis: [parcel], now: now).count, 0)
         XCTAssertEqual(tracker.episodesNotifies[parcel.id.uuidString], key)
     }
+
+    func testSharedCustomsLabelTable() {
+        let cases: [(String, Bool)] = [
+            ("En attente de dédouanement", true),
+            ("Dédouanement en attente", true),
+            ("Dédouanement bloqué", true),
+            ("Dédouanement en cours", true),
+            ("Colis non dédouané", true),
+            ("Colis pas encore dédouané", true),
+            ("Package not cleared by customs", true),
+            ("Import customs clearance started", true),
+            ("Customs clearance in progress", true),
+            ("Arrived at customs", true),
+            ("Customs clearance failed", true),
+            ("Retenu en douane à l'import", true),
+            ("Held in customs", true),
+            ("Droits de douane payés", false),
+            ("Customs duty paid", false),
+            ("Export customs clearance started", false),
+            ("Colis dédouané", false),
+            ("Dédouanement import terminé", false),
+            ("Libéré par la douane", false),
+            ("Customs cleared", false),
+            ("Released from customs", false),
+            ("Import customs clearance completed", false),
+        ]
+        for (label, expected) in cases {
+            let c = makeParcel(etapes: [etape(hoursAgo: 3, titre: label, lieu: "Roissy CDG")])
+            let res = BlocageColis.detecter(colis: c, now: now)
+            if expected {
+                XCTAssertNotNil(res, "Devrait déclencher pour : \(label)")
+                XCTAssertEqual(res?.motif, .douane, "Motif .douane attendu pour : \(label)")
+            } else {
+                XCTAssertNil(res, "Ne doit pas déclencher pour : \(label)")
+            }
+        }
+    }
 }

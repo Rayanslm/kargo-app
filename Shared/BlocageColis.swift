@@ -97,96 +97,65 @@ enum BlocageColis {
     /// Toute date antérieure au 1er janvier 2000 (ex. Date.distantPast ou epoch 0) est considérée invalide.
     private static let dateMinimaleValide = Date(timeIntervalSince1970: 946_684_800)
 
+    private static let marqueursDouaneNonDedouane: [String] = [
+        "non dedouane", "non dedouanee", "non dedouanes", "non dedouanees",
+        "pas dedouane", "pas dedouanee", "pas encore dedouane", "pas encore dedouanee",
+        "echec dedouanement", "echec du dedouanement", "dedouanement echoue",
+        "dedouanement refuse", "refuse par la douane", "refusee par la douane",
+        "not cleared", "not yet cleared", "uncleared",
+        "customs clearance failed", "import customs clearance failed", "failed customs",
+    ]
+
+    private static let marqueursDouaneExport: [String] = [
+        "export customs", "dedouanement export", "douane export",
+        "douane d export", "douane a l export", "douane exportation",
+    ]
+
+    private static let marqueursDouanePayee: [String] = [
+        "droits de douane payes", "droits de douane paye", "droits de douane regles", "droits de douane acquittes",
+        "frais de douane payes", "frais de douane regles", "frais de douane acquittes",
+        "taxes douanieres payees", "taxes douanieres reglees", "taxes douanieres acquittees",
+        "customs duty paid", "customs duties paid", "customs fee paid", "customs fees paid",
+        "duty paid", "duties paid", "import duty paid", "import duties paid",
+    ]
+
     private static let marqueursSortieDouane: [String] = [
-        // Français
-        "dedouane",
-        "dedouanement termine",
-        "dedouanement effectue",
-        "dedouanement acheve",
-        "dedouanement reussi",
-        "dedouanement import termine",
-        "dedouanement export termine",
-        "libere par la douane",
-        "libere de douane",
-        "liberee par la douane",
-        "liberee de douane",
-        "sorti de douane",
-        "sortie de douane",
-        "quitte la douane",
-        "valide par la douane",
-        "passe la douane",
-        "passage en douane termine",
-        "controle douanier termine",
-        // Anglais
-        "customs cleared",
-        "cleared customs",
-        "cleared import customs",
-        "cleared export customs",
-        "customs clearance completed",
-        "customs clearance complete",
-        "import customs clearance completed",
-        "export customs clearance completed",
-        "released from customs",
-        "released by customs",
-        "customs released",
-        "customs release",
-        "passed customs",
-        "out of customs",
+        "dedouane", "dedouanee", "dedouanes", "dedouanees",
+        "dedouanement termine", "dedouanement effectue", "dedouanement acheve",
+        "dedouanement reussi", "dedouanement import termine", "dedouanement export termine",
+        "libere par la douane", "libere de douane", "liberee par la douane", "liberee de douane",
+        "sorti de douane", "sortie de douane", "quitte la douane",
+        "valide par la douane", "passe la douane", "passage en douane termine", "controle douanier termine",
+        "customs cleared", "cleared customs", "cleared import customs", "cleared export customs",
+        "customs clearance completed", "customs clearance complete",
+        "import customs clearance completed", "export customs clearance completed",
+        "released from customs", "released by customs", "customs released", "customs release",
+        "passed customs", "out of customs",
     ]
 
     private static let marqueursRetenueDouane: [String] = [
-        // Français
-        "retenu en douane",
-        "retenue en douane",
-        "retenu par la douane",
-        "retenue par la douane",
-        "bloque en douane",
-        "bloquee en douane",
-        "blocage douane",
-        "blocage douanier",
-        "en attente de dedouanement",
-        "attente de dedouanement",
-        "controle douanier",
-        "inspection douaniere",
-        "verification douaniere",
-        "droits de douane",
-        "frais de douane",
-        "taxes douanieres",
-        "documents douaniers",
-        "justificatif douanier",
-        "incident douanier",
-        "saisi par la douane",
-        "dedouanement bloque",
-        "dedouanement en attente",
-        "retenue douaniere",
-        "en douane",
-        "presentation en douane",
-        "presente en douane",
-        "formalites douanieres",
-        // Anglais
-        "held in customs",
-        "held by customs",
-        "held at customs",
-        "customs hold",
-        "stuck in customs",
-        "detained by customs",
-        "detained at customs",
-        "awaiting customs",
-        "pending customs",
-        "customs inspection",
-        "customs examination",
-        "customs delay",
-        "delayed in customs",
-        "delayed at customs",
-        "customs duty",
-        "customs fee",
-        "customs documents",
-        "customs exception",
-        "clearance delay",
-        "retained by customs",
-        "seized by customs",
-        "in customs",
-        "customs clearance delay",
+        "retenu en douane", "retenue en douane", "retenu par la douane", "retenue par la douane",
+        "bloque en douane", "bloquee en douane", "blocage douane", "blocage douanier",
+        "en attente de dedouanement", "attente de dedouanement",
+        "dedouanement en cours", "en cours de dedouanement",
+        "dedouanement bloque", "dedouanement en attente",
+        "arrive en douane", "arrivee en douane", "arrive a la douane", "arrivee a la douane",
+        "entree en douane", "entre en douane",
+        "controle douanier", "inspection douaniere", "verification douaniere",
+        "droits de douane", "frais de douane", "taxes douanieres",
+        "documents douaniers", "justificatif douanier", "incident douanier",
+        "saisi par la douane", "retenue douaniere", "en douane",
+        "presentation en douane", "presente en douane", "formalites douanieres",
+        "held in customs", "held by customs", "held at customs",
+        "customs hold", "import customs hold", "stuck in customs",
+        "detained by customs", "detained at customs", "awaiting customs", "pending customs",
+        "customs inspection", "import customs inspection", "customs examination",
+        "customs delay", "delayed in customs", "delayed at customs",
+        "customs duty", "customs fee", "customs documents", "customs exception",
+        "clearance delay", "retained by customs", "seized by customs",
+        "in customs", "at customs", "arrived at customs", "arrived in customs", "entered customs",
+        "customs clearance delay", "import customs clearance started", "customs clearance started",
+        "customs clearance in progress", "import customs clearance in progress",
     ]
 
     private static let marqueursPretRetrait: [String] = [
@@ -209,10 +178,18 @@ enum BlocageColis {
 
     static func normaliser(_ texte: String) -> String {
         let folded = texte.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-        return folded
+        let cleaned = folded.unicodeScalars.map { scalar -> Character in
+            CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
+        }
+        return String(cleaned)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+
+    static func contientExpression(_ texteNormalise: String, _ expression: String) -> Bool {
+        guard !texteNormalise.isEmpty, !expression.isEmpty else { return false }
+        return " \(texteNormalise) ".contains(" \(expression) ")
     }
 
     static func texteEtape(_ etape: EtapeColis) -> String {
@@ -221,16 +198,29 @@ enum BlocageColis {
 
     static func estSortieDouane(_ texte: String) -> Bool {
         let norm = normaliser(texte)
-        return marqueursSortieDouane.contains { norm.contains($0) }
+        guard !norm.isEmpty else { return false }
+        if marqueursDouaneNonDedouane.contains(where: { contientExpression(norm, $0) }) {
+            return false
+        }
+        return marqueursSortieDouane.contains { contientExpression(norm, $0) }
     }
 
     static func estRetenueDouane(_ texte: String) -> Bool {
         let norm = normaliser(texte)
         guard !norm.isEmpty else { return false }
-        if marqueursSortieDouane.contains(where: { norm.contains($0) }) {
+        if marqueursDouaneNonDedouane.contains(where: { contientExpression(norm, $0) }) {
+            return true
+        }
+        if marqueursDouaneExport.contains(where: { contientExpression(norm, $0) }) {
             return false
         }
-        return marqueursRetenueDouane.contains { norm.contains($0) }
+        if marqueursDouanePayee.contains(where: { contientExpression(norm, $0) }) {
+            return false
+        }
+        if marqueursSortieDouane.contains(where: { contientExpression(norm, $0) }) {
+            return false
+        }
+        return marqueursRetenueDouane.contains { contientExpression(norm, $0) }
     }
 
     static func estPretPourRetrait(_ colis: Colis, derniereEtape: EtapeColis) -> Bool {

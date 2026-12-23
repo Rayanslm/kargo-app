@@ -125,6 +125,42 @@ class TestBlockingDetection(unittest.TestCase):
         ])
         self.assertIsNone(blocking.detect_blocking(p, now=self.now, allow_stagnation=False))
 
+    def test_shared_customs_label_table(self):
+        cases = [
+            ("En attente de dédouanement", True),
+            ("Dédouanement en attente", True),
+            ("Dédouanement bloqué", True),
+            ("Dédouanement en cours", True),
+            ("Colis non dédouané", True),
+            ("Colis pas encore dédouané", True),
+            ("Package not cleared by customs", True),
+            ("Import customs clearance started", True),
+            ("Customs clearance in progress", True),
+            ("Arrived at customs", True),
+            ("Customs clearance failed", True),
+            ("Retenu en douane à l'import", True),
+            ("Held in customs", True),
+            ("Droits de douane payés", False),
+            ("Customs duty paid", False),
+            ("Export customs clearance started", False),
+            ("Colis dédouané", False),
+            ("Dédouanement import terminé", False),
+            ("Libéré par la douane", False),
+            ("Customs cleared", False),
+            ("Released from customs", False),
+            ("Import customs clearance completed", False),
+        ]
+        for label, expected in cases:
+            p = self._parcel(events=[
+                {"date": _iso(self.now - timedelta(hours=3)), "titre": label, "detail": "", "lieu": "Roissy CDG"},
+            ])
+            res = blocking.detect_blocking(p, now=self.now)
+            if expected:
+                self.assertIsNotNone(res, f"Devrait déclencher pour : {label}")
+                self.assertEqual(res["reason"], "customs", f"Raison customs attendue pour : {label}")
+            else:
+                self.assertIsNone(res, f"Ne doit pas déclencher pour : {label}")
+
     def test_notification_formatting_has_no_pin(self):
         title, body = blocking.format_blocking_notification("Clavier mécanique", {"reason": "customs", "stuck_days": 2})
         self.assertEqual(title, "Colis en douane")
@@ -286,6 +322,64 @@ class TestWatcherBlockingDeduplication(unittest.TestCase):
 
             self.assertEqual(r2["alerts_sent"], 1)
             self.assertTrue(any(p.get("episodeBlocageNotifie") == "douane" for p in merged_calls))
+
+
+    def test_watcher_retries_after_failed_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = os.path.join(tmp, "cfg.json")
+            state_path = os.path.join(tmp, "state.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({"enabled": True, "ntfy_url": "https://ntfy.example/test", "webhook_url": "", "check_gmail": False, "check_parcels": True}, f)
+            now = datetime.now(timezone.utc)
+            ev_iso = _iso(now - timedelta(hours=4))
+            parcel = {"id": "11111111-1111-1111-1111-111111111111", "numeroSuivi": "LPFAIL001CN", "nom": "Colis retry", "transporteurId": "cainiao", "statut": "in_transit", "archive": False, "estDemo": False, "codeRetrait": "", "etapes": []}
+            outcomes = [False, True, True]
+            attempts = []
+            def fake_dispatch(cfg, event, title, message, priority, tags, meta):
+                ok = outcomes[len(attempts)]
+                attempts.append((event, ok))
+                return ok
+            def fake_track(num, cid, force=True):
+                return {"live": True, "status": "in_transit", "carrier": "cainiao", "carrier_name": "Cainiao", "current_location": "Roissy CDG", "progress": 0.6, "events": [{"date": ev_iso, "title": "En attente de dédouanement", "description": "", "location": "Roissy CDG", "status": "in_transit"}]}
+            with patch.object(watcher, "CONFIG_PATH", cfg_path), patch.object(watcher, "STATE_PATH", state_path), patch.object(watcher, "get_sync_state", return_value={"parcels": [parcel]}), patch.object(watcher, "_dispatch_alert", side_effect=fake_dispatch), patch("sync_store.merge_parcels", return_value=None):
+                r1 = watcher.run_watch(force=True, track_fn=fake_track)
+                r2 = watcher.run_watch(force=True, track_fn=fake_track)
+                r3 = watcher.run_watch(force=True, track_fn=fake_track)
+            self.assertEqual(r1["alerts_sent"], 0)
+            self.assertEqual(r2["alerts_sent"], 1)
+            self.assertEqual(r3["alerts_sent"], 0)
+            self.assertEqual(len(attempts), 2)
+
+    def test_watcher_persists_blocked_episode_into_real_sync_store_without_overwriting_newer(self):
+        import sync_store as ss
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = os.path.join(tmp, "cfg.json")
+            state_path = os.path.join(tmp, "state.json")
+            sync_path = os.path.join(tmp, "sync.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({"enabled": True, "ntfy_url": "https://ntfy.example/test", "webhook_url": "", "check_gmail": False, "check_parcels": True}, f)
+            now = datetime.now(timezone.utc)
+            old_maj = _iso(now - timedelta(hours=5))
+            ev_iso = _iso(now - timedelta(hours=2))
+            initial_parcel = {"id": "22222222-2222-2222-2222-222222222222", "numeroSuivi": "LPSYNC001CN", "nom": "Colis sync réel", "marchand": "AliExpress", "transporteurId": "cainiao", "statut": "shipped", "progression": 0.3, "lieuActuel": "Shenzhen", "derniereMaj": old_maj, "archive": False, "estDemo": False, "codeRetrait": "", "etapes": []}
+            def fake_track(num, cid, force=True):
+                return {"live": True, "status": "in_transit", "carrier": "cainiao", "carrier_name": "Cainiao", "current_location": "Roissy CDG", "progress": 0.65, "events": [{"date": ev_iso, "title": "Arrived at customs", "description": "", "location": "Roissy CDG", "status": "in_transit"}]}
+            with patch.object(ss, "SYNC_PATH", sync_path), patch.object(watcher, "CONFIG_PATH", cfg_path), patch.object(watcher, "STATE_PATH", state_path), patch.object(watcher, "get_sync_state", side_effect=ss.get_sync_state), patch.object(watcher, "_dispatch_alert", return_value=True):
+                ss.merge_parcels([initial_parcel], {})
+                res = watcher.run_watch(force=True, track_fn=fake_track)
+                self.assertEqual(res["alerts_sent"], 2)
+                stored = ss.get_sync_state()["parcels"]
+                self.assertEqual(len(stored), 1)
+                self.assertEqual(stored[0]["statut"], "in_transit")
+                self.assertEqual(stored[0]["lieuActuel"], "Roissy CDG")
+                self.assertEqual(stored[0].get("episodeBlocageNotifie"), "douane")
+                future_maj = _iso(now + timedelta(hours=1))
+                ss.merge_parcels([dict(stored[0], nom="Renommé sur iPhone", derniereMaj=future_maj)], {})
+                def fake_track_cleared(num, cid, force=True):
+                    return {"live": True, "status": "in_transit", "carrier": "cainiao", "carrier_name": "Cainiao", "current_location": "Paris", "progress": 0.8, "events": [{"date": _iso(now - timedelta(minutes=10)), "title": "Customs cleared", "description": "", "location": "Paris", "status": "in_transit"}]}
+                watcher.run_watch(force=True, track_fn=fake_track_cleared)
+                stored2 = ss.get_sync_state()["parcels"]
+                self.assertEqual(stored2[0]["nom"], "Renommé sur iPhone")
 
 
 if __name__ == "__main__":
