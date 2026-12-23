@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.rayanslm
   deploymentTarget:
     iOS: "26.0"
+    tvOS: "26.0"
   createIntermediateGroups: true
 
 settings:
@@ -117,6 +118,90 @@ targets:
     dependencies:
       - target: Kargo
 
+  KargoTV:
+    type: application
+    platform: tvOS
+    sources:
+      - TVApp
+      - path: TVTopShelf/TVTopShelfSnapshot.swift
+      - path: Shared/Colis.swift
+      - path: Shared/Transporteur.swift
+      - path: Shared/WidgetSnapshot.swift
+    info:
+      path: TVApp/Info.plist
+      properties:
+        CFBundleDisplayName: Kargo
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.rayanslm.kargo.tv
+            CFBundleURLSchemes: [kargotv]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.rayanslm.kargo.tv.refresh]
+        NSLocalNetworkUsageDescription: Kargo se connecte au serveur local pour afficher tes colis sur l'Apple TV.
+    entitlements:
+      path: TVApp/KargoTV.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.rayanslm.kargo
+    settings:
+      base:
+        PRODUCT_NAME: KargoTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tv
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        GENERATE_INFOPLIST_FILE: "NO"
+    dependencies:
+      - target: KargoTVTopShelf
+        embed: true
+
+  KargoTVTopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - TVTopShelf
+    info:
+      path: TVTopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: Kargo
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    entitlements:
+      path: TVTopShelf/KargoTVTopShelf.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.rayanslm.kargo
+    settings:
+      base:
+        PRODUCT_NAME: KargoTVTopShelf
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tv.topshelf
+        TARGETED_DEVICE_FAMILY: "3"
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+
+  KargoTVTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources:
+      - TVTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tv.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KargoTV.app/KargoTV"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: KargoTV
+
 schemes:
   Kargo:
     build:
@@ -126,3 +211,12 @@ schemes:
     test:
       targets:
         - KargoUITests
+
+  KargoTV:
+    build:
+      targets:
+        KargoTV: all
+        KargoTVTests: [test]
+    test:
+      targets:
+        - KargoTVTests

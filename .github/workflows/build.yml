@@ -208,6 +208,127 @@ jobs:
             if ls captures/uitest/*.png >/dev/null 2>&1; then python3 scripts/check-captures.py captures/uitest; else echo '::error::aucune capture XCUITest'; exit 1; fi
           fi
 
+  tvos:
+    name: Compiler & vérifier KargoTV (tvOS)
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspecter Xcode et SDK tvOS disponibles
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes | grep -i tv || true
+          xcrun simctl list devices available | grep -i "Apple TV" || true
+
+      - name: Générer le projet Xcode (XcodeGen)
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp
+            (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
+          fi
+          xcodegen generate
+
+      - name: Compiler KargoTV (appletvos — IPA non signé)
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target KargoTV -sdk appletvos -configuration Release \
+            SYMROOT="$PWD/build-tvos" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build 2>&1 | tee build-tvos.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build-tvos.log
+          test -x build-tvos/Release-appletvos/KargoTV.app/KargoTV
+          mkdir -p PayloadTV/Payload
+          cp -R build-tvos/Release-appletvos/KargoTV.app PayloadTV/Payload/
+          (cd PayloadTV && zip -qry ../KargoTV.ipa Payload)
+          ls -lh KargoTV.ipa
+
+      - name: Signaler les erreurs de compilation tvOS
+        if: failure()
+        run: |
+          grep -E "error:" build-tvos.log 2>/dev/null | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
+            echo "::error::${ligne//%/%25}"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: KargoTV-ipa
+          path: KargoTV.ipa
+          retention-days: 14
+
+      - name: Tests unitaires serveur (pairing / lecture seule)
+        run: |
+          python3 -m unittest serveur/test_pairing.py -v
+
+      - name: Démarrer le simulateur Apple TV
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+import sys, json
+d = json.load(sys.stdin)['devices']
+cand = []
+for rt, devs in d.items():
+    if 'tvOS' in rt:
+        for dev in devs:
+            if dev.get('isAvailable'):
+                cand.append((rt, dev['name'], dev['udid']))
+cand.sort(key=lambda x: ('4K' in x[1], x[0]), reverse=True)
+print(cand[0][2] if cand else '')
+")
+          echo "TV_SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "Simulateur tvOS sélectionné : $UDID"
+          test -n "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Exécuter KargoTVTests sur simulateur tvOS
+        run: |
+          set -o pipefail
+          xcodebuild test -project Kargo.xcodeproj -scheme KargoTV \
+            -destination "id=$TV_SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee tvos-tests.log | grep -E "error:|Test Case|Executed|\*\* TEST" || true
+          grep -q "TEST SUCCEEDED" tvos-tests.log
+
+      - name: Compiler KargoTV (simulateur) et capturer les écrans
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target KargoTV -sdk appletvsimulator -configuration Debug \
+            SYMROOT="$PWD/simbuild-tvos" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee simbuild-tvos.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" simbuild-tvos.log
+          APP=simbuild-tvos/Debug-appletvsimulator/KargoTV.app
+          xcrun simctl install "$TV_SIM_UDID" "$APP"
+          mkdir -p captures-tvos
+          for ecran in accueil detail alerte vide jumelage horsligne; do
+            xcrun simctl terminate "$TV_SIM_UDID" com.rayanslm.kargo.tv || true
+            xcrun simctl launch "$TV_SIM_UDID" com.rayanslm.kargo.tv --tv-screen "$ecran"
+            sleep 8
+            f="captures-tvos/kargotv-$ecran.png"
+            xcrun simctl io "$TV_SIM_UDID" screenshot "$f"
+            ls -lh "$f"
+            test -s "$f"
+          done
+          xcrun simctl shutdown "$TV_SIM_UDID" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: KargoTV-captures
+          path: captures-tvos/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Contrôle anti-écran blanc / anti-doublon (tvOS)
+        run: |
+          python3 scripts/check-captures.py captures-tvos
+
   publish:
     name: Publier sur SideStore (main uniquement)
     needs: [build, visual-screenshots]

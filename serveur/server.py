@@ -829,10 +829,14 @@ class KargoHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
-    def _require_auth(self) -> bool:
+    def _require_auth(self, allow_readonly: bool = False) -> bool:
         if security.is_protected():
-            if not security.verify_bearer(self.headers.get("Authorization")):
+            role = security.verify_bearer_role(self.headers.get("Authorization"))
+            if role is None:
                 self._send_json(401, {"error": "Jeton Bearer requis ou invalide."})
+                return False
+            if not allow_readonly and role != "admin":
+                self._send_json(403, {"error": "Jeton en lecture seule : opération d'écriture refusée."})
                 return False
         return True
 
@@ -858,15 +862,22 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"carriers": public_catalog()})
                 return
 
-            if not self._require_auth():
+            if path == "/sync/parcels":
+                if not self._require_auth(allow_readonly=True):
+                    return
+                self._send_json(200, sync_store.get_sync_state())
                 return
 
-            if path == "/gmail/status":
+            if not self._require_auth(allow_readonly=False):
+                return
+
+            if path == "/auth/devices":
+                code, resp = security.list_devices(self.headers.get("Authorization"))
+                self._send_json(code, resp)
+            elif path == "/gmail/status":
                 self._send_json(200, gmail_status())
             elif path == "/keys/status":
                 self._send_json(200, security.keys_status())
-            elif path == "/sync/parcels":
-                self._send_json(200, sync_store.get_sync_state())
             elif path == "/sync/proofs/status":
                 if not self._require_auth():
                     return
@@ -910,7 +921,44 @@ class KargoHandler(BaseHTTPRequestHandler):
                 self._send_json(code, resp)
                 return
 
-            if not self._require_auth():
+            if path == "/auth/pair/start":
+                data = self._read_json()
+                code, resp = security.start_device_pairing(device_name=data.get("device_name") or "Apple TV")
+                self._send_json(code, resp)
+                return
+
+            if path == "/auth/pair/status":
+                data = self._read_json()
+                code, resp = security.poll_device_pairing(
+                    pair_id=data.get("id") or "",
+                    device_secret=data.get("device_secret") or "",
+                )
+                self._send_json(code, resp)
+                return
+
+            if path == "/auth/pair/approve":
+                if not self._require_auth(allow_readonly=False):
+                    return
+                data = self._read_json()
+                code, resp = security.approve_device_pairing(
+                    auth_header=self.headers.get("Authorization"),
+                    pair_id=data.get("id"),
+                    code=data.get("code"),
+                    device_name=data.get("device_name"),
+                )
+                self._send_json(code, resp)
+                return
+
+            if path.startswith("/auth/devices/") and path.endswith("/revoke"):
+                if not self._require_auth(allow_readonly=False):
+                    return
+                dev_id = path[len("/auth/devices/"):-len("/revoke")].strip("/")
+                code, resp = security.revoke_device(dev_id, self.headers.get("Authorization"))
+                self._send_json(code, resp)
+                return
+
+            allow_ro = path in ("/track", "/track/batch")
+            if not self._require_auth(allow_readonly=allow_ro):
                 return
 
             data = self._read_json()

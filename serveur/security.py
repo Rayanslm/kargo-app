@@ -244,3 +244,231 @@ def set_api_keys(laposte_key: Optional[str] = None, track17_key: Optional[str] =
         enc = _get_fernet().encrypt(raw)
         _atomic_write_bytes(API_KEYS_PATH, enc, mode=0o600)
     return keys_status()
+
+
+# --- Jetons par appareil (rôle lecture seule pour Apple TV) & Jumelage sans saisie ---
+import secrets
+import time
+
+DEVICES_PATH = os.environ.get("KARGO_DEVICES_STORE", "/var/lib/kargo-server/devices.enc")
+_PAIR_TTL_SECONDS = 300
+_PAIR_MAX_SESSIONS = 16
+_PAIR_MAX_FAILED_ATTEMPTS = 5
+_pair_lock = threading.Lock()
+_pair_sessions: dict[str, dict] = {}
+_pair_rate_window: list[float] = []
+
+
+def _cleanup_pair_sessions(now: Optional[float] = None) -> None:
+    t = now if now is not None else time.time()
+    expired = [pid for pid, s in _pair_sessions.items() if s.get("expires_at", 0) <= t]
+    for pid in expired:
+        _pair_sessions.pop(pid, None)
+
+
+def _load_devices_strict() -> Optional[dict]:
+    return _read_encrypted_strict(DEVICES_PATH)
+
+
+def _save_devices(devices: dict) -> None:
+    _write_encrypted(DEVICES_PATH, devices)
+
+
+def verify_bearer_role(auth_header: Optional[str]) -> Optional[str]:
+    """Retourne 'admin', 'readonly', ou None (refusé). Si la protection est désactivée, retourne 'admin'."""
+    data = _load_auth_strict()
+    if data is None:
+        return None
+    expected = str(data["token"]) if (data.get("enabled") and data.get("token")) else None
+    if not expected:
+        return "admin"
+    provided = extract_bearer(auth_header)
+    if not provided:
+        return None
+    if hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+        return "admin"
+
+    devices = _load_devices_strict()
+    if not isinstance(devices, dict):
+        return None
+    for dev in devices.get("devices", {}).values():
+        if dev.get("revoked"):
+            continue
+        tok = str(dev.get("token") or "")
+        if tok and hmac.compare_digest(provided.encode("utf-8"), tok.encode("utf-8")):
+            return str(dev.get("role") or "readonly")
+    return None
+
+
+def start_device_pairing(device_name: str = "Apple TV") -> tuple[int, dict]:
+    now = time.time()
+    with _pair_lock:
+        _cleanup_pair_sessions(now)
+        _pair_rate_window[:] = [ts for ts in _pair_rate_window if now - ts < 60.0]
+        if len(_pair_rate_window) >= 12:
+            return 429, {"error": "Trop de demandes de jumelage. Réessayez dans une minute."}
+        _pair_rate_window.append(now)
+
+        if len(_pair_sessions) >= _PAIR_MAX_SESSIONS:
+            oldest_id = min(_pair_sessions, key=lambda k: _pair_sessions[k]["created_at"])
+            _pair_sessions.pop(oldest_id, None)
+
+        pair_id = secrets.token_urlsafe(12)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        device_secret = secrets.token_urlsafe(32)
+        clean_name = (device_name or "Apple TV").strip()[:60] or "Apple TV"
+
+        _pair_sessions[pair_id] = {
+            "id": pair_id,
+            "code": code,
+            "device_secret": device_secret,
+            "device_name": clean_name,
+            "status": "pending",
+            "token": None,
+            "role": "readonly",
+            "created_at": now,
+            "expires_at": now + _PAIR_TTL_SECONDS,
+            "failed_attempts": 0,
+        }
+        return 200, {
+            "id": pair_id,
+            "code": code,
+            "device_secret": device_secret,
+            "expires_in": _PAIR_TTL_SECONDS,
+        }
+
+
+def poll_device_pairing(pair_id: str, device_secret: str) -> tuple[int, dict]:
+    pid = (pair_id or "").strip()
+    sec = (device_secret or "").strip()
+    if not pid or not sec:
+        return 400, {"error": "id et device_secret requis."}
+
+    now = time.time()
+    with _pair_lock:
+        _cleanup_pair_sessions(now)
+        sess = _pair_sessions.get(pid)
+        if not sess:
+            return 200, {"status": "expired"}
+        if not hmac.compare_digest(sec.encode("utf-8"), str(sess["device_secret"]).encode("utf-8")):
+            return 403, {"error": "Secret appareil invalide."}
+
+        if sess["status"] == "approved" and sess.get("token"):
+            token = sess["token"]
+            role = sess.get("role", "readonly")
+            # Remise unique du jeton : suppression immédiate de la session
+            _pair_sessions.pop(pid, None)
+            return 200, {"status": "approved", "token": token, "role": role}
+
+        return 200, {"status": sess["status"]}
+
+
+def approve_device_pairing(
+    auth_header: Optional[str],
+    pair_id: Optional[str] = None,
+    code: Optional[str] = None,
+    device_name: Optional[str] = None,
+) -> tuple[int, dict]:
+    if verify_bearer_role(auth_header) != "admin":
+        return 403, {"error": "Un jeton administrateur est requis pour autoriser un Apple TV."}
+
+    pid = (pair_id or "").strip()
+    clean_code = "".join(ch for ch in (code or "") if ch.isdigit())
+    if not pid and not clean_code:
+        return 400, {"error": "id ou code requis."}
+
+    now = time.time()
+    with _pair_lock:
+        _cleanup_pair_sessions(now)
+        sess = None
+        if pid:
+            sess = _pair_sessions.get(pid)
+            if sess and clean_code and not hmac.compare_digest(clean_code, sess["code"]):
+                sess["failed_attempts"] = sess.get("failed_attempts", 0) + 1
+                if sess["failed_attempts"] >= _PAIR_MAX_FAILED_ATTEMPTS:
+                    _pair_sessions.pop(pid, None)
+                    return 429, {"error": "Trop de tentatives invalides. Code annulé."}
+                return 400, {"error": "Code de jumelage incorrect."}
+        else:
+            for candidate in list(_pair_sessions.values()):
+                if candidate["status"] == "pending" and hmac.compare_digest(clean_code, candidate["code"]):
+                    sess = candidate
+                    break
+            if sess is None:
+                # Incrémenter le compteur d'échecs sur les sessions actives pour limiter le brute-force
+                for k, candidate in list(_pair_sessions.items()):
+                    if candidate["status"] == "pending":
+                        candidate["failed_attempts"] = candidate.get("failed_attempts", 0) + 1
+                        if candidate["failed_attempts"] >= _PAIR_MAX_FAILED_ATTEMPTS:
+                            _pair_sessions.pop(k, None)
+                return 404, {"error": "Code de jumelage inconnu ou expiré."}
+
+        if not sess or sess["status"] != "pending":
+            return 404, {"error": "Session de jumelage introuvable ou déjà utilisée."}
+
+        devices = _load_devices_strict()
+        if devices is None:
+            return 503, {"error": "Magasin appareils illisible."}
+        dev_map = devices.setdefault("devices", {})
+
+        device_id = secrets.token_hex(8)
+        readonly_token = "kargo_ro_" + secrets.token_urlsafe(32)
+        final_name = (device_name or sess.get("device_name") or "Apple TV").strip()[:60] or "Apple TV"
+
+        dev_map[device_id] = {
+            "id": device_id,
+            "name": final_name,
+            "role": "readonly",
+            "token": readonly_token,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "revoked": False,
+        }
+        _save_devices(devices)
+
+        sess["status"] = "approved"
+        sess["token"] = readonly_token
+        sess["device_id"] = device_id
+        return 200, {
+            "approved": True,
+            "device": {
+                "id": device_id,
+                "name": final_name,
+                "role": "readonly",
+            },
+        }
+
+
+def list_devices(auth_header: Optional[str]) -> tuple[int, dict]:
+    if verify_bearer_role(auth_header) != "admin":
+        return 403, {"error": "Accès administrateur requis."}
+    devices = _load_devices_strict()
+    if devices is None:
+        return 503, {"error": "Magasin appareils illisible."}
+    items = [
+        {
+            "id": d["id"],
+            "name": d.get("name", "Apple TV"),
+            "role": d.get("role", "readonly"),
+            "created_at": d.get("created_at"),
+            "revoked": bool(d.get("revoked", False)),
+        }
+        for d in devices.get("devices", {}).values()
+    ]
+    return 200, {"devices": items}
+
+
+def revoke_device(device_id: str, auth_header: Optional[str]) -> tuple[int, dict]:
+    if verify_bearer_role(auth_header) != "admin":
+        return 403, {"error": "Accès administrateur requis."}
+    devices = _load_devices_strict()
+    if devices is None:
+        return 503, {"error": "Magasin appareils illisible."}
+    dev_map = devices.get("devices", {})
+    dev = dev_map.get(device_id)
+    if not dev:
+        return 404, {"error": "Appareil introuvable."}
+    dev["revoked"] = True
+    dev["token"] = ""
+    dev["revoked_at"] = datetime.now(timezone.utc).isoformat()
+    _save_devices(devices)
+    return 200, {"revoked": True, "id": device_id}
