@@ -52,7 +52,7 @@ targets:
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.rayanslm.kargo.refresh]
-        NSLocalNetworkUsageDescription: Kargo se connecte au mini-PC pour synchroniser Gmail et suivre tes colis avec carte.
+        NSLocalNetworkUsageDescription: Kargo utilise le réseau local uniquement si tu réactives explicitement le serveur personnel de compatibilité.
         NSCameraUsageDescription: Kargo utilise la caméra pour scanner les codes-barres et QR codes de tes colis.
         NSLocationWhenInUseUsageDescription: Kargo affiche ta position sur la carte interactive à côté de tes colis.
         NSCalendarsWriteOnlyAccessUsageDescription: Kargo ajoute la date de livraison estimée de tes colis à ton calendrier Apple.
