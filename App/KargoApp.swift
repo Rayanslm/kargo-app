@@ -142,7 +142,8 @@ struct KargoApp: App {
                     if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {
                         afficherOnboarding = true
                     }
-                    await store.verifierServeur(synchroAuto: true)
+                    // Kargo 2.0 : l'ouverture ne dépend plus du mini-PC.
+                    // Les données locales sont chargées par KargoStore avant tout accès réseau.
                     if let pending = KargoAppDelegate.pendingParcelId {
                         store.colisSelectionnePourDetail = pending
                         KargoAppDelegate.pendingParcelId = nil
@@ -167,7 +168,7 @@ struct KargoApp: App {
                         Self.planifierRefreshArrierePlan()
                     } else if phase == .active {
                         LiveActivityManager.shared.rafraichirEtat()
-                        Task { await store.synchroSiNecessaire() }
+                        // Pas de synchronisation serveur automatique : mode local par défaut.
                     }
                 }
         }
