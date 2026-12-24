@@ -571,7 +571,7 @@ final class KargoStore {
         colis.insert(nouveau, at: 0)
         sauvegarder()
         KargoHaptics.success()
-        afficherBandeau("Colis ajouté · actualisation…")
+        afficherBandeau(serveurPersonnelActive ? "Colis ajouté · actualisation…" : "Colis ajouté · enregistré sur cet appareil.")
         await rafraichir(colisId: nouveau.id, force: true)
         await synchroniserMultiAppareils(silencieux: true)
         return .ajoute
@@ -1259,6 +1259,7 @@ final class KargoStore {
     /// Bouton Réglages : synchro + rejoue immédiatement la file, renvoie un message de retour.
     func relancerSynchroPreuves() async -> String {
         guard !enRelancepreuves else { return "" }
+        guard serveurPersonnelActive else { return "Les preuves sont conservées localement. La synchronisation distante sera facultative dans Kargo 2.0." }
         enRelancepreuves = true
         defer { enRelancepreuves = false }
         await synchroniserMultiAppareils(silencieux: true)
