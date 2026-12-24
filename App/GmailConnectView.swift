@@ -65,7 +65,19 @@ struct GmailConnectView: View {
                 Text("Statut")
             }
 
-            if !store.gmailStatus.connected {
+            if !store.gmailStatus.connected && !store.serveurPersonnelActive {
+                Section {
+                    Label("La connexion Gmail OAuth directe sera ajoutée dans une prochaine étape de Kargo 2.0.", systemImage: "info.circle")
+                        .font(.subheadline)
+                    Text("Le mode local n'envoie aucune donnée au mini-PC. Pour réutiliser temporairement l'import IMAP de Kargo 1.x, active le serveur personnel dans Réglages.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Gmail en mode local")
+                }
+            }
+
+            if !store.gmailStatus.connected && store.serveurPersonnelActive {
                 Section {
                     TextField("Adresse Gmail (ex. prenom@gmail.com)", text: $email)
                         .keyboardType(.emailAddress)
