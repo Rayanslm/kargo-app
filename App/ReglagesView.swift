@@ -179,6 +179,10 @@ struct ReglagesAvancesView: View {
         @Bindable var bindableStore = store
         Form {
             Section {
+                Toggle("Utiliser encore le serveur personnel", isOn: $bindableStore.serveurPersonnelActive)
+                Text("Désactivé par défaut : Kargo démarre et conserve les colis localement, sans mini-PC ni Tailscale.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 TextField("URL du mini-PC", text: $bindableStore.serveurURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -211,7 +215,7 @@ struct ReglagesAvancesView: View {
             } header: {
                 Text("Serveur Kargo (mini-PC)")
             } footer: {
-                Text("Bascule automatique entre Tailscale et LAN maison. Le serveur gère Gmail IMAP chiffré, le suivi des transporteurs et le géocodage précis des points relais.")
+                Text("Mode de compatibilité temporaire. Active cette option uniquement pour retrouver les fonctions de Kargo 1.x qui utilisent encore le mini-PC. La migration des fonctions vers Kargo 2.0 est en cours.")
             }
 
             // Sécurité Bearer
