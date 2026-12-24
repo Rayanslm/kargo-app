@@ -286,6 +286,7 @@ final class KargoStore {
     }
 
     func activerProtectionServeur(tokenManuel: String? = nil) async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Active temporairement le serveur personnel dans Réglages pour utiliser cette fonction héritée.") }
         let token = (tokenManuel?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
             ?? KeychainHelper.genererTokenAleatoire()
         let currentToken = KeychainHelper.chargerToken()
@@ -301,6 +302,7 @@ final class KargoStore {
     }
 
     func appairerTokenExistant(_ token: String) async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Le serveur personnel est désactivé en mode local.") }
         let propre = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard propre.count >= 16 else {
             throw TrackingClientError.serverError("Le jeton doit contenir au moins 16 caractères.")
@@ -317,6 +319,7 @@ final class KargoStore {
     }
 
     func desactiverProtectionServeur() async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Le serveur personnel est désactivé en mode local.") }
         let res = try await client.configureAuth(baseURL: urlServeurActive ?? serveurURL, action: "disable", token: nil, currentToken: KeychainHelper.chargerToken())
         KeychainHelper.supprimerToken()
         authProtected = res.status.protected
@@ -327,6 +330,7 @@ final class KargoStore {
     }
 
     func enregistrerClesAPI(laposteKey: String?, track17Key: String?) async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Les clés API du serveur sont indisponibles en mode local.") }
         let res = try await client.setAPIKeys(baseURL: urlServeurActive ?? serveurURL, laposteKey: laposteKey, track17Key: track17Key)
         apiKeysStatus = res.status
         urlServeurActive = res.usedBaseURL
@@ -335,6 +339,7 @@ final class KargoStore {
     }
 
     func enregistrerConfigWatcher(enabled: Bool, ntfyURL: String, webhookURL: String, checkGmail: Bool, checkParcels: Bool) async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("La surveillance du mini-PC est désactivée en mode local.") }
         let res = try await client.configureWatcher(
             baseURL: urlServeurActive ?? serveurURL,
             enabled: enabled,
@@ -350,6 +355,7 @@ final class KargoStore {
     }
 
     func lancerWatcherMaintenant() async throws -> ServerWatcherRunResult {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("La surveillance du mini-PC est désactivée en mode local.") }
         let res = try await client.runWatcherNow(baseURL: urlServeurActive ?? serveurURL)
         urlServeurActive = res.usedBaseURL
         if let ws = try? await client.watcherStatus(baseURL: res.usedBaseURL) {
@@ -769,6 +775,7 @@ final class KargoStore {
     // --- Gmail + enrichissement auto des codes de retrait & géocodage point relais ---
 
     func connecterGmail(email: String, appPassword: String) async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("La connexion Gmail directe arrive dans une prochaine étape de Kargo 2.0. Le relais mini-PC est désactivé.") }
         let res = try await client.gmailConnect(baseURL: urlServeurActive ?? serveurURL, email: email, appPassword: appPassword)
         gmailStatus = res.status
         urlServeurActive = res.usedBaseURL
@@ -778,6 +785,7 @@ final class KargoStore {
     }
 
     func deconnecterGmail() async throws {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("La gestion Gmail via le mini-PC est désactivée en mode local.") }
         let res = try await client.gmailDisconnect(baseURL: urlServeurActive ?? serveurURL)
         gmailStatus = res.status
         urlServeurActive = res.usedBaseURL
@@ -785,6 +793,7 @@ final class KargoStore {
     }
 
     func analyserGmail(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("L'import Gmail OAuth sera disponible dans une prochaine étape de Kargo 2.0.") }
         enSyncGmail = true
         defer { enSyncGmail = false }
         let res = try await client.gmailSync(baseURL: urlServeurActive ?? serveurURL, days: days)
@@ -1098,6 +1107,7 @@ final class KargoStore {
     }
 
     func assurerPreuveLocale(pour nomFichier: String?) async {
+        guard serveurPersonnelActive else { return }
         guard let nom = nomFichier?.trimmingCharacters(in: .whitespacesAndNewlines),
               !nom.isEmpty,
               !PreuveDepotStorage.existe(nomFichier: nom),
@@ -1148,7 +1158,7 @@ final class KargoStore {
         KargoHaptics.success()
         afficherBandeau("Preuve de dépôt enregistrée.")
 
-        guard !estDemo else { return }
+        guard !estDemo, serveurPersonnelActive else { return }
         let jpegData = await Task.detached(priority: .utility) {
             PreuveDepotStorage.lireData(nomFichier: nouveauFichier)
         }.value
@@ -1188,6 +1198,7 @@ final class KargoStore {
             noterPrediction(cache, pour: c)
             return cache
         }
+        guard serveurPersonnelActive else { return nil }
         do {
             let res = try await client.predireArrivee(baseURL: urlServeurActive ?? serveurURL, colis: c, force: force)
             urlServeurActive = res.usedBaseURL
@@ -1264,6 +1275,7 @@ final class KargoStore {
     /// Rejoue les envois / suppressions de preuves échoués hors ligne.
     @discardableResult
     func rejouerFileAttentePreuves() async -> Bool {
+        guard serveurPersonnelActive else { return false }
         guard !repriseFilePreuvesEnCours else { return true }
         repriseFilePreuvesEnCours = true
         defer {
@@ -1316,7 +1328,7 @@ final class KargoStore {
         KargoHaptics.impact(.light)
         afficherBandeau("Preuve de dépôt supprimée.")
 
-        if let ancienFichier, !estDemo {
+        if let ancienFichier, !estDemo, serveurPersonnelActive {
             Task {
                 do {
                     let res = try await client.supprimerPreuveServeur(
@@ -1376,7 +1388,7 @@ final class KargoStore {
         KargoHaptics.impact(.medium)
         Task {
             await LiveActivityManager.shared.desepingler(colisId: id.uuidString)
-            if let preuveASupprimer, !wasDemo {
+            if let preuveASupprimer, !wasDemo, serveurPersonnelActive {
                 _ = try? await client.supprimerPreuveServeur(
                     baseURL: urlServeurActive ?? serveurURL,
                     nomFichier: preuveASupprimer
