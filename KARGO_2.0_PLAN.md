@@ -21,6 +21,17 @@ Faire de Kargo une application iOS/iPadOS autonome : les colis, l'historique, le
 6. Synchronisation iPhone/iPad facultative, avec CloudKit uniquement après validation de la stratégie et des capacités de compte.
 7. Respecter les limites iOS en arrière-plan : aucune promesse de surveillance continue lorsque l'app est fermée.
 
+## Avancement du chantier (branche release/kargo-2.0)
+- [x] Création de la branche isolée `release/kargo-2.0` ; `main` n'a pas été modifiée.
+- [x] Le démarrage et le retour au premier plan ne lancent plus de requête automatique vers le mini-PC.
+- [x] Ajout d'un mode serveur personnel désactivé par défaut, réactivable dans Réglages pour compatibilité temporaire.
+- [x] Les colis et preuves ajoutés restent stockés localement ; les envois/lectures de preuves et la synchronisation serveur sont désactivés en mode local.
+- [x] Les fonctions Gmail IMAP et prédictions Gemini côté mini-PC sont explicitement signalées comme indisponibles en mode local, en attendant leur remplacement.
+- [ ] Suivi direct des transporteurs, Gmail OAuth, synchronisation CloudKit et tests sur appareils réels : non réalisés à ce stade.
+- [ ] Compilation IPA de cette branche : pas encore confirmée par GitHub Actions.
+
+**Limite actuelle du premier incrément :** en mode local, le suivi en direct des colis n'est pas encore implémenté pour la majorité des transporteurs. L'application conserve et affiche les données, mais le bouton d'actualisation ne doit pas être présenté comme un suivi live tant que le lot transporteurs n'est pas terminé.
+
 ## Lots de réalisation
 
 ### Lot 0 — audit et sécurisation
