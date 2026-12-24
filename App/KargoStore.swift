@@ -729,12 +729,22 @@ final class KargoStore {
 
     @discardableResult
     func rafraichir(colisId: UUID, force: Bool = false) async -> Bool {
-        guard serveurPersonnelActive else { return false }
         guard let idx = colis.firstIndex(where: { $0.id == colisId }) else { return false }
         if colis[idx].estDemo { return true }
         let ancien = colis[idx].statut
         let numero = colis[idx].numeroSuivi
         let carrierId = colis[idx].transporteurId
+        let transporteursCainiao = ["cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress"]
+
+        // En mode strictement local, seul le connecteur public Cainiao déjà présent
+        // est interrogé. Les autres transporteurs restent en lecture locale, sans faux statut.
+        if !serveurPersonnelActive {
+            guard transporteursCainiao.contains(carrierId) else { return false }
+            let events = await client.trackCainiaoDirect(number: numero)
+            guard !events.isEmpty, let i = colis.firstIndex(where: { $0.id == colisId }) else { return false }
+            appliquerEvenementsLocaux(events, index: i, ancienStatut: ancien)
+            return true
+        }
 
         do {
             let res = try await client.track(baseURL: urlServeurActive ?? serveurURL, number: numero, carrierId: carrierId, force: force)
@@ -747,29 +757,34 @@ final class KargoStore {
             return false
         } catch {
             serveurEnLigne = false
-            if ["cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress"].contains(carrierId) {
+            if transporteursCainiao.contains(carrierId) {
                 let events = await client.trackCainiaoDirect(number: numero)
                 if !events.isEmpty, let i = colis.firstIndex(where: { $0.id == colisId }) {
-                    colis[i].etapes = events
-                    colis[i].statut = events[0].statut
-                    colis[i].progression = events[0].statut.progressionDefaut
-                    colis[i].lieuActuel = events[0].lieu
-                    colis[i].derniereMaj = Date()
-                    if colis[i].statut == .delivered && colis[i].dateLivraison == nil {
-                        colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
-                    }
-                    let updated = colis[i]
-                    if updated.statut == .delivered {
-                        NotificationsManager.shared.annulerRappelRetrait(colisId: updated.id)
-                    }
-                    sauvegarder()
-                    NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
-                    await LiveActivityManager.shared.mettreAJour(colis: updated)
+                    appliquerEvenementsLocaux(events, index: i, ancienStatut: ancien)
                     return true
                 }
             }
             return false
         }
+    }
+
+    /// Applique un historique obtenu directement depuis un transporteur public.
+    private func appliquerEvenementsLocaux(_ events: [EtapeColis], index: Int, ancienStatut: StatutColis) {
+        colis[index].etapes = events
+        colis[index].statut = events[0].statut
+        colis[index].progression = events[0].statut.progressionDefaut
+        colis[index].lieuActuel = events[0].lieu
+        colis[index].derniereMaj = Date()
+        if colis[index].statut == .delivered && colis[index].dateLivraison == nil {
+            colis[index].dateLivraison = events.first(where: { $0.statut == .delivered })?.date ?? Date()
+        }
+        let updated = colis[index]
+        if updated.statut == .delivered {
+            NotificationsManager.shared.annulerRappelRetrait(colisId: updated.id)
+        }
+        sauvegarder()
+        NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancienStatut)
+        Task { await LiveActivityManager.shared.mettreAJour(colis: updated) }
     }
 
     // --- Gmail + enrichissement auto des codes de retrait & géocodage point relais ---
