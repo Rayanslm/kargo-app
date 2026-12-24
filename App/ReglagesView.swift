@@ -31,7 +31,7 @@ struct ReglagesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Boîte Gmail")
                                     .font(.body.weight(.medium))
-                                Text(store.gmailStatus.connected ? (store.gmailStatus.email_masked ?? "Connecté") : "Connecter pour importer tes colis et codes de retrait")
+                                Text(store.gmailStatus.connected ? (store.gmailStatus.email_masked ?? "Connecté") : (store.serveurPersonnelActive ? "Importer les colis via le serveur personnel" : "Connexion Gmail OAuth prévue dans Kargo 2.0"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
