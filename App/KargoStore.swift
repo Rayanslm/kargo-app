@@ -10,6 +10,9 @@ final class KargoStore {
     static let shared = KargoStore()
 
     var colis: [Colis] = []
+    var serveurPersonnelActive = UserDefaults.standard.bool(forKey: "kargo_legacy_server_enabled_v2") {
+        didSet { UserDefaults.standard.set(serveurPersonnelActive, forKey: "kargo_legacy_server_enabled_v2") }
+    }
     var serveurURL: String = UserDefaults.standard.string(forKey: TrackingClient.serverURLKey) ?? TrackingClient.defaultServerURL {
         didSet {
             UserDefaults.standard.set(serveurURL, forKey: TrackingClient.serverURLKey)
@@ -236,6 +239,14 @@ final class KargoStore {
     // --- Santé, Auth, Clés API, Watcher ---
 
     func verifierServeur(synchroAuto: Bool = false) async {
+        guard serveurPersonnelActive else {
+            serveurEnLigne = false
+            urlServeurActive = nil
+            latenceServeurMs = nil
+            routeServeurActive = nil
+            derniereVerificationServeur = Date()
+            return
+        }
         do {
             let res = try await client.health(baseURL: serveurURL)
             serveurEnLigne = true
@@ -351,7 +362,7 @@ final class KargoStore {
     // --- Synchro multi-appareils iPhone <-> iPad ---
 
     func synchroniserMultiAppareils(silencieux: Bool = false) async {
-        guard !enSyncMultiAppareils else { return }
+        guard serveurPersonnelActive, !enSyncMultiAppareils else { return }
         enSyncMultiAppareils = true
         defer { enSyncMultiAppareils = false }
 
@@ -450,6 +461,7 @@ final class KargoStore {
     }
 
     func synchroSiNecessaire() async {
+        guard serveurPersonnelActive else { return }
         if let last = lastAutoSyncAt, Date().timeIntervalSince(last) < 20 {
             return
         }
@@ -487,8 +499,8 @@ final class KargoStore {
         let propre = place.trimmingCharacters(in: .whitespacesAndNewlines)
         guard propre.count >= 4 else { return nil }
 
-        // 1) Serveur kargo-server (Nominatim haute précision avec exact=true)
-        if let res = try? await client.geocode(baseURL: urlServeurActive ?? serveurURL, place: propre, exact: true) {
+        // 1) Serveur personnel (facultatif, désactivé par défaut en Kargo 2.0).
+        if serveurPersonnelActive, let res = try? await client.geocode(baseURL: urlServeurActive ?? serveurURL, place: propre, exact: true) {
             urlServeurActive = res.usedBaseURL
             serveurEnLigne = true
             return (res.coords.lat, res.coords.lon)
@@ -562,6 +574,10 @@ final class KargoStore {
     func rafraichirTout(silencieux: Bool = false) async {
         enChargement = true
         defer { enChargement = false }
+        guard serveurPersonnelActive else {
+            if !silencieux { afficherBandeau("Mode local — les colis restent disponibles sur cet appareil.") }
+            return
+        }
         await verifierServeur()
 
         let cibles = colisActifs.filter { !$0.estDemo }
@@ -707,6 +723,7 @@ final class KargoStore {
 
     @discardableResult
     func rafraichir(colisId: UUID, force: Bool = false) async -> Bool {
+        guard serveurPersonnelActive else { return false }
         guard let idx = colis.firstIndex(where: { $0.id == colisId }) else { return false }
         if colis[idx].estDemo { return true }
         let ancien = colis[idx].statut
