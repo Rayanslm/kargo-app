@@ -563,97 +563,7 @@ struct ColisDetailView: View {
                 cartePreuvesEtRetours(c)
 
                 // Timeline repliable : 3 dernières étapes par défaut
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Historique")
-                            .font(.headline)
-                        Spacer()
-                        Text("\(c.etapes.count) étape(s)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    let ordonnees = c.etapes.sorted(by: { $0.date > $1.date })
-                    let visibles = historiqueComplet ? ordonnees : Array(ordonnees.prefix(3))
-                    ForEach(Array(visibles.enumerated()), id: \.element.id) { idx, ev in
-                        HStack(alignment: .top, spacing: 12) {
-                            VStack(spacing: 4) {
-                                ZStack {
-                                    Circle()
-                                        .fill(idx == 0 ? ev.statut.couleur : ev.statut.couleur.opacity(0.16))
-                                        .frame(width: 24, height: 24)
-                                    Image(systemName: ev.statut.symbole)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
-                                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && c.statut != .delivered && !reduceMotionDetail && !KargoAnim.estEnTestUI)
-                                }
-                                if idx < visibles.count - 1 {
-                                    Rectangle()
-                                        .fill(.quaternary)
-                                        .frame(width: 1.5)
-                                        .frame(minHeight: 30)
-                                }
-                            }
-                            .frame(width: 24)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(ev.titre)
-                                        .font(.subheadline.weight(idx == 0 ? .semibold : .medium))
-                                        .foregroundStyle(idx == 0 ? .primary : .secondary)
-                                    Spacer()
-                                    Text(ev.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute()))
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(.tertiary)
-                                }
-                                if !ev.detail.isEmpty && ev.detail != ev.titre {
-                                    Text(ev.detail)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !ev.lieu.isEmpty {
-                                    Label(ev.lieu, systemImage: "mappin")
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(idx == 0 ? ev.statut.couleur : .secondary)
-                                }
-                                if ev.estTransfert || (ev.source != nil && !(ev.source?.isEmpty ?? true)) {
-                                    HStack(spacing: 6) {
-                                        if ev.estTransfert {
-                                            Text("Relais transporteur")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(KargoPalette.indigo)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
-                                        }
-                                        if let src = ev.source, !src.isEmpty {
-                                            Text(DirectTrackingEngine.libelleSource(src))
-                                                .font(.caption2)
-                                                .foregroundStyle(.tertiary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .modifier(ApparitionCascade(index: idx, decalage: 6, pas: 0.04))
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                    .clipped()
-
-                    if ordonnees.count > 3 {
-                        Button {
-                            KargoHaptics.selection()
-                            withAnimation(KargoAnim.layout(reduceMotionDetail)) { historiqueComplet.toggle() }
-                        } label: {
-                            Label(historiqueComplet ? "Réduire l'historique" : "Voir tout l'historique (\(ordonnees.count))",
-                                  systemImage: historiqueComplet ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.medium))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-                .padding(18)
-                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                carteHistorique(c)
             }
             .padding(.horizontal)
             .padding(.top, 8)
@@ -821,6 +731,111 @@ struct ColisDetailView: View {
     @ViewBuilder
     private func carteSuiviLivreur(_ c: Colis) -> some View {
         carteSuiviLivreurContenu(c)
+    }
+
+    @ViewBuilder
+    private func carteHistorique(_ c: Colis) -> some View {
+        let ordonnees = c.etapes.sorted(by: { $0.date > $1.date })
+        let visibles = historiqueComplet ? ordonnees : Array(ordonnees.prefix(3))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Historique")
+                    .font(.headline)
+                Spacer()
+                Text("\(c.etapes.count) étape(s)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(Array(visibles.enumerated()), id: \.element.id) { idx, ev in
+                ligneEtapeHistorique(ev, idx: idx, totalVisibles: visibles.count, estColisActif: c.statut != .delivered)
+                    .modifier(ApparitionCascade(index: idx, decalage: 6, pas: 0.04))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            .clipped()
+
+            if ordonnees.count > 3 {
+                Button {
+                    KargoHaptics.selection()
+                    withAnimation(KargoAnim.layout(reduceMotionDetail)) { historiqueComplet.toggle() }
+                } label: {
+                    Label(
+                        historiqueComplet ? "Réduire l'historique" : "Voir tout l'historique (\(ordonnees.count))",
+                        systemImage: historiqueComplet ? "chevron.up" : "chevron.down"
+                    )
+                    .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(18)
+        .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+    }
+
+    @ViewBuilder
+    private func ligneEtapeHistorique(_ ev: EtapeColis, idx: Int, totalVisibles: Int, estColisActif: Bool) -> some View {
+        let isTransfer = ev.estTransfert == true
+        let sourceTexte = ev.source?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let dateTexte = ev.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated).hour().minute())
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(idx == 0 ? ev.statut.couleur : ev.statut.couleur.opacity(0.16))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: ev.statut.symbole)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(idx == 0 ? .white : ev.statut.couleur)
+                        .symbolEffect(.pulse.byLayer, options: .repeating.speed(0.5), isActive: idx == 0 && estColisActif && !reduceMotionDetail && !KargoAnim.estEnTestUI)
+                }
+                if idx < totalVisibles - 1 {
+                    Rectangle()
+                        .fill(.quaternary)
+                        .frame(width: 1.5)
+                        .frame(minHeight: 30)
+                }
+            }
+            .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(ev.titre)
+                        .font(.subheadline.weight(idx == 0 ? .semibold : .medium))
+                        .foregroundStyle(idx == 0 ? .primary : .secondary)
+                    Spacer()
+                    Text(dateTexte)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
+                if !ev.detail.isEmpty && ev.detail != ev.titre {
+                    Text(ev.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if !ev.lieu.isEmpty {
+                    Label(ev.lieu, systemImage: "mappin")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(idx == 0 ? ev.statut.couleur : .secondary)
+                }
+                if isTransfer || !sourceTexte.isEmpty {
+                    HStack(spacing: 6) {
+                        if isTransfer {
+                            Text("Relais transporteur")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(KargoPalette.indigo)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                        }
+                        if !sourceTexte.isEmpty {
+                            Text(DirectTrackingEngine.libelleSource(sourceTexte))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
