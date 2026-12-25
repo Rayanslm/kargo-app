@@ -579,28 +579,32 @@ struct ColisListView: View {
                             KargoHaptics.impact(.light)
                             colisGuichet = c
                         } label: {
-                            Label("Pass Guichet", systemImage: "qrcode")
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                            HStack(spacing: 5) {
+                                Image(systemName: "qrcode")
+                                Text("Guichet")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor, in: .capsule)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
                     }
 
                     if c.photoTransporteur?.aContenu == true {
                         Button {
                             ouvrirColis(c.id, estSplit: estSplit)
                         } label: {
-                            Label("Photo", systemImage: "camera.fill")
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(KargoPalette.emeraude)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                            HStack(spacing: 5) {
+                                Image(systemName: "camera.fill")
+                                Text("Photo")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(KargoPalette.emeraude)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
                         }
                         .buttonStyle(.plain)
                     } else if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
