@@ -6,7 +6,7 @@ struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
     @AppStorage(NotificationsManager.enabledKey) private var notifsActives = true
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
-    @AppStorage(KargoReglagesPartages.liveActivityAutoJourLivraisonKey) private var liveActivityAutoJour = true
+    @AppStorage(KargoReglagesPartages.liveActivityAutoJourKey) private var liveActivityAutoJour = true
     @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
