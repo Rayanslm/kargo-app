@@ -55,8 +55,31 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(colis.nom, "Casque Audio")
         XCTAssertNil(colis.suiviLivreur)
         XCTAssertNil(colis.preuveType)
-        XCTAssertEqual(colis.typePreuveAffiche, .photoPersonnelle)
-        XCTAssertFalse(colis.donneesAnciennes)
+        XCTAssertEqual(colis.typePreuveAffiche, .evenementTransporteur)
+        XCTAssertTrue(colis.donneesAnciennes, "Un colis actif non rafraîchi depuis plus de 48 h doit être signalé comme ancien")
+
+        let recentRef = Date().timeIntervalSinceReferenceDate
+        let jsonV1Photo = """
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "nom": "Retour veste",
+          "numeroSuivi": "6A99988877766",
+          "transporteurId": "colissimo",
+          "marchand": "Vinted",
+          "statut": "in_transit",
+          "progression": 0.4,
+          "etapes": [],
+          "dateAjout": \(recentRef),
+          "derniereMaj": \(recentRef),
+          "archive": false,
+          "estDemo": false,
+          "preuveDepotFichier": "preuve_v1.jpg"
+        }
+        """.data(using: .utf8)!
+        let colisPhoto = try JSONDecoder().decode(Colis.self, from: jsonV1Photo)
+        XCTAssertNil(colisPhoto.preuveType)
+        XCTAssertEqual(colisPhoto.typePreuveAffiche, .photoPersonnelle)
+        XCTAssertFalse(colisPhoto.donneesAnciennes)
     }
 
     func testMasquagePinParDefautActive() {

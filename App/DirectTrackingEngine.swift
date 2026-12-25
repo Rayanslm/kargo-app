@@ -182,7 +182,7 @@ actor DirectTrackingEngine {
     // --- Extraction honnête des métadonnées livreur depuis les textes d'événements ---
 
     private static let stopsRemainingRx = try? NSRegularExpression(
-        pattern: #"(?:(\d{1,3})\s*(?:arr[eê]ts?|stops?|livraisons?)\s*(?:avant\s+(?:vous|toi)|restants?|away|to\s+go|before\s+you)|encore\s+(\d{1,3})\s*(?:arr[eê]ts?|livraisons?))"#,
+        pattern: #"(?:(\d{1,3})\s*(?:arr[eê]ts?|stops?|livraisons?)\s*(?:avant\s+(?:vous|toi|chez\s+vous|votre\s+(?:adresse|livraison|colis|domicile))|restants?|away|to\s+go|before\s+(?:you|your\s+(?:delivery|address)))|(?:encore|plus\s+que|il\s+reste)\s+(\d{1,3})\s*(?:arr[eê]ts?|stops?|livraisons?))"#,
         options: [.caseInsensitive]
     )
 
