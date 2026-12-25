@@ -26,20 +26,31 @@ jobs:
   build:
     name: Compiler IPA (Release)
     if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE"
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          fi
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
+            fi
+          fi
           if ! command -v xcodegen >/dev/null 2>&1; then
             curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
             unzip -qo /tmp/xcodegen.zip -d /tmp
@@ -102,19 +113,31 @@ jobs:
   unit-tests:
     name: Tests unitaires (KargoTests)
     if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE"
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          fi
           xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version || true
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
+            fi
+          fi
           if ! command -v xcodegen >/dev/null 2>&1; then
             curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
             unzip -qo /tmp/xcodegen.zip -d /tmp
@@ -137,19 +160,39 @@ jobs:
   preview-screenshots:
     name: Rendus visuels simulateur Xcode (non bloquant)
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 26
+      - name: Choisir Xcode 27
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE"
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
+          if [ -z "$XCODE" ]; then
+            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          fi
           xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version || true
+          mkdir -p /tmp/kargo-previews
+          {
+            xcodebuild -version
+            echo "iOS Simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
+            echo "Swift: $(swift --version | head -n 1)"
+            echo "Arch: $(uname -m)"
+          } > /tmp/kargo-previews/xcode-version.txt
+          cat /tmp/kargo-previews/xcode-version.txt
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
+            fi
+          fi
           if ! command -v xcodegen >/dev/null 2>&1; then
             curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
             unzip -qo /tmp/xcodegen.zip -d /tmp
@@ -160,7 +203,8 @@ jobs:
       - name: Capturer les écrans Kargo sur simulateur iPhone
         run: |
           set -o pipefail
-          rm -rf /tmp/kargo-previews previews.xcresult
+          rm -f /tmp/kargo-previews/*.png
+          rm -rf previews.xcresult
           mkdir -p /tmp/kargo-previews
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
           xcrun simctl boot "$UDID" || true
@@ -185,7 +229,9 @@ jobs:
         if: always()
         with:
           name: Kargo-previews
-          path: /tmp/kargo-previews/*.png
+          path: |
+            /tmp/kargo-previews/*.png
+            /tmp/kargo-previews/xcode-version.txt
           if-no-files-found: warn
 
   publish:
