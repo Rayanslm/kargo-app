@@ -443,6 +443,10 @@ enum GmailEmailParser {
             parts.append(cleaned.text)
             links.append(contentsOf: cleaned.links)
         }
+        // Les règles de produit s'appuient sur les limites de lignes (ex. « Article : »).
+        // Conserver ces séparateurs pour le titre, tout en gardant le texte normalisé
+        // historique pour la détection des suivis et métadonnées.
+        let productBody = String(parts.joined(separator: "\n").prefix(20_000))
         let combinedBody = String(parts.joined(separator: "\n")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .prefix(20_000))
@@ -458,7 +462,7 @@ enum GmailEmailParser {
         let merchant = inferMerchant(sender: sender, subject: subject)
         let title = extractProductName(
             subject: subject,
-            bodyText: combinedBody,
+            bodyText: productBody,
             htmlBody: htmlBody,
             merchant: merchant
         )

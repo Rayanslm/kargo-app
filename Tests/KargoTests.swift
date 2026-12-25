@@ -617,6 +617,20 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(resFnac.count, 1)
         XCTAssertEqual(resFnac[0].title, "Clavier mécanique Keychron K2 Pro")
 
+        // Les séparateurs CRLF des e-mails et le texte collé doivent aussi conserver
+        // la limite de ligne, sans inclure le numéro de suivi dans le nom du produit.
+        let texteColle = "De : Fnac <commandes@fnac.com>\r\nObjet : Votre colis est expédié\r\nBonjour,\r\nProduit : Casque Sony WH-1000XM6\r\nNuméro de suivi : 6A55566677788\r\nMerci."
+        let resColle = GmailEmailParser.parsePastedText(texteColle)
+        XCTAssertEqual(resColle.count, 1)
+        XCTAssertEqual(resColle.first?.title, "Casque Sony WH-1000XM6")
+
+        let fauxLibelle = GmailEmailParser.extractProductName(
+            subject: "Confirmation d'expédition de votre commande Fnac",
+            bodyText: "Veuillez consulter cet article : conditions générales de livraison.",
+            merchant: "Fnac"
+        )
+        XCTAssertEqual(fauxLibelle, "Colis Fnac")
+
         // 3. Détection stricte des noms génériques vs vrais noms produits
         XCTAssertTrue(GmailEmailParser.estNomGenerique("Colis Colissimo", transporteur: "Colissimo", marchand: "Colissimo"))
         XCTAssertTrue(GmailEmailParser.estNomGenerique("Votre commande a été expédiée", transporteur: "DHL", marchand: "Amazon"))
