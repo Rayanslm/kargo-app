@@ -18,7 +18,7 @@ final class KargoTests: XCTestCase {
         for tr in tous {
             let mode = DirectTrackingEngine.modeSuiviLocal(pour: tr.id)
             XCTAssertFalse(mode.libelleCourt.isEmpty, "Mode local manquant pour \(tr.id)")
-            let url = tr.urlSuivi(pour: "TEST123456789")
+            let url = tr.url(pour: "TEST123456789")
             XCTAssertNotNil(url, "URL officielle manquante pour \(tr.id)")
         }
     }
@@ -100,14 +100,15 @@ final class KargoTests: XCTestCase {
 
     func testPredictionIALocaleValide() {
         let colis = Colis(
-            nom: "Clavier mécanique",
             numeroSuivi: "DOFR9011039786805HD",
-            transporteurId: "cainiao",
+            nom: "Clavier mécanique",
             marchand: "AliExpress",
+            transporteurId: "cainiao",
             statut: .inTransit,
             progression: 0.62,
+            lieuActuel: "Roissy CDG",
             etapes: [
-                EtapeColis(titre: "Arrivé en France", detail: "Dédouanement terminé", lieu: "Roissy CDG", date: Date().addingTimeInterval(-3600 * 6), statut: .inTransit, latitude: 49.0097, longitude: 2.5479)
+                EtapeColis(date: Date().addingTimeInterval(-3600 * 6), titre: "Arrivé en France", detail: "Dédouanement terminé", lieu: "Roissy CDG", statut: .inTransit, latitude: 49.0097, longitude: 2.5479)
             ]
         )
         let pred = LocalAIPredictionEngine.predireLocalement(colis: colis)
@@ -134,7 +135,7 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(item.tracking_number, "XY123456789FR")
         XCTAssertEqual(item.carrier, "chronopost")
         XCTAssertEqual(item.pickup_code, "482910")
-        XCTAssertEqual(item.driver_stops, 4)
+        XCTAssertEqual(item.stops_remaining, 4)
         XCTAssertNotNil(item.live_tracking_url)
     }
 
@@ -142,12 +143,14 @@ final class KargoTests: XCTestCase {
 
     func testSauvegardePortableV2AllerRetour() throws {
         let c = Colis(
-            nom: "Chaussures Running",
             numeroSuivi: "6A98765432100",
-            transporteurId: "colissimo",
+            nom: "Chaussures Running",
             marchand: "Nike",
+            transporteurId: "colissimo",
             statut: .outForDelivery,
             progression: 0.88,
+            lieuActuel: "Paris",
+            etapes: [],
             preuveType: .documentOfficiel
         )
         let data = try CloudSyncService.creerSauvegardePortable(colis: [c], tombstones: [:], inclurePreuves: false)

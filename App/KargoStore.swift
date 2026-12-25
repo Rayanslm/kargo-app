@@ -597,13 +597,13 @@ final class KargoStore {
             )
             tombstones = result.tombstones
             sauvegarderTombstones()
-            colis = result.colis
+            colis = result.parcels
             flusherSauvegarde()
             lastAutoSyncAt = Date()
             derniereSynchroCloudKit = Date()
             if !silencieux {
                 KargoHaptics.success()
-                afficherBandeau("iCloud synchronisé (\(result.importes) reçu(s), \(result.envoyes) envoyé(s)).")
+                afficherBandeau("iCloud synchronisé (\(result.parcels.count) colis).")
             }
         } catch {
             if !silencieux {
@@ -640,7 +640,7 @@ final class KargoStore {
         }
         sauvegarderTombstones()
 
-        for item in decoded.colis {
+        for item in decoded.parcels {
             if let idx = colis.firstIndex(where: { $0.id == item.id || $0.numeroSuivi == item.numeroSuivi }) {
                 if item.derniereMaj > colis[idx].derniereMaj {
                     colis[idx] = item
@@ -651,7 +651,14 @@ final class KargoStore {
                 ajoutes += 1
             }
         }
-        if decoded.preuvesRestaurees > 0 {
+        var preuvesRestaurees = 0
+        for (nomFichier, b64) in decoded.proofsBase64 {
+            if let raw = Data(base64Encoded: b64),
+               PreuveDepotStorage.enregistrerData(raw, nomFichier: nomFichier) {
+                preuvesRestaurees += 1
+            }
+        }
+        if preuvesRestaurees > 0 {
             preuvesRevision += 1
         }
         flusherSauvegarde()
@@ -794,7 +801,6 @@ final class KargoStore {
 
         await verifierServeur()
 
-        let cibles = colisActifs.filter { !$0.estDemo }
         guard !cibles.isEmpty else {
             await synchroniserMultiAppareils(silencieux: true)
             if !silencieux {
@@ -840,7 +846,7 @@ final class KargoStore {
                 return
             } catch {
                 serveurEnLigne = false
-                let ids = cibles.map(\.id)
+                let ids = cibles.map { $0.id }
                 let resultats = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
                     for id in ids {
                         group.addTask { await self.rafraichir(colisId: id, force: true) }
@@ -853,7 +859,7 @@ final class KargoStore {
                 echecs = resultats.filter { !$0 }.count
             }
         } else {
-            let ids = cibles.map(\.id)
+            let ids = cibles.map { $0.id }
             let resultats = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
                 for id in ids {
                     group.addTask { await self.rafraichir(colisId: id, force: true) }
@@ -900,24 +906,21 @@ final class KargoStore {
         colis[i].urlSuivi = res.tracking_url
         colis[i].derniereMaj = Date()
         colis[i].noteServeur = res.note
-        colis[i].donneesAnciennes = !res.live && !colis[i].etapes.isEmpty
 
-        if let drv = res.live_driver {
+        if res.driver_lat != nil || res.driver_lon != nil || res.driver_stops_remaining != nil
+            || !(res.driver_window?.isEmpty ?? true) || !(res.driver_live_url?.isEmpty ?? true) {
             let exist = colis[i].suiviLivreur
+            let hasGPS = res.driver_lat != nil && res.driver_lon != nil
             let merged = SuiviLivreur(
-                latitude: drv.latitude ?? exist?.latitude,
-                longitude: drv.longitude ?? exist?.longitude,
-                arretsRestants: drv.stops_remaining ?? exist?.arretsRestants,
-                creneau: drv.window ?? exist?.creneau,
-                urlSuiviEnDirect: drv.live_url ?? res.live_tracking_url ?? exist?.urlSuiviEnDirect,
-                source: drv.source ?? exist?.source,
-                dernierePositionDate: drv.updated_at.map { TrackingClient.parseDate($0) } ?? ((drv.latitude != nil && drv.longitude != nil) ? Date() : exist?.dernierePositionDate)
+                latitude: res.driver_lat ?? exist?.latitude,
+                longitude: res.driver_lon ?? exist?.longitude,
+                arretsRestants: res.driver_stops_remaining ?? exist?.arretsRestants,
+                creneau: res.driver_window ?? exist?.creneau,
+                urlSuiviEnDirect: res.driver_live_url ?? exist?.urlSuiviEnDirect,
+                source: DirectTrackingEngine.libelleSource(res.source),
+                dernierePositionDate: hasGPS ? Date() : exist?.dernierePositionDate
             )
             colis[i].suiviLivreur = merged.aInfosUtiles ? merged : nil
-        } else if let liveURL = res.live_tracking_url, !liveURL.isEmpty {
-            var exist = colis[i].suiviLivreur ?? SuiviLivreur()
-            exist.urlSuiviEnDirect = liveURL
-            colis[i].suiviLivreur = exist
         }
 
         if res.live && !res.events.isEmpty {
@@ -941,8 +944,8 @@ final class KargoStore {
                     statut: StatutColis(rawValue: ev.status) ?? .inTransit,
                     latitude: ev.lat,
                     longitude: ev.lon,
-                    estTransfert: ev.is_handover ?? false,
-                    source: ev.source
+                    source: ev.source,
+                    estTransfert: ev.is_handoff
                 )
             }
         }
@@ -1026,7 +1029,7 @@ final class KargoStore {
 
     func deconnecterGmail() async throws {
         if GmailOAuthService.shared.estConnecte {
-            deconnecterGmailOAuth()
+            await deconnecterGmailOAuth()
             if !serveurPersonnelActive { return }
         }
         guard serveurPersonnelActive else { throw TrackingClientError.serverError("La gestion Gmail via le mini-PC est désactivée en mode local.") }
@@ -1040,15 +1043,15 @@ final class KargoStore {
         if let clientId {
             GmailOAuthService.shared.sauvegarderClientId(clientId)
         }
-        let email = try await GmailOAuthService.shared.connecter()
-        gmailStatus = GmailOAuthService.shared.statutLocal()
+        let status = try await GmailOAuthService.shared.connecter()
+        gmailStatus = status
         clesRevision += 1
         KargoHaptics.success()
-        afficherBandeau("Gmail connecté (\(email)) !")
+        afficherBandeau("Gmail connecté (\(status.email_masked ?? "compte Google")) !")
     }
 
-    func deconnecterGmailOAuth() {
-        GmailOAuthService.shared.deconnecter()
+    func deconnecterGmailOAuth() async {
+        await GmailOAuthService.shared.deconnecter()
         gmailStatus = GmailOAuthService.shared.statutLocal()
         clesRevision += 1
         KargoHaptics.impact(.light)
@@ -1105,8 +1108,8 @@ final class KargoStore {
         let hasNewDeadline = !(dto.pickup_deadline?.isEmpty ?? true) && existing.dateLimiteRetrait == nil
         let hasNewLoc = !(dto.pickup_location?.isEmpty ?? true) && (existing.noteRelais?.isEmpty ?? true || existing.pickupLat == nil)
         let hasNewDriver = (!(dto.live_tracking_url?.isEmpty ?? true) && existing.suiviLivreur?.urlSuiviEnDirect == nil)
-            || (!(dto.driver_window?.isEmpty ?? true) && existing.suiviLivreur?.creneau == nil)
-            || (dto.driver_stops != nil && existing.suiviLivreur?.arretsRestants == nil)
+            || (!(dto.delivery_window?.isEmpty ?? true) && existing.suiviLivreur?.creneau == nil)
+            || (dto.stops_remaining != nil && existing.suiviLivreur?.arretsRestants == nil)
         return hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver
     }
 
@@ -1148,17 +1151,17 @@ final class KargoStore {
                 colis[curIdx].rappelRetraitActif = true
                 changed = true
             }
-            if dto.live_tracking_url != nil || dto.driver_window != nil || dto.driver_stops != nil {
+            if dto.live_tracking_url != nil || dto.delivery_window != nil || dto.stops_remaining != nil {
                 var drv = colis[curIdx].suiviLivreur ?? SuiviLivreur()
                 if let u = dto.live_tracking_url, !u.isEmpty, drv.urlSuiviEnDirect != u {
                     drv.urlSuiviEnDirect = u
                     changed = true
                 }
-                if let w = dto.driver_window, !w.isEmpty, drv.creneau != w {
+                if let w = dto.delivery_window, !w.isEmpty, drv.creneau != w {
                     drv.creneau = w
                     changed = true
                 }
-                if let stops = dto.driver_stops, drv.arretsRestants != stops {
+                if let stops = dto.stops_remaining, drv.arretsRestants != stops {
                     drv.arretsRestants = stops
                     changed = true
                 }
@@ -1233,8 +1236,8 @@ final class KargoStore {
                 rappelRetraitActif: deadlineDate != nil,
                 suiviLivreur: {
                     let drv = SuiviLivreur(
-                        arretsRestants: dto.driver_stops,
-                        creneau: dto.driver_window,
+                        arretsRestants: dto.stops_remaining,
+                        creneau: dto.delivery_window,
                         urlSuiviEnDirect: dto.live_tracking_url,
                         source: "E-mail transporteur"
                     )

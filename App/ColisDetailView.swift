@@ -560,158 +560,7 @@ struct ColisDetailView: View {
                 }
 
                 // Carte Retour / Colis d'origine & preuve de dépôt
-                let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
-                let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Label(
-                            c.estRetour ? "Colis retour & preuve" : "Preuves & retours",
-                            systemImage: c.estRetour ? "arrow.uturn.left" : "doc.badge.plus"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KargoPalette.indigo)
-                        Spacer()
-                        if c.estRetour {
-                            Text("Retour")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(KargoPalette.indigo)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
-                        }
-                    }
-
-                        if let origine {
-                            Button {
-                                KargoHaptics.selection()
-                                ouvrirColisLieId = origine.id
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "shippingbox")
-                                        .foregroundStyle(Color.accentColor)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text("Colis d'origine")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                        Text("\(origine.nom) · \(origine.marchand)")
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(10)
-                                .background(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.05), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        ForEach(retoursLies) { ret in
-                            Button {
-                                KargoHaptics.selection()
-                                ouvrirColisLieId = ret.id
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "arrow.uturn.left.circle.fill")
-                                        .foregroundStyle(KargoPalette.indigo)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(ret.nom)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text("\(ret.transporteur.nom) · \(ret.statut.libelle)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(10)
-                                .background(KargoPalette.indigo.opacity(opaciteFondTeinte), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                    if !c.estRetour && (c.statut == .delivered || c.estDansFenetreRetractation || !retoursLies.isEmpty) {
-                        Button {
-                            KargoHaptics.impact(.light)
-                            afficherCreerRetour = true
-                        } label: {
-                            Label("Créer un retour", systemImage: "arrow.uturn.left.circle")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.glass)
-                    }
-
-                    if let img = preuveImage {
-                        HStack(spacing: 12) {
-                            Button {
-                                afficherPreuvePleinEcran = true
-                            } label: {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 68, height: 68)
-                                    .clipShape(.rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Label(c.typePreuveAffiche.libelle, systemImage: c.typePreuveAffiche.symbole)
-                                    .font(.subheadline.weight(.semibold))
-                                Text("Touche la photo pour l'agrandir")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button(role: .destructive) {
-                                store.supprimerPreuveDepot(colisId: c.id)
-                            } label: {
-                                Image(systemName: "trash")
-                                    .frame(width: 34, height: 34)
-                            }
-                            .kargoGlassCapsule(interactive: true)
-                            .accessibilityLabel("Supprimer la preuve")
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        Text("Catégorie")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Picker("Type de preuve", selection: $typePreuveSelectionne) {
-                            ForEach(TypePreuveColis.allCases) { t in
-                                Text(t.libelle).tag(t)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .onChange(of: typePreuveSelectionne) { _, newType in
-                            if preuveImage != nil {
-                                store.modifierTypePreuve(colisId: c.id, type: newType)
-                            }
-                        }
-                    }
-
-                    PhotosPicker(selection: $preuveSelection, matching: .images) {
-                        Label(
-                            preuveImage == nil ? "Joindre une preuve (photo / reçu)" : "Remplacer la preuve",
-                            systemImage: "photo.badge.plus"
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.glass)
-                }
-                .padding(16)
-                .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+                cartePreuvesEtRetours(c)
 
                 // Timeline repliable : 3 dernières étapes par défaut
                 VStack(alignment: .leading, spacing: 12) {
@@ -971,6 +820,167 @@ struct ColisDetailView: View {
 
     @ViewBuilder
     private func carteSuiviLivreur(_ c: Colis) -> some View {
+        carteSuiviLivreurContenu(c)
+    }
+
+    @ViewBuilder
+    private func cartePreuvesEtRetours(_ c: Colis) -> some View {
+        let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
+        let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(
+                    c.estRetour ? "Colis retour & preuve" : "Preuves & retours",
+                    systemImage: c.estRetour ? "arrow.uturn.left" : "doc.badge.plus"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(KargoPalette.indigo)
+                Spacer()
+                if c.estRetour {
+                    Text("Retour")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(KargoPalette.indigo)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                }
+            }
+
+            if let origine {
+                Button {
+                    KargoHaptics.selection()
+                    ouvrirColisLieId = origine.id
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "shippingbox")
+                            .foregroundStyle(Color.accentColor)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Colis d'origine")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("\(origine.nom) · \(origine.marchand)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.05), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach(retoursLies) { ret in
+                Button {
+                    KargoHaptics.selection()
+                    ouvrirColisLieId = ret.id
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.uturn.left.circle.fill")
+                            .foregroundStyle(KargoPalette.indigo)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(ret.nom)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("\(ret.transporteur.nom) · \(ret.statut.libelle)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
+                    .background(KargoPalette.indigo.opacity(opaciteFondTeinte), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !c.estRetour && (c.statut == .delivered || c.estDansFenetreRetractation || !retoursLies.isEmpty) {
+                Button {
+                    KargoHaptics.impact(.light)
+                    afficherCreerRetour = true
+                } label: {
+                    Label("Créer un retour", systemImage: "arrow.uturn.left.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.glass)
+            }
+
+            if let img = preuveImage {
+                HStack(spacing: 12) {
+                    Button {
+                        afficherPreuvePleinEcran = true
+                    } label: {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 68, height: 68)
+                            .clipShape(.rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(c.typePreuveAffiche.libelle, systemImage: c.typePreuveAffiche.symbole)
+                            .font(.subheadline.weight(.semibold))
+                        Text("Touche la photo pour l'agrandir")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        store.supprimerPreuveDepot(colisId: c.id)
+                    } label: {
+                        Image(systemName: "trash")
+                            .frame(width: 34, height: 34)
+                    }
+                    .kargoGlassCapsule(interactive: true)
+                    .accessibilityLabel("Supprimer la preuve")
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text("Catégorie")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("Type de preuve", selection: $typePreuveSelectionne) {
+                    ForEach(TypePreuveColis.allCases) { t in
+                        Text(t.libelle).tag(t)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: typePreuveSelectionne) { _, newType in
+                    if preuveImage != nil {
+                        store.modifierTypePreuve(colisId: c.id, type: newType)
+                    }
+                }
+            }
+
+            PhotosPicker(selection: $preuveSelection, matching: .images) {
+                Label(
+                    preuveImage == nil ? "Joindre une preuve (photo / reçu)" : "Remplacer la preuve",
+                    systemImage: "photo.badge.plus"
+                )
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+            .buttonStyle(.glass)
+        }
+        .padding(16)
+        .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+    }
+
+    @ViewBuilder
+    private func carteSuiviLivreurContenu(_ c: Colis) -> some View {
         let drv = c.suiviLivreur
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
