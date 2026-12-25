@@ -33,8 +33,8 @@ struct ReglagesView: View {
                                     .font(.body.weight(.medium))
                                 Text(
                                     store.gmailConnecte
-                                        ? (store.gmailStatus.email_masked ?? (store.gmailConnecteLocal ? "Gmail OAuth connecté" : "Connecté"))
-                                        : "Connecter Gmail (OAuth PKCE) ou coller un e-mail"
+                                        ? (store.gmailStatus.email_masked.map { "\($0) · \(store.gmailModeConnexionLibelle)" } ?? store.gmailModeConnexionLibelle)
+                                        : "Connexion Gmail directe (sans Google Cloud) ou Raccourcis"
                                 )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -331,6 +331,8 @@ struct ReglagesAvancesView: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 SiriTipView(intent: ItineraireRelaisIntent())
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                SiriTipView(intent: ImporterEmailColisIntent())
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("« Où est mon prochain colis sur Kargo ? »")
                         .font(.caption.weight(.medium))
@@ -338,12 +340,14 @@ struct ReglagesAvancesView: View {
                         .font(.caption.weight(.medium))
                     Text("« Itinéraire vers mon point relais dans Kargo »")
                         .font(.caption.weight(.medium))
+                    Text("« Importer un e-mail dans Kargo »")
+                        .font(.caption.weight(.medium))
                 }
                 .foregroundStyle(.secondary)
             } header: {
                 Text("Raccourcis Siri & bouton Action")
             } footer: {
-                Text("Ces trois actions fonctionnent 100 % localement dans Siri, l'app Raccourcis et le bouton Action de ton iPhone.")
+                Text("Ces actions fonctionnent 100 % localement dans Siri, l'app Raccourcis et le bouton Action de ton iPhone.")
             }
 
             // 5. Données de démonstration

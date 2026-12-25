@@ -575,6 +575,55 @@ enum GmailEmailParser {
         )
     }
 
+    /// Parse un deep link `kargo://import-email` (depuis Raccourcis iOS / Apple Mail / Gmail).
+    /// Supporte `text`, `subject`/`objet`, `body`/`corps`, `sender`/`from`/`de`, `html`, ou un texte de secours (presse-papiers).
+    static func parseImportEmailURL(_ url: URL, fallbackText: String? = nil) -> [GmailParcelDTO] {
+        guard url.scheme?.lowercased() == "kargo",
+              url.host?.lowercased() == "import-email" else {
+            return []
+        }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let items = comps?.queryItems ?? []
+
+        func value(for names: [String]) -> String {
+            for name in names {
+                if let v = items.first(where: { $0.name.lowercased() == name })?.value {
+                    let trimmed = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            return ""
+        }
+
+        let textParam = value(for: ["text", "texte", "email", "content"])
+        let subject = value(for: ["subject", "objet", "title"])
+        let body = value(for: ["body", "corps", "message"])
+        let sender = value(for: ["sender", "from", "de"])
+        let html = value(for: ["html"])
+
+        if !subject.isEmpty || !body.isEmpty || !html.isEmpty {
+            let combinedBody = body.isEmpty ? textParam : body
+            return parseMessage(
+                sender: sender,
+                subject: subject.isEmpty ? "E-mail importé" : subject,
+                bodyText: combinedBody,
+                htmlBody: html,
+                emailDate: Date(),
+                permissiveForPaste: true
+            )
+        }
+
+        if !textParam.isEmpty {
+            return parsePastedText(textParam)
+        }
+
+        if let fallback = fallbackText?.trimmingCharacters(in: .whitespacesAndNewlines), !fallback.isEmpty {
+            return parsePastedText(fallback)
+        }
+
+        return []
+    }
+
     /// Extrait une photo de preuve de livraison (POD) depuis un e-mail HTML ou texte, en filtrant logos, icônes et pixels espions.
     static func extractDeliveryPhoto(htmlBody: String, plainText: String, links: [String]) -> DeliveryPhotoMetadata {
         var bestPhotoURL: String?

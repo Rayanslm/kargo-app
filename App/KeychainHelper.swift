@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainHelper {
-    private static let service = "com.rayanslm.kargo"
+    static let service = "com.rayanslm.kargo"
 
     enum Compte: String {
         case bearerToken = "kargo_bearer_token_v1"
@@ -14,6 +14,8 @@ enum KeychainHelper {
         case gmailRefreshToken = "kargo_gmail_refresh_token_v1"
         case gmailTokenExpiry = "kargo_gmail_token_expiry_v1"
         case gmailEmail = "kargo_gmail_email_v1"
+        case gmailIMAPEmail = "kargo_gmail_imap_email_v1"
+        case gmailIMAPAppPassword = "kargo_gmail_imap_app_password_v1"
     }
 
     static func sauvegarder(_ valeur: String, compte: Compte) {

@@ -81,6 +81,19 @@ struct RacineView: View {
                 AjouterColisView()
             }
         }
+        .sheet(isPresented: Binding(
+            get: { store.afficherApercuImportEmail },
+            set: { store.afficherApercuImportEmail = $0 }
+        )) {
+            GmailImportPreviewSheet(
+                candidats: store.emailImportCandidats,
+                scannedCount: store.emailImportScannedCount
+            ) { importedCount in
+                if importedCount > 0 {
+                    store.afficherBandeau("\(importedCount) colis importé(s) depuis l'e-mail.")
+                }
+            }
+        }
         .task { await appliquerOngletCapture() }
     }
 

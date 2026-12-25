@@ -43,6 +43,9 @@ final class KargoStore {
     var bandeau: String?
     var colisSelectionnePourDetail: UUID?
     var dernierScanGmailCount = 0
+    var emailImportCandidats: [GmailParcelDTO] = []
+    var emailImportScannedCount = 0
+    var afficherApercuImportEmail = false
     var preuvesRevision = 0
     var pendingUploadCount = 0
     var pendingDeleteCount = 0
@@ -85,7 +88,9 @@ final class KargoStore {
             laposte_configured: aCleLaPoste,
             track17_configured: aCle17Track
         )
-        if !serveurPersonnelActive || GmailOAuthService.shared.estConnecte {
+        if GmailIMAPService.shared.estConnecte {
+            gmailStatus = GmailIMAPService.shared.statutLocal()
+        } else if !serveurPersonnelActive || GmailOAuthService.shared.estConnecte {
             gmailStatus = GmailOAuthService.shared.statutLocal()
         }
         clesRevision += 1
@@ -117,13 +122,30 @@ final class KargoStore {
         return GmailOAuthService.shared.estConfigure
     }
 
-    var gmailConnecteLocal: Bool {
+    var gmailConnecteIMAP: Bool {
+        _ = clesRevision
+        return GmailIMAPService.shared.estConnecte
+    }
+
+    var gmailConnecteOAuth: Bool {
         _ = clesRevision
         return GmailOAuthService.shared.estConnecte
     }
 
+    var gmailConnecteLocal: Bool {
+        _ = clesRevision
+        return GmailIMAPService.shared.estConnecte || GmailOAuthService.shared.estConnecte
+    }
+
     var gmailConnecte: Bool {
         gmailConnecteLocal || (serveurPersonnelActive && gmailStatus.connected)
+    }
+
+    var gmailModeConnexionLibelle: String {
+        if gmailConnecteIMAP { return "Gmail direct (IMAP)" }
+        if gmailConnecteOAuth { return "Gmail OAuth" }
+        if serveurPersonnelActive && gmailStatus.connected { return "Gmail (serveur)" }
+        return "Non connecté"
     }
 
     var colisNonArchives: [Colis] {
@@ -1045,7 +1067,10 @@ final class KargoStore {
     // --- Gmail + enrichissement auto des codes de retrait & géocodage point relais ---
 
     func connecterGmail(email: String, appPassword: String) async throws {
-        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Utilise la connexion Gmail OAuth directe ou active le serveur personnel dans Réglages.") }
+        guard serveurPersonnelActive else {
+            try await connecterGmailIMAP(email: email, appPassword: appPassword)
+            return
+        }
         let res = try await client.gmailConnect(baseURL: urlServeurActive ?? serveurURL, email: email, appPassword: appPassword)
         gmailStatus = res.status
         urlServeurActive = res.usedBaseURL
@@ -1054,10 +1079,37 @@ final class KargoStore {
         afficherBandeau("Gmail connecté !")
     }
 
+    func connecterGmailIMAP(email: String, appPassword: String) async throws {
+        let status = try await GmailIMAPService.shared.testerEtConnecter(email: email, appPassword: appPassword)
+        gmailStatus = status
+        clesRevision += 1
+        KargoHaptics.success()
+        afficherBandeau("Gmail connecté en direct (\(status.email_masked ?? "compte Google")) !")
+    }
+
+    func deconnecterGmailIMAP() {
+        GmailIMAPService.shared.deconnecter()
+        rafraichirEtatLocal()
+        KargoHaptics.impact(.light)
+        afficherBandeau("Compte Gmail direct déconnecté.")
+    }
+
     func deconnecterGmail() async throws {
+        var deconnecteLocal = false
+        if GmailIMAPService.shared.estConnecte {
+            GmailIMAPService.shared.deconnecter()
+            deconnecteLocal = true
+        }
         if GmailOAuthService.shared.estConnecte {
             await deconnecterGmailOAuth()
-            if !serveurPersonnelActive { return }
+            deconnecteLocal = true
+        }
+        if deconnecteLocal {
+            rafraichirEtatLocal()
+            if !serveurPersonnelActive {
+                afficherBandeau("Compte Gmail déconnecté.")
+                return
+            }
         }
         guard serveurPersonnelActive else { throw TrackingClientError.serverError("La gestion Gmail via le mini-PC est désactivée en mode local.") }
         let res = try await client.gmailDisconnect(baseURL: urlServeurActive ?? serveurURL)
@@ -1089,9 +1141,44 @@ final class KargoStore {
         GmailEmailParser.parsePastedText(texte)
     }
 
+    @discardableResult
+    func traiterDeepLinkImportEmail(_ url: URL, pressePapiers: String? = nil) -> Bool {
+        guard url.scheme?.lowercased() == "kargo",
+              url.host?.lowercased() == "import-email" else {
+            return false
+        }
+        let found = GmailEmailParser.parseImportEmailURL(url, fallbackText: pressePapiers)
+        guard !found.isEmpty else {
+            KargoHaptics.warning()
+            afficherBandeau("Aucun numéro de suivi détecté dans l'e-mail importé.")
+            return true
+        }
+        emailImportCandidats = found
+        emailImportScannedCount = 1
+        afficherApercuImportEmail = true
+        Task {
+            let enrichis = await self.enrichirExistantsDepuisGmail(found)
+            if enrichis > 0 {
+                self.afficherBandeau("\(enrichis) colis enrichi(s) depuis l'e-mail !")
+            }
+        }
+        return true
+    }
+
     func analyserGmail(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
         enSyncGmail = true
         defer { enSyncGmail = false }
+
+        if GmailIMAPService.shared.estConnecte {
+            let res = try await GmailIMAPService.shared.analyserMessages(days: days)
+            dernierScanGmailCount = res.scanned
+            gmailStatus = GmailIMAPService.shared.statutLocal()
+            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
+            if enrichis > 0 {
+                afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
+            }
+            return res
+        }
 
         if GmailOAuthService.shared.estConnecte {
             let res = try await GmailOAuthService.shared.analyserMessages(days: days)
@@ -1105,7 +1192,7 @@ final class KargoStore {
         }
 
         guard serveurPersonnelActive else {
-            throw TrackingClientError.serverError("Connecte ton compte Gmail OAuth ou colle un e-mail de confirmation dans Réglages › Gmail.")
+            throw TrackingClientError.serverError("Connecte ta boîte Gmail directement (ou colle un e-mail) dans Réglages › Gmail.")
         }
 
         let res = try await client.gmailSync(baseURL: urlServeurActive ?? serveurURL, days: days)

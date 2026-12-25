@@ -296,6 +296,65 @@ struct ItineraireRelaisIntent: AppIntent {
     }
 }
 
+struct ImporterEmailColisIntent: AppIntent {
+    static let title: LocalizedStringResource = "Importer un e-mail de livraison"
+    static let description = IntentDescription("Analyse le texte d'un e-mail (Apple Mail, Gmail ou SMS) via Kargo pour importer ou enrichir tes colis, codes PIN et photos de livraison.")
+    static let openAppWhenRun: Bool = false
+
+    @Parameter(title: "Texte de l'e-mail")
+    var texte: String?
+
+    @Parameter(title: "Objet (optionnel)")
+    var objet: String?
+
+    @Parameter(title: "Expéditeur (optionnel)")
+    var expediteur: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let sourceTexte = (texte?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? ""
+        guard !sourceTexte.isEmpty else {
+            return .result(dialog: "Copie d'abord un e-mail de livraison ou passe son texte au raccourci Kargo.")
+        }
+        let propre = sourceTexte
+        let candidats: [GmailParcelDTO]
+        if let obj = objet?.trimmingCharacters(in: .whitespacesAndNewlines), !obj.isEmpty {
+            candidats = GmailEmailParser.parseMessage(
+                sender: expediteur ?? "",
+                subject: obj,
+                bodyText: propre,
+                htmlBody: propre.contains("<a ") || propre.contains("<img ") ? propre : "",
+                emailDate: Date(),
+                permissiveForPaste: true
+            )
+        } else {
+            candidats = GmailEmailParser.parsePastedText(propre)
+        }
+
+        guard !candidats.isEmpty else {
+            return .result(dialog: "Aucun numéro de suivi reconnu dans cet e-mail.")
+        }
+
+        let store = KargoStore.shared
+        let enrichis = await store.enrichirExistantsDepuisGmail(candidats)
+        let nouveaux = candidats.filter { !store.estDejaSuivi($0.tracking_number) }
+        let importes = nouveaux.isEmpty ? 0 : await store.importerColisGmail(nouveaux)
+
+        if importes > 0 && enrichis > 0 {
+            return .result(dialog: "\(importes) colis importé(s) et \(enrichis) colis enrichi(s) dans Kargo.")
+        } else if importes > 0 {
+            let resume = nouveaux.prefix(2).map { "\($0.carrier_name) (\($0.tracking_number))" }.joined(separator: ", ")
+            return .result(dialog: IntentDialog(stringLiteral: "\(importes) colis ajouté(s) dans Kargo : \(resume)."))
+        } else if enrichis > 0 {
+            return .result(dialog: "\(enrichis) colis existant(s) mis à jour (PIN / point relais / photo) dans Kargo.")
+        } else {
+            return .result(dialog: "Ce(s) \(candidats.count) colis étai(en)t déjà suivi(s) et à jour dans Kargo.")
+        }
+    }
+}
+
 struct KargoShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -327,6 +386,15 @@ struct KargoShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Itinéraire relais",
             systemImageName: "map.fill"
+        )
+        AppShortcut(
+            intent: ImporterEmailColisIntent(),
+            phrases: [
+                "Importer un e-mail dans \(.applicationName)",
+                "Scanner un e-mail de colis avec \(.applicationName)",
+            ],
+            shortTitle: "Importer e-mail",
+            systemImageName: "envelope.badge.fill"
         )
     }
 }

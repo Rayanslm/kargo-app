@@ -333,4 +333,167 @@ final class KargoTests: XCTestCase {
         XCTAssertFalse(snapJSON.contains("cdn.chronopost.fr/pod"), "Aucune URL POD ne doit fuiter dans WidgetSnapshot")
         XCTAssertFalse(snapJSON.lowercased().contains("photo"), "Aucun champ photo ne doit exister dans WidgetSnapshot")
     }
+
+    // MARK: - 9. Connexion Gmail directe (IMAPS), MIME/RFC822, Deep Link & préservation Keychain
+
+    func testCompatibiliteStricteClesKeychainPreservees() {
+        // Service Keychain identique pour préserver 100 % des tokens déjà enregistrés par l'utilisateur
+        XCTAssertEqual(KeychainHelper.service, "com.rayanslm.kargo")
+
+        // Toutes les clés existantes doivent garder strictement leur rawValue historique
+        XCTAssertEqual(KeychainHelper.Compte.bearerToken.rawValue, "kargo_bearer_token_v1")
+        XCTAssertEqual(KeychainHelper.Compte.laposteApiKey.rawValue, "kargo_laposte_api_key_v1")
+        XCTAssertEqual(KeychainHelper.Compte.track17ApiKey.rawValue, "kargo_track17_api_key_v1")
+        XCTAssertEqual(KeychainHelper.Compte.geminiApiKey.rawValue, "kargo_gemini_api_key_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailOAuthClientId.rawValue, "kargo_gmail_oauth_client_id_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailAccessToken.rawValue, "kargo_gmail_access_token_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailRefreshToken.rawValue, "kargo_gmail_refresh_token_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailTokenExpiry.rawValue, "kargo_gmail_token_expiry_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailEmail.rawValue, "kargo_gmail_email_v1")
+
+        // Les nouvelles clés IMAP sont strictement additives et distinctes
+        XCTAssertEqual(KeychainHelper.Compte.gmailIMAPEmail.rawValue, "kargo_gmail_imap_email_v1")
+        XCTAssertEqual(KeychainHelper.Compte.gmailIMAPAppPassword.rawValue, "kargo_gmail_imap_app_password_v1")
+        let allRaw: Set<String> = [
+            KeychainHelper.Compte.bearerToken.rawValue,
+            KeychainHelper.Compte.laposteApiKey.rawValue,
+            KeychainHelper.Compte.track17ApiKey.rawValue,
+            KeychainHelper.Compte.geminiApiKey.rawValue,
+            KeychainHelper.Compte.gmailOAuthClientId.rawValue,
+            KeychainHelper.Compte.gmailAccessToken.rawValue,
+            KeychainHelper.Compte.gmailRefreshToken.rawValue,
+            KeychainHelper.Compte.gmailTokenExpiry.rawValue,
+            KeychainHelper.Compte.gmailEmail.rawValue,
+            KeychainHelper.Compte.gmailIMAPEmail.rawValue,
+            KeychainHelper.Compte.gmailIMAPAppPassword.rawValue,
+        ]
+        XCTAssertEqual(allRaw.count, 11, "Aucune collision de clé Keychain ne doit exister")
+    }
+
+    func testNormalisationEtValidationIdentifiantsIMAP() throws {
+        let creds = try GmailIMAPService.validerIdentifiants(
+            email: "  Rayan.Test@Gmail.COM ",
+            appPassword: "abcd efgh ijkl mnop"
+        )
+        XCTAssertEqual(creds.email, "rayan.test@gmail.com")
+        XCTAssertEqual(creds.password, "abcdefghijklmnop")
+
+        XCTAssertThrowsError(try GmailIMAPService.validerIdentifiants(email: "pas-un-email", appPassword: "abcdefghijklmnop"))
+        XCTAssertThrowsError(try GmailIMAPService.validerIdentifiants(email: "user@gmail.com", appPassword: "123"))
+
+        // Échappement IMAP sûr (empêche l'injection de guillemets ou CRLF)
+        XCTAssertEqual(GmailIMAPService.echapperChaineIMAP("ab\"cd\\ef\r\n"), "\"ab\\\"cd\\\\ef\"")
+
+        // Parsing des réponses IMAP SEARCH et LIST \All
+        let uids = GmailIMAPService.extraireUIDsRecherche(depuis: ["* SEARCH 101 105 204", "* SEARCH 310"])
+        XCTAssertEqual(uids, [101, 105, 204, 310])
+        let allBox = GmailIMAPService.extraireBoiteAllMail(depuis: [
+            "* LIST (\\HasNoChildren) \"/\" \"INBOX\"",
+            "* LIST (\\HasNoChildren \\All) \"/\" \"[Gmail]/Tous les messages\"",
+        ])
+        XCTAssertEqual(allBox, "[Gmail]/Tous les messages")
+
+        // Format de date RFC 3501
+        var comps = DateComponents()
+        comps.year = 2026; comps.month = 11; comps.day = 5
+        comps.timeZone = TimeZone(secondsFromGMT: 0)
+        let date = Calendar(identifier: .gregorian).date(from: comps)!
+        XCTAssertEqual(GmailIMAPService.construireDateIMAP(depuis: date), "05-Nov-2026")
+    }
+
+    func testDecodageMIMECompletRFC822AvecPhotoPOD() {
+        // Génère un petit logo 24x24 (à filtrer) et une vraie photo POD 420x320 (à retenir)
+        let logoData = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).pngData { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        let podData = UIGraphicsImageRenderer(size: CGSize(width: 420, height: 320)).jpegData(withCompressionQuality: 0.85) { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 420, height: 320))
+        }
+
+        let htmlBody = "<html><body><p>Votre colis Chronopost XY123456789FR a été livré devant votre porte. Code de retrait : 482910.</p></body></html>"
+        let htmlBase64 = Data(htmlBody.utf8).base64EncodedString()
+
+        let rawRFC822 = [
+            "From: Chronopost <notifications@chronopost.fr>",
+            "Subject: =?UTF-8?Q?Votre_colis_Chronopost_a_=C3=A9t=C3=A9_livr=C3=A9?=",
+            "Date: Fri, 25 Dec 2026 10:15:00 +0100",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed; boundary=\"OUTER_BOUND\"",
+            "",
+            "--OUTER_BOUND",
+            "Content-Type: multipart/alternative; boundary=\"INNER_BOUND\"",
+            "",
+            "--INNER_BOUND",
+            "Content-Type: text/plain; charset=\"utf-8\"",
+            "Content-Transfer-Encoding: quoted-printable",
+            "",
+            "Bonjour, votre colis Chronopost XY123456789FR a =C3=A9t=C3=A9 livr=C3=A9 devant la porte.",
+            "Code de retrait : 482910",
+            "--INNER_BOUND",
+            "Content-Type: text/html; charset=\"utf-8\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            htmlBase64,
+            "--INNER_BOUND--",
+            "--OUTER_BOUND",
+            "Content-Type: image/png; name=\"logo_chronopost.png\"",
+            "Content-Disposition: inline; filename=\"logo_chronopost.png\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            logoData.base64EncodedString(),
+            "--OUTER_BOUND",
+            "Content-Type: image/jpeg; name=\"proof_of_delivery.jpg\"",
+            "Content-Disposition: attachment; filename=\"proof_of_delivery.jpg\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            podData.base64EncodedString(),
+            "--OUTER_BOUND--",
+            ""
+        ].joined(separator: "\r\n")
+
+        let parsed = RFC822MIMEParser.parseMessage(Data(rawRFC822.utf8))
+        XCTAssertEqual(parsed.subject, "Votre colis Chronopost a été livré")
+        XCTAssertTrue(parsed.plainText.contains("a été livré"))
+        XCTAssertEqual(parsed.imageAttachments.count, 2)
+
+        let parcels = GmailIMAPService.parserMessageRFC822(Data(rawRFC822.utf8))
+        XCTAssertEqual(parcels.count, 1)
+        let dto = parcels[0]
+        XCTAssertEqual(dto.tracking_number, "XY123456789FR")
+        XCTAssertEqual(dto.carrier, "chronopost")
+        XCTAssertEqual(dto.pickup_code, "482910")
+        XCTAssertNotNil(dto.pod_photo_data_base64, "La photo POD 420x320 doit être extraite en filtrant le logo 24x24")
+        if let b64 = dto.pod_photo_data_base64, let imgData = Data(base64Encoded: b64) {
+            XCTAssertTrue(PreuveDepotStorage.estPhotoLivraisonValide(imgData))
+        }
+    }
+
+    func testDeepLinkImportEmailURL() throws {
+        var comps = URLComponents(string: "kargo://import-email")!
+        comps.queryItems = [
+            URLQueryItem(name: "sender", value: "Colissimo <suivi@laposte.fr>"),
+            URLQueryItem(name: "subject", value: "Votre colis Colissimo est disponible en point relais"),
+            URLQueryItem(name: "body", value: "Numéro de suivi : 6A12345678901. Code de retrait : 739204. Point relais : Tabac Presse Bastille."),
+        ]
+        let url = try XCTUnwrap(comps.url)
+        let res = GmailEmailParser.parseImportEmailURL(url)
+        XCTAssertEqual(res.count, 1)
+        XCTAssertEqual(res[0].tracking_number, "6A12345678901")
+        XCTAssertEqual(res[0].carrier, "colissimo")
+        XCTAssertEqual(res[0].pickup_code, "739204")
+
+        // Fallback presse-papiers quand kargo://import-email est appelé sans paramètres
+        let bareURL = URL(string: "kargo://import-email")!
+        let clipboard = "Objet : Expédition UPS\nNuméro de suivi : 1Z999AA10123456784"
+        let fallbackRes = GmailEmailParser.parseImportEmailURL(bareURL, fallbackText: clipboard)
+        XCTAssertEqual(fallbackRes.count, 1)
+        XCTAssertEqual(fallbackRes[0].tracking_number, "1Z999AA10123456784")
+        XCTAssertEqual(fallbackRes[0].carrier, "ups")
+
+        // URL d'un autre host ignorée
+        let otherURL = URL(string: "kargo://colis/11111111-1111-1111-1111-111111111111")!
+        XCTAssertTrue(GmailEmailParser.parseImportEmailURL(otherURL, fallbackText: clipboard).isEmpty)
+    }
 }

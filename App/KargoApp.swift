@@ -156,10 +156,17 @@ struct KargoApp: App {
                     }
                 }
                 .onOpenURL { url in
-                    guard url.scheme == "kargo", url.host == "colis" else { return }
-                    let idStr = url.lastPathComponent
-                    if let uuid = UUID(uuidString: idStr) {
-                        store.colisSelectionnePourDetail = uuid
+                    guard url.scheme?.lowercased() == "kargo" else { return }
+                    switch url.host?.lowercased() {
+                    case "colis":
+                        let idStr = url.lastPathComponent
+                        if let uuid = UUID(uuidString: idStr) {
+                            store.colisSelectionnePourDetail = uuid
+                        }
+                    case "import-email":
+                        _ = store.traiterDeepLinkImportEmail(url, pressePapiers: UIPasteboard.general.string)
+                    default:
+                        break
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in

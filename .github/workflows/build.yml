@@ -79,7 +79,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 Liquid Glass & Photos livreur (POD) : extraction auto des photos de preuve de livraison transporteur (APIs, 17TRACK, Gmail, cache hors-ligne, zoom plein écran, portail 1-tap), refonte complète Boarding-Pass Liquid Glass, Coffre-fort QR/PIN et 73 transporteurs en local."
+          export COMMIT_MSG="Kargo 2.1 : connexion Gmail directe intégrée (IMAPS TLS sans Google Cloud, lecture seule), import d'e-mails 1-tap via Raccourcis iOS (kargo://import-email), photos de preuve de livraison transporteur (POD), refonte Boarding-Pass Liquid Glass, Coffre-fort QR/PIN et 73 transporteurs en local (tous les tokens Trousseau conservés)."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
@@ -128,6 +128,7 @@ jobs:
 
   preview-screenshots:
     name: Rendus visuels simulateur Xcode (non bloquant)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
@@ -196,7 +197,7 @@ jobs:
           tag_name: latest
           name: Kargo 2.0 — dernière version
           body: |
-            Kargo 2.1 — Refonte complète Liquid Glass Boarding-Pass & Photos de preuve de livraison transporteur (POD) : extraction auto depuis APIs/17TRACK/Gmail, cache local hors-ligne, visionneuse plein écran zoomable, portail officiel 1-tap, Coffre-fort Retrait QR/PIN, 73 transporteurs en local et IA locale.
+            Kargo 2.1 — Connexion Gmail directe intégrée (IMAPS TLS sans Google Cloud) + Raccourcis iOS (`kargo://import-email`) + Refonte Liquid Glass Boarding-Pass + Photos de preuve de livraison transporteur (POD) : tous tes tokens Trousseau (17TRACK, Gemini, etc.) et colis locaux sont intégralement préservés.
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa
