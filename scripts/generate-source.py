@@ -8,17 +8,17 @@ repo = os.environ.get("REPO", "Rayanslm/kargo-app")
 tag = os.environ.get("TAG", "latest")
 ipa = os.environ.get("IPA", "Kargo.ipa")
 icon = f"https://raw.githubusercontent.com/{repo}/main/App/Assets.xcassets/AppIcon.appiconset/icon.png"
-tint = "#1D4ED8"
+tint = "#14141A"
 description = (
-    "Kargo 2.0 — Suivi de colis 100 % autonome sans mini-PC : 73 transporteurs en local, "
-    "suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, "
-    "moteur IA local, carte MapKit, preuves photo, widgets et Live Activities en Liquid Glass."
+    "Kargo 2.1 (iOS 27) — Suivi de colis 100 % autonome sans mini-PC : Hero Carte MapKit plein écran glissable, "
+    "Liquid Glass natif iOS 27, palette monochrome sobre, 73 transporteurs en local, suivi livreur en direct, "
+    "Gmail direct IMAPS & OAuth, photos de preuve transporteur (POD), moteur IA local, widgets et Live Activities."
 )
 
 source = {
     "name": "Kargo",
     "identifier": "com.rayanslm.kargo.source",
-    "subtitle": "Mises à jour de Kargo 2.0 (autonome)",
+    "subtitle": "Mises à jour de Kargo 2.1 (iOS 27 autonome)",
     "description": description,
     "iconURL": icon,
     "website": f"https://github.com/{repo}",
@@ -27,7 +27,7 @@ source = {
         "name": "Kargo",
         "bundleIdentifier": "com.rayanslm.kargo",
         "developerName": "Rayanslm",
-        "subtitle": "Suivi autonome 73 transporteurs, livreur live & Gmail OAuth",
+        "subtitle": "Hero Carte MapKit, Liquid Glass iOS 27, 73 transporteurs & Gmail direct",
         "localizedDescription": description,
         "iconURL": icon,
         "tintColor": tint,

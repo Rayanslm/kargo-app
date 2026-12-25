@@ -11,7 +11,10 @@ enum KargoRuntime {
     /// Vrai uniquement lors des tests UI automatisés sur simulateur CI (jamais sur un vrai iPhone).
     static var estModeUITest: Bool {
         let args = ProcessInfo.processInfo.arguments
-        return args.contains("--uitest") || args.contains("--ui-testing") || args.contains("-UITesting")
+        if args.contains("--uitest") || args.contains("--ui-testing") || args.contains("-UITesting") {
+            return true
+        }
+        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 }
 

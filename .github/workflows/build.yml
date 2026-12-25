@@ -59,13 +59,13 @@ jobs:
           xcodegen --version
           xcodegen generate
 
-      - name: Compiler Kargo 2.0
+      - name: Compiler Kargo 2.1
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
             SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="2.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            MARKETING_VERSION="2.1.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
           test -x build/Release-iphoneos/Kargo.app/Kargo
@@ -97,7 +97,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 : connexion Gmail directe intégrée (IMAPS TLS sans Google Cloud, lecture seule), import d'e-mails 1-tap via Raccourcis iOS (kargo://import-email), photos de preuve de livraison transporteur (POD), refonte Boarding-Pass Liquid Glass, Coffre-fort QR/PIN et 73 transporteurs en local (tous les tokens Trousseau conservés)."
+          export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27) : Hero Carte MapKit plein écran glissable façon Apple TV avec fondu dégradé, Liquid Glass natif iOS 27 (GlassEffectContainer, Tab Bar rétractable), palette monochrome ultra-sobre (Clair & Sombre), correctifs graphiques complets, connexion Gmail directe IMAPS, photos de preuve transporteur (POD) et 73 transporteurs en local (tous les tokens Trousseau et colis locaux préservés)."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
@@ -149,9 +149,14 @@ jobs:
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
             -destination "id=$UDID" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 90 \
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee unit-tests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
@@ -253,9 +258,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Kargo 2.0 — dernière version
+          name: Kargo 2.1 — dernière version (iOS 27)
           body: |
-            Kargo 2.1 — Connexion Gmail directe intégrée (IMAPS TLS sans Google Cloud) + Raccourcis iOS (`kargo://import-email`) + Refonte Liquid Glass Boarding-Pass + Photos de preuve de livraison transporteur (POD) : tous tes tokens Trousseau (17TRACK, Gemini, etc.) et colis locaux sont intégralement préservés.
+            Kargo 2.1 (Xcode 27 / iOS 27.0) — Hero Carte MapKit plein écran glissable façon Apple TV avec fondu dégradé, Liquid Glass natif iOS 27 (`GlassEffectContainer`, Tab Bar rétractable), palette monochrome ultra-sobre (Clair & Sombre), correctifs UI/graphiques, connexion Gmail directe IMAPS, photos de preuve transporteur (POD) et 73 transporteurs en local. Tous tes tokens Trousseau (17TRACK, Gemini, La Poste, Gmail) et tes colis locaux sont intégralement préservés.
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa
