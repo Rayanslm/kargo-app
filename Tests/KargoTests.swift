@@ -743,11 +743,15 @@ final class KargoTests: XCTestCase {
         let kGmail = KargoReglagesPartages.syncGmailAutoKey
         let prevLA = UserDefaults.standard.object(forKey: kLA)
         let prevGmail = UserDefaults.standard.object(forKey: kGmail)
+        let appGroupDefaults = KargoReglagesPartages.defaultsAppGroup()
+        let prevLAAppGroup = appGroupDefaults?.object(forKey: kLA)
         UserDefaults.standard.removeObject(forKey: kLA)
         UserDefaults.standard.removeObject(forKey: kGmail)
+        appGroupDefaults?.removeObject(forKey: kLA)
         defer {
             if let prevLA { UserDefaults.standard.set(prevLA, forKey: kLA) } else { UserDefaults.standard.removeObject(forKey: kLA) }
             if let prevGmail { UserDefaults.standard.set(prevGmail, forKey: kGmail) } else { UserDefaults.standard.removeObject(forKey: kGmail) }
+            if let prevLAAppGroup { appGroupDefaults?.set(prevLAAppGroup, forKey: kLA) } else { appGroupDefaults?.removeObject(forKey: kLA) }
         }
         XCTAssertTrue(KargoReglagesPartages.liveActivityAutoJourLivraison)
         XCTAssertTrue(KargoReglagesPartages.syncGmailAuto)

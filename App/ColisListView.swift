@@ -1034,12 +1034,19 @@ struct ColisListView: View {
         guard currentCount != dernierChangeCountPressePapiers else { return }
         dernierChangeCountPressePapiers = currentCount
         do {
-            let patterns = try await UIPasteboard.general.detectPatterns(for: [.probableWebURL])
+            let patterns = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Set<UIPasteboard.DetectionPattern>, Error>) in
+                UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { result in
+                    continuation.resume(with: result)
+                }
+            }
+            guard currentCount == UIPasteboard.general.changeCount,
+                  currentCount == dernierChangeCountPressePapiers else { return }
             let hasURL = patterns.contains(.probableWebURL)
             withAnimation(KargoAnim.interaction(reduceMotion)) {
                 lienPressePapiersDetecte = hasURL
             }
         } catch {
+            guard currentCount == dernierChangeCountPressePapiers else { return }
             lienPressePapiersDetecte = false
         }
     }
