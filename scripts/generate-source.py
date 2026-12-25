@@ -38,7 +38,7 @@ source = {
             "localizedDescription": os.environ.get("COMMIT_MSG", "").strip() or "Kargo 2.0 autonome.",
             "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Kargo.ipa",
             "size": os.path.getsize(ipa),
-            "minOSVersion": "26.0",
+            "minOSVersion": "27.0",
         }],
     }],
     "news": [],

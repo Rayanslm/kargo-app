@@ -34,6 +34,7 @@ struct RacineView: View {
                 ReglagesView()
             }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
                 let (icone, couleur) = iconeBandeau(bandeau)

@@ -356,8 +356,9 @@ struct ColisListView: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
-                if store.gmailConnecte {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    if store.gmailConnecte {
                     Button {
                         Task { await lancerApercuGmail() }
                     } label: {
@@ -426,8 +427,9 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Ajouter un colis")
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Ajouter un colis")
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -1397,6 +1399,8 @@ private struct KargoHeroMapPage: View {
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
 
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
                     if colis.aUnCodeRetrait || colis.estEnPointRelais {
                         Button(action: onGuichet) {
                             Image(systemName: "qrcode")
@@ -1431,6 +1435,8 @@ private struct KargoHeroMapPage: View {
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("Copier le numéro de suivi")
+                        }
+                    }
                 }
                 .padding(.top, 4)
             }
