@@ -1,4 +1,4 @@
-name: Compiler Kargo 2.0 (IPA SideStore)
+name: Compiler Kargo 2.1 (IPA SideStore)
 
 on:
   push:
@@ -24,25 +24,30 @@ concurrency:
 
 jobs:
   build:
-    name: Compiler IPA (Release)
+    name: Compiler IPA (Release) & Tests unitaires (KargoTests)
     if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 27
+      - name: Choisir Xcode 27.2+
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -d "/Applications/Xcode_27.2.app" ]; then
+            XCODE="/Applications/Xcode_27.2.app"
+          else
+            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
+            if [ -z "$XCODE" ]; then
+              XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+            fi
           fi
           if [ -n "$XCODE" ]; then
             sudo xcode-select -s "$XCODE"
           fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version || true
+          xcrun --sdk iphonesimulator --show-sdk-version || true
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
@@ -59,12 +64,12 @@ jobs:
           xcodegen --version
           xcodegen generate
 
-      - name: Compiler Kargo 2.1
+      - name: Compiler Kargo 2.1 Release (sans simulateur démarré)
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
             SYMROOT="$PWD/build" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
             MARKETING_VERSION="2.1.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
@@ -103,6 +108,63 @@ jobs:
           python3 scripts/validate-source.py source.json Kargo.ipa
           cat source.json
 
+      - name: Compiler KargoTests (build-for-testing, sans simulateur démarré)
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$PWD/dd-tests" \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build-tests.log | grep -E "error:|\*\* TEST BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build-tests.log
+
+      - name: Exécuter KargoTests sur simulateur iOS 27.2+ (contournement #15553)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          xcrun simctl list runtimes available
+          xcrun simctl list devices available -j > /tmp/sim_devices.json
+          SIM_INFO=$(python3 - <<'PY'
+          import json, re
+          devs = json.load(open("/tmp/sim_devices.json"))["devices"]
+          cands = []
+          for rt, items in devs.items():
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+              for x in items:
+                  if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
+                      cands.append((ver, rt, x["name"], x["udid"]))
+          # Exclure iOS 27.0 (régression actions/runner-images#15553) dès qu'un runtime 27.x supérieur existe
+          non_270 = [c for c in cands if c[0] != (27, 0, 0)]
+          pool = non_270 if non_270 else cands
+          pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
+          best = pool[0]
+          print(f"{best[3]}|{best[2]}|{best[1]}")
+          PY
+          )
+          UDID=$(echo "$SIM_INFO" | cut -d'|' -f1)
+          SIM_NAME=$(echo "$SIM_INFO" | cut -d'|' -f2)
+          SIM_RT=$(echo "$SIM_INFO" | cut -d'|' -f3)
+          echo "Selected simulator: ${SIM_NAME} (${SIM_RT}) UDID=${UDID}"
+          xcodebuild test-without-building \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "id=$UDID" \
+            -derivedDataPath "$PWD/dd-tests" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 90 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
+          grep -q "TEST SUCCEEDED" unit-tests.log
+
       - uses: actions/upload-artifact@v4
         with:
           name: Kargo-ipa
@@ -110,78 +172,29 @@ jobs:
             Kargo.ipa
             source.json
 
-  unit-tests:
-    name: Tests unitaires (KargoTests)
-    if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Choisir Xcode 27
-        run: |
-          ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
-          fi
-          if [ -n "$XCODE" ]; then
-            sudo xcode-select -s "$XCODE"
-          fi
-          xcodebuild -version
-          xcrun --sdk iphonesimulator --show-sdk-version || true
-
-      - name: Générer le projet Xcode (XcodeGen)
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            if command -v brew >/dev/null 2>&1; then
-              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
-            fi
-          fi
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
-            unzip -qo /tmp/xcodegen.zip -d /tmp
-            (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
-          fi
-          xcodegen generate
-
-      - name: Lancer KargoTests sur simulateur
-        run: |
-          set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
-            -only-testing:KargoTests \
-            -destination "id=$UDID" \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 90 \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee unit-tests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
-          grep -q "TEST SUCCEEDED" unit-tests.log
-
   preview-screenshots:
-    name: Rendus visuels simulateur Xcode (non bloquant)
+    name: Rendus visuels simulateur Xcode (manuel uniquement)
     if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 27
+      - name: Choisir Xcode 27.2+
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -d "/Applications/Xcode_27.2.app" ]; then
+            XCODE="/Applications/Xcode_27.2.app"
+          else
+            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
+            if [ -z "$XCODE" ]; then
+              XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+            fi
           fi
           if [ -n "$XCODE" ]; then
             sudo xcode-select -s "$XCODE"
           fi
           xcodebuild -version
-          xcrun --sdk iphonesimulator --show-sdk-version || true
           mkdir -p /tmp/kargo-previews
           {
             xcodebuild -version
@@ -205,28 +218,64 @@ jobs:
           fi
           xcodegen generate
 
-      - name: Capturer les écrans Kargo sur simulateur iPhone
+      - name: Compiler KargoUITests (build-for-testing, sans simulateur démarré)
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoUITests \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$PWD/dd-uitests" \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build-uitests.log | grep -E "error:|\*\* TEST BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build-uitests.log
+
+      - name: Capturer les écrans Kargo sur simulateur iOS 27.2+
+        timeout-minutes: 10
         run: |
           set -o pipefail
           rm -f /tmp/kargo-previews/*.png
           rm -rf previews.xcresult
           mkdir -p /tmp/kargo-previews
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          xcrun simctl list devices available -j > /tmp/sim_devices.json
+          SIM_INFO=$(python3 - <<'PY'
+          import json, re
+          devs = json.load(open("/tmp/sim_devices.json"))["devices"]
+          cands = []
+          for rt, items in devs.items():
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+              for x in items:
+                  if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
+                      cands.append((ver, rt, x["name"], x["udid"]))
+          non_270 = [c for c in cands if c[0] != (27, 0, 0)]
+          pool = non_270 if non_270 else cands
+          pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
+          best = pool[0]
+          print(f"{best[3]}|{best[2]}|{best[1]}")
+          PY
+          )
+          UDID=$(echo "$SIM_INFO" | cut -d'|' -f1)
+          echo "Selected preview simulator: $SIM_INFO"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
-          TEST_RUNNER_CAPTURES_DIR=/tmp/kargo-previews xcodebuild test \
+          TEST_RUNNER_CAPTURES_DIR=/tmp/kargo-previews xcodebuild test-without-building \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoUITests \
             -destination "id=$UDID" \
+            -derivedDataPath "$PWD/dd-uitests" \
             -resultBundlePath previews.xcresult \
+            -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 90 \
             -maximum-test-execution-time-allowance 120 \
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee uitests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|timed out" || true
-          # Si les PNG n'ont pas été écrits dans /tmp/kargo-previews, les extraire du xcresult
           if [ -z "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)" ] && [ -d previews.xcresult ]; then
             xcrun xcresulttool export attachments --path previews.xcresult --output-path /tmp/kargo-previews-export || true
             find /tmp/kargo-previews-export -name "*.png" -exec cp {} /tmp/kargo-previews/ \; || true
@@ -245,7 +294,7 @@ jobs:
 
   publish:
     name: Publier sur SideStore (main uniquement)
-    needs: [build, unit-tests]
+    needs: [build]
     if: "github.ref == 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: ubuntu-latest
     steps:
