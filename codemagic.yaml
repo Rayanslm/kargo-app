@@ -1,0 +1,283 @@
+workflows:
+  kargo-sidestore-release:
+    name: Kargo 2.1 — Xcode 27.3, KargoTests & SideStore
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      groups:
+        - kargo_release
+      xcode: edge
+      vars:
+        REPO_SLUG: "Rayanslm/kargo-app"
+        RELEASE_TAG: "latest"
+        BASE_BUILD_OFFSET: "101"
+    scripts:
+      - name: Vérifier Xcode 27.3 et générer le projet (XcodeGen)
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          XCODE_VER="$(xcodebuild -version | head -n 1)"
+          if [[ "$XCODE_VER" != "Xcode 27.3"* ]]; then
+            echo "ERREUR : Xcode 27.3 requis, trouvé : $XCODE_VER" >&2
+            exit 1
+          fi
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS Simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "Swift: $(swift --version | head -n 1)"
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
+            fi
+          fi
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip \
+              -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp
+            (cd /tmp/xcodegen && PREFIX=/usr/local ./install.sh) \
+              || (cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen \
+                  && mkdir -p /usr/local/share \
+                  && cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
+          fi
+          xcodegen --version
+          xcodegen generate
+
+      - name: Calculer la version monotone SideStore
+        script: |
+          set -euo pipefail
+          BUILD="$(python3 - <<'PY'
+          import json, os, urllib.request
+          offset = int(os.environ.get("BASE_BUILD_OFFSET", "101"))
+          cm_num = int(os.environ.get("PROJECT_BUILD_NUMBER", "1"))
+          candidate = offset + cm_num
+          live_build = 0
+          try:
+              url = f"https://github.com/{os.environ['REPO_SLUG']}/releases/download/{os.environ['RELEASE_TAG']}/source.json"
+              with urllib.request.urlopen(url, timeout=15) as r:
+                  data = json.load(r)
+              live_build = int(data["apps"][0]["versions"][0]["buildVersion"])
+          except Exception as e:
+              print(f"Info: lecture source.json existant ignorée ({e})")
+          print(max(candidate, live_build + 1))
+          PY
+          )"
+          VERSION="2.1.${BUILD}"
+          echo "Selected SideStore release version: ${VERSION} (build ${BUILD})"
+          {
+            echo "KARGO_BUILD=${BUILD}"
+            echo "KARGO_VERSION=${VERSION}"
+          } >> "$CM_ENV"
+
+      - name: Compiler et exécuter 100 % de KargoTests (iOS 27.3 / 27.2)
+        script: |
+          set -euo pipefail
+          xcodebuild build-for-testing \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$PWD/dd-tests" \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build-tests.log | grep -E "error:|\*\* TEST BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build-tests.log
+
+          xcrun simctl list runtimes available
+          xcrun simctl list devices available -j > /tmp/sim_devices.json
+          SIM_INFO="$(python3 - <<'PY'
+          import json, re
+          devs = json.load(open("/tmp/sim_devices.json"))["devices"]
+          cands = []
+          for rt, items in devs.items():
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+              for x in items:
+                  if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
+                      cands.append((ver, rt, x["name"], x["udid"]))
+          non_270 = [c for c in cands if c[0] != (27, 0, 0)]
+          pool = non_270 if non_270 else cands
+          if not pool:
+              raise SystemExit("Aucun simulateur iPhone iOS 27 disponible")
+          pool.sort(key=lambda c: (
+              -c[0][0], -c[0][1], -c[0][2],
+              c[2] != "iPhone 18 Pro Max",
+              "Pro" not in c[2],
+              c[2],
+          ))
+          best = pool[0]
+          print(f"{best[3]}|{best[2]}|{best[1]}")
+          PY
+          )"
+          UDID="$(echo "$SIM_INFO" | cut -d'|' -f1)"
+          SIM_NAME="$(echo "$SIM_INFO" | cut -d'|' -f2)"
+          SIM_RT="$(echo "$SIM_INFO" | cut -d'|' -f3)"
+          echo "Simulateur retenu : ${SIM_NAME} (${SIM_RT}) UDID=${UDID}"
+
+          xcodebuild test-without-building \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "id=$UDID" \
+            -derivedDataPath "$PWD/dd-tests" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 90 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
+          grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
+
+      - name: Compiler Kargo Release, créer Kargo.ipa et valider source.json
+        script: |
+          set -euo pipefail
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            MARKETING_VERSION="$KARGO_VERSION" CURRENT_PROJECT_VERSION="$KARGO_BUILD" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+          rm -rf Payload Kargo.ipa source.json
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -x Payload/Kargo.app/Kargo
+          test -f Payload/Kargo.app/Info.plist
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+
+          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/Kargo.app/Info.plist)"
+          PLIST_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Payload/Kargo.app/Info.plist)"
+          PLIST_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Payload/Kargo.app/Info.plist)"
+          test "$BUNDLE_ID" = "com.rayanslm.kargo"
+          test "$PLIST_VER" = "$KARGO_VERSION"
+          test "$PLIST_BUILD" = "$KARGO_BUILD"
+
+          zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
+          ls -lh Kargo.ipa
+
+          export REPO="$REPO_SLUG"
+          export TAG="$RELEASE_TAG"
+          export IPA="Kargo.ipa"
+          export VERSION="$KARGO_VERSION"
+          export BUILD="$KARGO_BUILD"
+          export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27.3) : barre Liquid Glass du bas en bleu système natif Apple (interface sobre monochrome), animation fondue du trajet traversé sur le Hero Map, Live Activity corrigée avec double capture MapKit (Écran verrouillé + Dynamic Island calibrée iPhone 18 Pro Max / iOS 27.3.1), activation automatique le jour de livraison, extraction 100 % locale du vrai nom produit depuis Gmail, fiabilisation IMAP, détection presse-papiers silencieuse, synchro Gmail automatique et accès Guichet 1-tap."
+          python3 scripts/generate-source.py
+          python3 scripts/validate-source.py source.json Kargo.ipa
+          cat source.json
+
+      - name: Publier Kargo.ipa et source.json sur la release GitHub latest (SideStore)
+        script: |
+          set -euo pipefail
+          if [[ "${CM_BRANCH:-}" != "main" ]]; then
+            echo "Branche '${CM_BRANCH:-}' != main : publication SideStore ignorée."
+            exit 0
+          fi
+          if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+            echo "ERREUR : GITHUB_TOKEN manquant dans le groupe kargo_release." >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.parse, urllib.request
+
+          token = os.environ["GITHUB_TOKEN"]
+          repo = os.environ["REPO_SLUG"]
+          tag = os.environ["RELEASE_TAG"]
+          version = os.environ["KARGO_VERSION"]
+          build = os.environ["KARGO_BUILD"]
+          sha = os.environ.get("CM_COMMIT", "main")
+
+          api_headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "kargo-codemagic-publisher",
+          }
+
+          def api(url, method="GET", payload=None, extra_headers=None):
+              hdrs = dict(api_headers)
+              if extra_headers:
+                  hdrs.update(extra_headers)
+              data = None
+              if payload is not None:
+                  if isinstance(payload, (dict, list)):
+                      data = json.dumps(payload).encode("utf-8")
+                      hdrs["Content-Type"] = "application/json"
+                  else:
+                      data = payload
+              req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  raw = r.read()
+                  return json.loads(raw.decode("utf-8")) if raw else {}
+
+          body = (
+              "Kargo 2.1 (Xcode 27.3 / iOS 27.0) — Barre Liquid Glass du bas en bleu système natif Apple "
+              "(palette monochrome sobre), animation fondue du trajet traversé sur le Hero Map, "
+              "Live Activity fiabilisée avec double carte MapKit (Écran verrouillé 390×140 + Dynamic Island 390×90) "
+              "et activation automatique le jour de livraison, extraction 100 % locale du vrai nom produit depuis Gmail "
+              "(sans envoi Gemini), client IMAPS fiabilisé, photos de preuve transporteur (POD) et 73 transporteurs en local. "
+              "Tous tes tokens Trousseau (17TRACK, Gemini, La Poste, Gmail) et tes colis locaux sont intégralement préservés.\n\n"
+              f"Version {version} (build {build}) — commit {sha} — compilé avec Xcode 27.3 sur Codemagic."
+          )
+
+          release_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+          try:
+              rel = api(release_url)
+              rel = api(
+                  f"https://api.github.com/repos/{repo}/releases/{rel['id']}",
+                  method="PATCH",
+                  payload={
+                      "name": "Kargo 2.1 — dernière version (iOS 27)",
+                      "body": body,
+                      "target_commitish": "main",
+                      "draft": False,
+                      "prerelease": False,
+                      "make_latest": "true",
+                  },
+              )
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
+              rel = api(
+                  f"https://api.github.com/repos/{repo}/releases",
+                  method="POST",
+                  payload={
+                      "tag_name": tag,
+                      "target_commitish": "main",
+                      "name": "Kargo 2.1 — dernière version (iOS 27)",
+                      "body": body,
+                      "draft": False,
+                      "prerelease": False,
+                      "make_latest": "true",
+                  },
+              )
+
+          existing = {a["name"]: a["id"] for a in rel.get("assets", [])}
+          upload_base = rel["upload_url"].split("{")[0]
+
+          for filename, ctype in [("Kargo.ipa", "application/octet-stream"), ("source.json", "application/json")]:
+              if filename in existing:
+                  api(f"https://api.github.com/repos/{repo}/releases/assets/{existing[filename]}", method="DELETE")
+              with open(filename, "rb") as f:
+                  content = f.read()
+              up_url = f"{upload_base}?name={urllib.parse.quote(filename)}"
+              uploaded = api(up_url, method="POST", payload=content, extra_headers={"Content-Type": ctype})
+              print(f"Uploaded {filename}: {uploaded.get('size')} bytes -> {uploaded.get('browser_download_url')}")
+
+          # Repositionner le tag latest sur le commit compilé
+          if sha and len(sha) == 40:
+              try:
+                  api(
+                      f"https://api.github.com/repos/{repo}/git/refs/tags/{tag}",
+                      method="PATCH",
+                      payload={"sha": sha, "force": True},
+                  )
+                  print(f"Tag '{tag}' mis à jour vers {sha}")
+              except Exception as e:
+                  print(f"Info: mise à jour ref tag '{tag}' : {e}")
+          PY
+    artifacts:
+      - Kargo.ipa
+      - source.json
+      - unit-tests.log
