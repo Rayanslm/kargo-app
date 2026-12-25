@@ -97,6 +97,7 @@ jobs:
           test -f Payload/Kargo.app/Info.plist
           test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
@@ -308,7 +309,8 @@ jobs:
   publish:
     name: Publier sur SideStore (main uniquement)
     needs: [build]
-    if: "github.ref == 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
+    # Désactivé jusqu'à inspection des profils et droits après re-signature SideStore.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

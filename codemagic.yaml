@@ -177,6 +177,7 @@ workflows:
           test "$PLIST_VER" = "$KARGO_VERSION"
           test "$PLIST_BUILD" = "$KARGO_BUILD"
 
+          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
@@ -194,6 +195,8 @@ workflows:
       - name: Publier Kargo.ipa et source.json sur la release GitHub latest (SideStore)
         script: |
           set -euo pipefail
+          echo "Publication suspendue : vérifier d'abord les profils et entitlements réels après re-signature SideStore."
+          exit 0
           if [[ "${CM_BRANCH:-}" != "main" ]]; then
             echo "Branche '${CM_BRANCH:-}' != main : publication SideStore ignorée."
             exit 0
