@@ -15,8 +15,41 @@ final class LiveActivityManager {
     private static let ignoresDuJourKey = "kargo_live_activity_dismissed_day_v1"
     private static let carteVersionKey = "kargo_live_activity_map_ver_v1"
 
-    /// Cache en mémoire (colisId -> (signatureCoordonnees, nomFichier, version)) pour éviter les rendus MapKit redondants.
-    private var cacheCartes: [String: (signature: String, fichier: String, version: Int)] = [:]
+    /// Cache en mémoire (colisId -> (signatureCoordonnees, fichierLockScreen, fichierDynamicIsland, version)) pour éviter les rendus MapKit redondants.
+    private var cacheCartes: [String: (signature: String, lockScreen: String, dynamicIsland: String?, version: Int)] = [:]
+
+    /// Jeton de génération monotone (global + par colis) pour empêcher toute opération asynchrone périmée
+    /// (rendu MapKit, sleep, update) de recréer ou réécrire une Live Activity après un désépinglage / archivage.
+    struct JetonOperation: Equatable {
+        let colisId: String
+        let generationColis: UInt64
+        let generationGlobale: UInt64
+    }
+
+    private var generationGlobale: UInt64 = 0
+    private var generationParColis: [String: UInt64] = [:]
+
+    @discardableResult
+    func demarrerOperation(colisId: String) -> JetonOperation {
+        generationGlobale &+= 1
+        let nextColis = (generationParColis[colisId] ?? 0) &+ 1
+        generationParColis[colisId] = nextColis
+        return JetonOperation(colisId: colisId, generationColis: nextColis, generationGlobale: generationGlobale)
+    }
+
+    @discardableResult
+    func invaliderOperation(colisId: String) -> UInt64 {
+        generationGlobale &+= 1
+        let nextColis = (generationParColis[colisId] ?? 0) &+ 1
+        generationParColis[colisId] = nextColis
+        return nextColis
+    }
+
+    func estOperationCourante(_ jeton: JetonOperation, verifierGlobale: Bool = true) -> Bool {
+        guard generationParColis[jeton.colisId] == jeton.generationColis else { return false }
+        if verifierGlobale && generationGlobale != jeton.generationGlobale { return false }
+        return true
+    }
 
     private init() {
         rafraichirEtat()
@@ -84,9 +117,21 @@ final class LiveActivityManager {
             return msg
         }
 
-        // Génère ou réutilise la capture MapKit dans l'App Group avant de créer/mettre à jour la Live Activity.
-        let carte = await preparerCarte(pour: colis)
-        let state = Self.makeContentState(colis, carteFichier: carte?.fichier, carteVersion: carte?.version ?? 0)
+        let colisId = colis.id.uuidString
+        let jeton = demarrerOperation(colisId: colisId)
+
+        // Génère ou réutilise les captures MapKit (Lock Screen 390x140 + Dynamic Island 390x90) dans l'App Group.
+        let cartes = await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: true)
+        guard estOperationCourante(jeton, verifierGlobale: true) else {
+            return "Live Activity annulée."
+        }
+
+        let state = Self.makeContentState(
+            colis,
+            carteFichier: cartes?.lockScreen,
+            carteFichierDynamicIsland: cartes?.dynamicIsland,
+            carteVersion: cartes?.version ?? 0
+        )
         let content = ActivityContent(
             state: state,
             staleDate: Date().addingTimeInterval(4 * 3600),
@@ -94,12 +139,15 @@ final class LiveActivityManager {
         )
 
         // Si le même colis est déjà actif, mise à jour fluide en place (zéro flash ni collision chronod).
-        if let existante = activitesVivantes.first(where: { $0.attributes.colisId == colis.id.uuidString }) {
+        if let existante = activitesVivantes.first(where: { $0.attributes.colisId == colisId }) {
             await existante.update(content)
-            colisEpingleId = colis.id.uuidString
+            guard estOperationCourante(jeton, verifierGlobale: true) else {
+                return "Live Activity annulée."
+            }
+            colisEpingleId = colisId
             dernierDiagnostic = nil
             if automatique {
-                UserDefaults.standard.set(colis.id.uuidString, forKey: Self.autoColisIdKey)
+                UserDefaults.standard.set(colisId, forKey: Self.autoColisIdKey)
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.autoColisIdKey)
                 KargoHaptics.success()
@@ -113,11 +161,18 @@ final class LiveActivityManager {
             for act in autres {
                 await act.end(nil, dismissalPolicy: .immediate)
             }
+            guard estOperationCourante(jeton, verifierGlobale: true) else {
+                return "Live Activity annulée."
+            }
             try? await Task.sleep(for: .milliseconds(140))
         }
 
+        guard estOperationCourante(jeton, verifierGlobale: true) else {
+            return "Live Activity annulée."
+        }
+
         let attrs = KargoActivityAttributes(
-            colisId: Self.borner(colis.id.uuidString, max: 64),
+            colisId: Self.borner(colisId, max: 64),
             marchand: Self.borner(colis.marchand, max: 60),
             numeroSuivi: Self.borner(colis.numeroSuivi, max: 48)
         )
@@ -129,7 +184,7 @@ final class LiveActivityManager {
             )
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.debutActivitiesKey)
             if automatique {
-                UserDefaults.standard.set(colis.id.uuidString, forKey: Self.autoColisIdKey)
+                UserDefaults.standard.set(colisId, forKey: Self.autoColisIdKey)
             } else {
                 UserDefaults.standard.removeObject(forKey: Self.autoColisIdKey)
             }
@@ -138,6 +193,9 @@ final class LiveActivityManager {
             if !automatique { KargoHaptics.success() }
             return "Colis épinglé avec sa carte sur l'écran verrouillé et la Dynamic Island !"
         } catch {
+            guard estOperationCourante(jeton, verifierGlobale: true) else {
+                return "Live Activity annulée."
+            }
             let detail = Self.expliquerErreur(error)
             dernierDiagnostic = detail
             if !automatique { KargoHaptics.error() }
@@ -146,11 +204,15 @@ final class LiveActivityManager {
     }
 
     func desepingler(colisId: String) async {
+        let gen = invaliderOperation(colisId: colisId)
+        cacheCartes.removeValue(forKey: colisId)
         for act in Activity<KargoActivityAttributes>.activities where act.attributes.colisId == colisId {
             await act.end(nil, dismissalPolicy: .immediate)
         }
-        cacheCartes.removeValue(forKey: colisId)
-        KargoLiveActivityMapStore.supprimerCarte(pour: colisId)
+        if generationParColis[colisId] == gen {
+            cacheCartes.removeValue(forKey: colisId)
+            KargoLiveActivityMapStore.supprimerCarte(pour: colisId)
+        }
         rafraichirEtat()
         if colisEpingleId == nil {
             UserDefaults.standard.removeObject(forKey: Self.debutActivitiesKey)
@@ -160,32 +222,55 @@ final class LiveActivityManager {
 
     func desepinglerSiPresent(ids: Set<String>) async {
         guard !ids.isEmpty else { return }
+        var gens: [String: UInt64] = [:]
+        for id in ids {
+            gens[id] = invaliderOperation(colisId: id)
+            cacheCartes.removeValue(forKey: id)
+        }
         for act in Activity<KargoActivityAttributes>.activities where ids.contains(act.attributes.colisId) {
             await act.end(nil, dismissalPolicy: .immediate)
         }
         for id in ids {
-            cacheCartes.removeValue(forKey: id)
-            KargoLiveActivityMapStore.supprimerCarte(pour: id)
+            if generationParColis[id] == gens[id] {
+                cacheCartes.removeValue(forKey: id)
+                KargoLiveActivityMapStore.supprimerCarte(pour: id)
+            }
         }
         rafraichirEtat()
     }
 
     func mettreAJour(colis: Colis) async {
+        let colisId = colis.id.uuidString
         if colis.statut == .delivered || colis.archive {
-            await desepingler(colisId: colis.id.uuidString)
+            await desepingler(colisId: colisId)
             return
         }
-        let matching = activitesVivantes.filter { $0.attributes.colisId == colis.id.uuidString }
+        let matching = activitesVivantes.filter { $0.attributes.colisId == colisId }
         guard !matching.isEmpty else { return }
 
-        let carte = await preparerCarte(pour: colis)
-        let state = Self.makeContentState(colis, carteFichier: carte?.fichier, carteVersion: carte?.version ?? 0)
+        let nextGen = (generationParColis[colisId] ?? 0) &+ 1
+        generationParColis[colisId] = nextGen
+        let jeton = JetonOperation(colisId: colisId, generationColis: nextGen, generationGlobale: generationGlobale)
+
+        let cartes = await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: false)
+        guard estOperationCourante(jeton, verifierGlobale: false) else { return }
+
+        let vivantesApresRendu = activitesVivantes.filter { $0.attributes.colisId == colisId }
+        guard !vivantesApresRendu.isEmpty else { return }
+
+        let state = Self.makeContentState(
+            colis,
+            carteFichier: cartes?.lockScreen,
+            carteFichierDynamicIsland: cartes?.dynamicIsland,
+            carteVersion: cartes?.version ?? 0
+        )
         let content = ActivityContent(
             state: state,
             staleDate: Date().addingTimeInterval(4 * 3600),
             relevanceScore: colis.estLivraisonAujourdhui ? 100.0 : 65.0
         )
-        for act in matching {
+        for act in vivantesApresRendu {
+            guard estOperationCourante(jeton, verifierGlobale: false) else { return }
             await act.update(content)
         }
         rafraichirEtat()
@@ -267,22 +352,32 @@ final class LiveActivityManager {
 
     // MARK: - Rendu carte & gestion cache
 
-    private func preparerCarte(pour colis: Colis) async -> (fichier: String, version: Int)? {
+    private func preparerCartes(
+        pour colis: Colis,
+        jeton: JetonOperation,
+        verifierGlobale: Bool
+    ) async -> (lockScreen: String, dynamicIsland: String?, version: Int)? {
         let id = colis.id.uuidString
         let sig = LiveActivityMapRenderer.signatureCoordonnees(pour: colis)
         if let cached = cacheCartes[id],
            cached.signature == sig,
-           let url = KargoLiveActivityMapStore.urlCarte(nomFichier: cached.fichier),
-           FileManager.default.fileExists(atPath: url.path) {
-            return (cached.fichier, cached.version)
+           let urlLS = KargoLiveActivityMapStore.urlCarte(nomFichier: cached.lockScreen),
+           FileManager.default.fileExists(atPath: urlLS.path) {
+            return (cached.lockScreen, cached.dynamicIsland, cached.version)
         }
-        guard let fichier = await LiveActivityMapRenderer.genererCarte(pour: colis) else {
+        guard let rendues = await LiveActivityMapRenderer.genererCartes(pour: colis) else {
+            return nil
+        }
+        guard estOperationCourante(jeton, verifierGlobale: verifierGlobale) else {
+            if !activitesVivantes.contains(where: { $0.attributes.colisId == id }) {
+                KargoLiveActivityMapStore.supprimerCarte(pour: id)
+            }
             return nil
         }
         let nextVer = UserDefaults.standard.integer(forKey: Self.carteVersionKey) + 1
         UserDefaults.standard.set(nextVer, forKey: Self.carteVersionKey)
-        cacheCartes[id] = (sig, fichier, nextVer)
-        return (fichier, nextVer)
+        cacheCartes[id] = (sig, rendues.lockScreen, rendues.dynamicIsland, nextVer)
+        return (rendues.lockScreen, rendues.dynamicIsland, nextVer)
     }
 
     // MARK: - Respect de la fermeture manuelle du jour
@@ -336,6 +431,7 @@ final class LiveActivityManager {
     static func makeContentState(
         _ colis: Colis,
         carteFichier: String? = nil,
+        carteFichierDynamicIsland: String? = nil,
         carteVersion: Int = 0
     ) -> KargoActivityAttributes.ContentState {
         let prog = colis.progression.isFinite ? min(max(colis.progression, 0.0), 1.0) : 0.0
@@ -358,6 +454,7 @@ final class LiveActivityManager {
             etaIA: bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 40),
             dernierEvenement: bornerOpt(dernierTitre, max: 80),
             carteFichier: bornerOpt(carteFichier, max: 80),
+            carteFichierDynamicIsland: bornerOpt(carteFichierDynamicIsland, max: 80),
             carteVersion: carteVersion,
             estLivraisonAujourdhui: colis.estLivraisonAujourdhui,
             arretsRestants: colis.suiviLivreur?.arretsRestants

@@ -4,8 +4,6 @@ import ActivityKit
 import UIKit
 
 struct KargoLiveActivity: Widget {
-    private static let bleuApple = Color(uiColor: .systemBlue)
-
     private static func safeProgress(_ value: Double) -> Double {
         guard value.isFinite else { return 0.06 }
         return min(max(value, 0.0), 1.0)
@@ -30,33 +28,31 @@ struct KargoLiveActivity: Widget {
     private static func accent(pour state: KargoActivityAttributes.ContentState) -> Color {
         switch state.statut {
         case .exception: return Color(uiColor: .systemRed)
-        case .delivered: return Color(uiColor: .systemGreen)
-        default: return bleuApple
+        case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
+        default:
+            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color.white
         }
+    }
+
+    private static func keyline(pour state: KargoActivityAttributes.ContentState) -> Color {
+        switch state.statut {
+        case .exception: return Color(uiColor: .systemRed)
+        case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
+        default:
+            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color.white.opacity(0.42)
+        }
+    }
+
+    private static func estAccentNeutre(pour state: KargoActivityAttributes.ContentState) -> Bool {
+        state.statut != .exception && state.statut != .outForDelivery && state.statut != .delivered && !state.estLivraisonAujourdhui
     }
 
     private static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
-        if let pin { return "PIN \(pin)" }
-        if let arrets = state.arretsRestants {
-            return arrets <= 1 ? "1 arrêt" : "\(arrets) arrêts"
-        }
-        if !state.etaTexte.isEmpty { return state.etaTexte }
-        if let ia = state.etaIA, !ia.isEmpty { return ia }
-        if state.estLivraisonAujourdhui { return "Aujourd'hui" }
-        return "\(pct) %"
+        KargoLiveActivityFormatter.badgeCourt(pour: state, pin: pin, pct: pct)
     }
 
     private static func compactTrailingText(pour state: KargoActivityAttributes.ContentState, pct: Int) -> String {
-        if state.statut == .exception { return "Alerte" }
-        if let arrets = state.arretsRestants { return "\(arrets) arr." }
-        if state.statut == .outForDelivery || state.estLivraisonAujourdhui {
-            if state.etaTexte.lowercased().contains("avant") || state.etaTexte.contains("h") {
-                let court = state.etaTexte.replacingOccurrences(of: "Avant ", with: "<")
-                if court.count <= 7 { return court }
-            }
-            return "Auj."
-        }
-        return "\(pct)%"
+        KargoLiveActivityFormatter.compactTrailingText(pour: state, pct: pct)
     }
 
     private static func deepLinkURL(colisId: String, pin: String?) -> URL? {
@@ -75,6 +71,7 @@ struct KargoLiveActivity: Widget {
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
             let accent = Self.accent(pour: s)
+            let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
             let carteImage = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
 
@@ -87,6 +84,7 @@ struct KargoLiveActivity: Widget {
                 pct: pct,
                 icone: icone,
                 accent: accent,
+                estNeutre: neutre,
                 badge: badge,
                 carteImage: carteImage
             )
@@ -101,30 +99,35 @@ struct KargoLiveActivity: Widget {
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
             let accent = Self.accent(pour: s)
+            let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
             let trailingCourt = Self.compactTrailingText(pour: s, pct: pct)
-            let carteImage = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
+            let carteImage = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichierDynamicIsland)
+                ?? KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
+            let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 8) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(accent.opacity(0.22))
+                                .fill(neutre ? Color.white.opacity(0.14) : accent.opacity(0.22))
                                 .frame(width: 34, height: 34)
                             Image(systemName: icone)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(accent)
+                                .foregroundStyle(neutre ? .white : accent)
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(s.nom)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
+                                .truncationMode(.tail)
                             Text("\(s.transporteurNom) · \(s.statutLibelle)")
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
+                                .truncationMode(.tail)
                         }
                     }
                     .padding(.leading, 2)
@@ -136,8 +139,11 @@ struct KargoLiveActivity: Widget {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(accent.opacity(0.92), in: .capsule)
+                            .background(fondBadge, in: .capsule)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 124, alignment: .trailing)
                         Text("\(pct) %")
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.66))
@@ -152,7 +158,7 @@ struct KargoLiveActivity: Widget {
                                     .resizable()
                                     .aspectRatio(contentMode: .fill)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 82)
+                                    .frame(height: 86)
                                     .clipped()
 
                                 LinearGradient(
@@ -168,16 +174,18 @@ struct KargoLiveActivity: Widget {
                                 HStack(spacing: 6) {
                                     Image(systemName: "mappin.and.ellipse")
                                         .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(accent)
+                                        .foregroundStyle(neutre ? .white.opacity(0.88) : accent)
                                     Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(.white.opacity(0.92))
                                         .lineLimit(1)
+                                        .truncationMode(.tail)
                                     Spacer(minLength: 4)
                                     if pin != nil {
                                         Text("Guichet ›")
                                             .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(accent)
+                                            .foregroundStyle(.white)
+                                            .fixedSize()
                                     }
                                 }
                                 .padding(.horizontal, 10)
@@ -208,7 +216,7 @@ struct KargoLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: icone)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(neutre ? .white : accent)
                     .padding(.leading, 2)
             } compactTrailing: {
                 HStack(spacing: 4) {
@@ -220,6 +228,8 @@ struct KargoLiveActivity: Widget {
                     Text(trailingCourt)
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 .padding(.trailing, 2)
             } minimal: {
@@ -229,10 +239,10 @@ struct KargoLiveActivity: Widget {
                         .foregroundStyle(.white)
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
-                .tint(accent)
+                .tint(neutre ? Color.white : accent)
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
-            .keylineTint(accent)
+            .keylineTint(Self.keyline(pour: s))
         }
     }
 }
@@ -248,8 +258,17 @@ private struct KargoLockScreenLiveView: View {
     let pct: Int
     let icone: String
     let accent: Color
+    let estNeutre: Bool
     let badge: String
     let carteImage: UIImage?
+
+    private var fondBadge: Color {
+        estNeutre ? Color.black.opacity(0.62) : accent.opacity(0.92)
+    }
+
+    private var fondIcone: Color {
+        estNeutre ? Color.white.opacity(0.18) : accent
+    }
 
     var body: some View {
         if let carteImage {
@@ -285,13 +304,14 @@ private struct KargoLockScreenLiveView: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(0.5)
                                 .foregroundStyle(.white.opacity(0.92))
+                                .lineLimit(1)
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(Color.black.opacity(0.55), in: .capsule)
                         .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
 
-                        Spacer()
+                        Spacer(minLength: 6)
 
                         HStack(spacing: 4) {
                             if pin != nil {
@@ -301,11 +321,18 @@ private struct KargoLockScreenLiveView: View {
                             Text(badge)
                                 .font(.caption2.weight(.bold))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                                .truncationMode(.tail)
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(accent.opacity(0.92), in: .capsule)
+                        .background(fondBadge, in: .capsule)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(.white.opacity(estNeutre ? 0.20 : 0.0), lineWidth: 0.5)
+                        )
+                        .frame(maxWidth: 138, alignment: .trailing)
                     }
 
                     Spacer(minLength: 8)
@@ -316,7 +343,7 @@ private struct KargoLockScreenLiveView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
-                                .background(accent, in: .rect(cornerRadius: 9, style: .continuous))
+                                .background(fondIcone, in: .rect(cornerRadius: 9, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(state.nom)
@@ -359,7 +386,7 @@ private struct KargoLockScreenLiveView: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .background(accent, in: .rect(cornerRadius: 10, style: .continuous))
+                        .background(fondIcone, in: .rect(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.nom)
                             .font(.subheadline.weight(.semibold))
@@ -370,14 +397,17 @@ private struct KargoLockScreenLiveView: View {
                             .foregroundStyle(.white.opacity(0.72))
                             .lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength: 6)
                     Text(badge)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(accent.opacity(0.92), in: .capsule)
+                        .background(fondBadge, in: .capsule)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 132, alignment: .trailing)
                 }
 
                 KargoLiveProgressBar(progression: prog, accent: accent)

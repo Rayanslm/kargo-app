@@ -1178,26 +1178,24 @@ final class KargoStore {
 
         if GmailIMAPService.shared.estConnecte {
             let res = try await GmailIMAPService.shared.analyserMessages(days: days)
-            let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.parcels)
             dernierScanGmailCount = res.scanned
             gmailStatus = GmailIMAPService.shared.statutLocal()
-            let enrichis = await enrichirExistantsDepuisGmail(affines)
+            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
             if enrichis > 0 {
                 afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
             }
-            return (affines, res.scanned)
+            return (res.parcels, res.scanned)
         }
 
         if GmailOAuthService.shared.estConnecte {
             let res = try await GmailOAuthService.shared.analyserMessages(days: days)
-            let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.parcels)
             dernierScanGmailCount = res.scanned
             gmailStatus = GmailOAuthService.shared.statutLocal()
-            let enrichis = await enrichirExistantsDepuisGmail(affines)
+            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
             if enrichis > 0 {
                 afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
             }
-            return (affines, res.scanned)
+            return (res.parcels, res.scanned)
         }
 
         guard serveurPersonnelActive else {
@@ -1212,12 +1210,11 @@ final class KargoStore {
             gmailStatus = st.status
         }
         // Enrichit automatiquement les colis déjà suivis avec les codes de retrait / dates limites / lieux point relais détectés
-        let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.sync.parcels)
-        let enrichis = await enrichirExistantsDepuisGmail(affines)
+        let enrichis = await enrichirExistantsDepuisGmail(res.sync.parcels)
         if enrichis > 0 {
             afficherBandeau("\(enrichis) colis enrichi(s) avec code/point relais !")
         }
-        return (affines, res.sync.scanned)
+        return (res.sync.parcels, res.sync.scanned)
     }
 
     /// Synchro Gmail silencieuse (au lancement/foreground espacée de 30 min ou au pull-to-refresh)

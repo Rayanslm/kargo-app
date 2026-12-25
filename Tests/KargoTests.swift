@@ -557,8 +557,8 @@ final class KargoTests: XCTestCase {
             statut: .inTransit,
             progression: 0.72,
             lieuActuel: "Hub Paris",
-            dateEstimee: now,
-            etapes: []
+            etapes: [],
+            dateLivraisonEstimee: now
         )
         XCTAssertTrue(prevuAujourdhui.estLivraisonAujourdhui(maintenant: now))
 
@@ -570,8 +570,8 @@ final class KargoTests: XCTestCase {
             statut: .inTransit,
             progression: 0.50,
             lieuActuel: "Lyon",
-            dateEstimee: demain,
-            etapes: []
+            etapes: [],
+            dateLivraisonEstimee: demain
         )
         XCTAssertFalse(prevuDemain.estLivraisonAujourdhui(maintenant: now))
 
@@ -583,8 +583,8 @@ final class KargoTests: XCTestCase {
             statut: .delivered,
             progression: 1.0,
             lieuActuel: "Paris",
-            dateEstimee: now,
-            etapes: []
+            etapes: [],
+            dateLivraisonEstimee: now
         )
         XCTAssertFalse(dejaLivre.estLivraisonAujourdhui(maintenant: now))
     }
@@ -598,23 +598,21 @@ final class KargoTests: XCTestCase {
         </script>
         </head><body><p>Votre colis Chronopost XY987654321FR est en route.</p></body></html>
         """
-        let resJsonLD = GmailEmailParser.parseEmail(
-            subject: "Votre commande est en route",
+        let resJsonLD = GmailEmailParser.parseMessage(
             sender: "Apple Store <orders@apple.com>",
-            plainText: "Votre colis Chronopost XY987654321FR est en route.",
-            htmlBody: htmlJsonLD,
-            links: []
+            subject: "Votre commande est en route",
+            bodyText: "Votre colis Chronopost XY987654321FR est en route.",
+            htmlBody: htmlJsonLD
         )
         XCTAssertEqual(resJsonLD.count, 1)
         XCTAssertEqual(resJsonLD[0].title, "Apple AirPods Pro 3 USB-C")
 
         // 2. Motif marchand dans le corps (Article : ...)
-        let resFnac = GmailEmailParser.parseEmail(
-            subject: "Confirmation d'expédition de votre commande Fnac",
+        let resFnac = GmailEmailParser.parseMessage(
             sender: "Fnac <commandes@fnac.com>",
-            plainText: "Bonjour,\nArticle : Clavier mécanique Keychron K2 Pro\nNuméro de suivi : 6A55566677788\nBonne réception.",
-            htmlBody: "",
-            links: []
+            subject: "Confirmation d'expédition de votre commande Fnac",
+            bodyText: "Bonjour,\nArticle : Clavier mécanique Keychron K2 Pro\nNuméro de suivi : 6A55566677788\nBonne réception.",
+            htmlBody: ""
         )
         XCTAssertEqual(resFnac.count, 1)
         XCTAssertEqual(resFnac[0].title, "Clavier mécanique Keychron K2 Pro")
@@ -660,23 +658,31 @@ final class KargoTests: XCTestCase {
             tracking_number: codeGenerique,
             carrier: "colissimo",
             carrier_name: "Colissimo",
-            title: "Casque Sony WH-1000XM6",
             merchant: "Fnac",
+            title: "Casque Sony WH-1000XM6",
             email_subject: "Votre commande Fnac",
-            email_from: "Fnac <commandes@fnac.com>",
-            email_date: nil,
-            message_id: "test-1"
+            email_date: "2026-12-25T10:00:00Z",
+            tracking_url: nil,
+            pickup_code: nil,
+            pickup_deadline: nil,
+            pickup_location: nil,
+            pickup_lat: nil,
+            pickup_lon: nil
         )
         let dto2 = GmailParcelDTO(
             tracking_number: codePerso,
             carrier: "colissimo",
             carrier_name: "Colissimo",
-            title: "Enceinte Bluetooth",
             merchant: "Fnac",
+            title: "Enceinte Bluetooth",
             email_subject: "Votre commande Fnac",
-            email_from: "Fnac <commandes@fnac.com>",
-            email_date: nil,
-            message_id: "test-2"
+            email_date: "2026-12-25T10:00:00Z",
+            tracking_url: nil,
+            pickup_code: nil,
+            pickup_deadline: nil,
+            pickup_location: nil,
+            pickup_lat: nil,
+            pickup_lon: nil
         )
 
         let enrichis = await store.enrichirExistantsDepuisGmail([dto1, dto2])
@@ -688,41 +694,52 @@ final class KargoTests: XCTestCase {
     func testLiveActivityContentStateRetrocompatibiliteEtTaillePayload() throws {
         let legacyJSON = """
         {
+          "nom": "Casque Studio",
+          "transporteurNom": "Chronopost",
+          "symbole": "bolt.fill",
           "statutLibelle": "En cours de livraison",
           "statutRaw": "out_for_delivery",
-          "lieu": "Paris 11e",
-          "eta": "Aujourd'hui 14h-16h",
+          "lieuActuel": "Paris 11e",
+          "etaTexte": "Aujourd'hui 14h-16h",
           "progression": 0.85,
           "codeRetrait": "482910",
-          "misAJour": 760000000
+          "derniereMaj": 760000000
         }
         """.data(using: .utf8)!
 
         let decoded = try JSONDecoder().decode(KargoActivityAttributes.ContentState.self, from: legacyJSON)
+        XCTAssertEqual(decoded.nom, "Casque Studio")
         XCTAssertEqual(decoded.statutRaw, "out_for_delivery")
         XCTAssertNil(decoded.carteFichier)
+        XCTAssertNil(decoded.carteFichierDynamicIsland)
         XCTAssertFalse(decoded.estLivraisonAujourdhui)
         XCTAssertNil(decoded.arretsRestants)
 
         let enriched = KargoActivityAttributes.ContentState(
-            statutLibelle: "En cours de livraison",
+            nom: "Casque Studio",
+            transporteurNom: "Chronopost",
+            symbole: "bolt.fill",
             statutRaw: "out_for_delivery",
-            lieu: "Paris 11e",
-            eta: "Aujourd'hui 14h-16h",
+            statutLibelle: "En cours de livraison",
             progression: 0.85,
+            lieuActuel: "Paris 11e",
+            etaTexte: "Aujourd'hui 14h-16h",
+            derniereMaj: Date(),
             codeRetrait: "482910",
-            misAJour: Date(),
-            carteFichier: "la_map_11111111-1111-1111-1111-111111111111.jpg",
+            carteFichier: "11111111-1111-1111-1111-111111111111.jpg",
+            carteFichierDynamicIsland: "11111111-1111-1111-1111-111111111111_di.jpg",
             carteVersion: 1766680000,
             estLivraisonAujourdhui: true,
             arretsRestants: 3
         )
         let encoded = try JSONEncoder().encode(enriched)
         XCTAssertLessThan(encoded.count, 1024, "Le payload ActivityKit doit rester très largement sous la limite de 4 Ko")
+        XCTAssertEqual(KargoLiveActivityMapStore.nomFichier(pour: "abc-123", variante: .lockScreen), "abc-123.jpg")
+        XCTAssertEqual(KargoLiveActivityMapStore.nomFichier(pour: "abc-123", variante: .dynamicIsland), "abc-123_di.jpg")
     }
 
     func testReglagesPartagesLiveActivityEtSyncGmailParDefaut() {
-        let kLA = KargoReglagesPartages.liveActivityAutoJourLivraisonKey
+        let kLA = KargoReglagesPartages.liveActivityAutoJourKey
         let kGmail = KargoReglagesPartages.syncGmailAutoKey
         let prevLA = UserDefaults.standard.object(forKey: kLA)
         let prevGmail = UserDefaults.standard.object(forKey: kGmail)
@@ -734,5 +751,123 @@ final class KargoTests: XCTestCase {
         }
         XCTAssertTrue(KargoReglagesPartages.liveActivityAutoJourLivraison)
         XCTAssertTrue(KargoReglagesPartages.syncGmailAuto)
+    }
+
+    @MainActor
+    func testLiveActivityAntiRaceGeneration() async {
+        let manager = LiveActivityManager.shared
+        let idA = "test-race-colis-a-\(UUID().uuidString)"
+        let idB = "test-race-colis-b-\(UUID().uuidString)"
+
+        let jetonInitial = manager.demarrerOperation(colisId: idA)
+        XCTAssertTrue(manager.estOperationCourante(jetonInitial, verifierGlobale: true))
+
+        // Simule un désépinglage/archivage concurrent pendant qu'un rendu MapKit est en attente d'await
+        let tacheConcurrente = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(25))
+            manager.invaliderOperation(colisId: idA)
+        }
+        try? await Task.sleep(for: .milliseconds(60))
+        await tacheConcurrente.value
+
+        XCTAssertFalse(
+            manager.estOperationCourante(jetonInitial, verifierGlobale: false),
+            "Un désépinglage concurrent doit invalider le jeton de l'opération en cours"
+        )
+        XCTAssertFalse(manager.estOperationCourante(jetonInitial, verifierGlobale: true))
+
+        // Un nouvel épinglage sur un autre colis invalide le jeton global précédent
+        let jetonA2 = manager.demarrerOperation(colisId: idA)
+        let jetonB = manager.demarrerOperation(colisId: idB)
+        XCTAssertFalse(manager.estOperationCourante(jetonA2, verifierGlobale: true))
+        XCTAssertTrue(manager.estOperationCourante(jetonB, verifierGlobale: true))
+    }
+
+    func testLiveActivityMapStoreQuotaEtEviction() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kargo_map_quota_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let payload = Data(repeating: 0xFF, count: 64)
+        for i in 0..<10 {
+            _ = KargoLiveActivityMapStore.sauvegarder(data: payload, pour: "colis-\(i)", variante: .lockScreen, baseURL: tmp, quotaMax: 12)
+            _ = KargoLiveActivityMapStore.sauvegarder(data: payload, pour: "colis-\(i)", variante: .dynamicIsland, baseURL: tmp, quotaMax: 12)
+        }
+
+        let dir = try XCTUnwrap(KargoLiveActivityMapStore.dossierCartes(baseURL: tmp))
+        let restants = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+        XCTAssertLessThanOrEqual(restants.count, 12, "Le quota App Group doit borner le nombre de captures stockées")
+        let noms = Set(restants.map(\.lastPathComponent))
+        XCTAssertTrue(noms.contains("colis-9.jpg"))
+        XCTAssertTrue(noms.contains("colis-9_di.jpg"))
+    }
+
+    func testLiveActivityMapRendererBoundingBoxInclutPositionEtLivreur() throws {
+        let etape1 = EtapeColis(date: Date().addingTimeInterval(-7200), titre: "Départ", detail: "Pris en charge", lieu: "Lyon", statut: .shipped, latitude: 45.7640, longitude: 4.8357)
+        let etape2 = EtapeColis(date: Date().addingTimeInterval(-3600), titre: "Hub", detail: "En transit", lieu: "Dijon", statut: .inTransit, latitude: 47.3220, longitude: 5.0415)
+        let colis = Colis(
+            numeroSuivi: "6A90000000009",
+            nom: "Écran Studio",
+            marchand: "Apple",
+            transporteurId: "chronopost",
+            statut: .outForDelivery,
+            progression: 0.9,
+            lieuActuel: "Paris",
+            latitude: 48.8566,
+            longitude: 2.3522,
+            etapes: [etape1, etape2],
+            suiviLivreur: SuiviLivreur(
+                latitude: 48.9200,
+                longitude: 2.2800,
+                arretsRestants: 2,
+                creneau: "14h-16h"
+            )
+        )
+
+        for variante in KargoLiveActivityMapStore.Variante.allCases {
+            let region = try XCTUnwrap(LiveActivityMapRenderer.region(pour: colis, variante: variante))
+            let minLat = region.center.latitude - region.span.latitudeDelta * 0.5
+            let maxLat = region.center.latitude + region.span.latitudeDelta * 0.5
+            let minLon = region.center.longitude - region.span.longitudeDelta * 0.5
+            let maxLon = region.center.longitude + region.span.longitudeDelta * 0.5
+
+            let cur = try XCTUnwrap(colis.coordonneeActuelle)
+            let drv = try XCTUnwrap(colis.suiviLivreur?.coordonnee)
+            XCTAssertGreaterThanOrEqual(cur.latitude, minLat)
+            XCTAssertLessThanOrEqual(cur.latitude, maxLat)
+            XCTAssertGreaterThanOrEqual(cur.longitude, minLon)
+            XCTAssertLessThanOrEqual(cur.longitude, maxLon)
+            XCTAssertGreaterThanOrEqual(drv.latitude, minLat)
+            XCTAssertLessThanOrEqual(drv.latitude, maxLat)
+            XCTAssertGreaterThanOrEqual(drv.longitude, minLon)
+            XCTAssertLessThanOrEqual(drv.longitude, maxLon)
+        }
+    }
+
+    func testLiveActivityBornageLabelsEtCompactTrailing() {
+        let longState = KargoActivityAttributes.ContentState(
+            nom: "Casque Studio Sans Fil Édition Limitée",
+            transporteurNom: "Chronopost",
+            symbole: "bolt.fill",
+            statutRaw: StatutColis.outForDelivery.rawValue,
+            statutLibelle: "En cours de livraison",
+            progression: 0.85,
+            lieuActuel: "Paris 11e",
+            etaTexte: "Aujourd'hui entre 14h30 et 18h45 environ",
+            derniereMaj: Date(),
+            codeRetrait: "CODE-LONG-998877665544",
+            estLivraisonAujourdhui: true,
+            arretsRestants: nil
+        )
+        let badgePin = KargoLiveActivityFormatter.badgeCourt(pour: longState, pin: longState.codeRetrait, pct: 85)
+        XCTAssertLessThanOrEqual(badgePin.count, 14, "Le badge PIN doit rester borné contre le clipping")
+        XCTAssertTrue(badgePin.hasPrefix("PIN "))
+
+        let badgeEta = KargoLiveActivityFormatter.badgeCourt(pour: longState, pin: nil, pct: 85)
+        XCTAssertLessThanOrEqual(badgeEta.count, 15, "Le badge ETA doit rester borné contre le clipping")
+
+        let compact = KargoLiveActivityFormatter.compactTrailingText(pour: longState, pct: 85)
+        XCTAssertLessThanOrEqual(compact.count, 7, "Le texte compact Dynamic Island ne doit jamais déborder")
     }
 }

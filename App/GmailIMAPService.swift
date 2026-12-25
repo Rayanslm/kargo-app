@@ -46,6 +46,9 @@ final class GmailIMAPService {
     private static let foundCountKey = "kargo_gmail_imap_found_count_v1"
     private static let lastErrorKey = "kargo_gmail_imap_last_error_v1"
 
+    private var sessionGeneration: UInt64 = 0
+    private var activeScanTask: Task<(parcels: [GmailParcelDTO], scanned: Int), Error>?
+
     // MARK: - État & Trousseau iOS (clés additives dédiées, préserve tous les autres tokens)
 
     var estConnecte: Bool {
@@ -81,6 +84,9 @@ final class GmailIMAPService {
     }
 
     func deconnecter() {
+        sessionGeneration &+= 1
+        activeScanTask?.cancel()
+        activeScanTask = nil
         KeychainHelper.supprimer(.gmailIMAPEmail)
         KeychainHelper.supprimer(.gmailIMAPAppPassword)
         UserDefaults.standard.removeObject(forKey: Self.lastSyncKey)
@@ -155,6 +161,7 @@ final class GmailIMAPService {
 
     func testerEtConnecter(email: String, appPassword: String) async throws -> GmailStatusResponse {
         let creds = try Self.validerIdentifiants(email: email, appPassword: appPassword)
+        let gen = sessionGeneration
 
         try await Task.detached(priority: .userInitiated) {
             let conn = IMAPTLSConnection(host: Self.host, port: Self.port)
@@ -165,6 +172,10 @@ final class GmailIMAPService {
             _ = try await conn.sendCommand("EXAMINE INBOX")
             _ = try? await conn.sendCommand("LOGOUT")
         }.value
+
+        guard sessionGeneration == gen else {
+            throw GmailIMAPError.nonConnecte
+        }
 
         KeychainHelper.sauvegarder(creds.email, pour: .gmailIMAPEmail)
         KeychainHelper.sauvegarder(creds.password, pour: .gmailIMAPAppPassword)
@@ -178,20 +189,39 @@ final class GmailIMAPService {
             throw GmailIMAPError.nonConnecte
         }
         let clampedDays = max(1, min(days, 180))
+        let gen = sessionGeneration
+
+        activeScanTask?.cancel()
+        let task = Task.detached(priority: .userInitiated) {
+            try await Self.executerScanIMAP(email: email, password: password, days: clampedDays)
+        }
+        activeScanTask = task
 
         let scanResult: (parcels: [GmailParcelDTO], scanned: Int)
         do {
-            scanResult = try await Task.detached(priority: .userInitiated) {
-                try await Self.executerScanIMAP(email: email, password: password, days: clampedDays)
-            }.value
+            scanResult = try await task.value
         } catch {
-            UserDefaults.standard.set(error.localizedDescription, forKey: Self.lastErrorKey)
+            if sessionGeneration == gen {
+                activeScanTask = nil
+                if estConnecte && !(error is CancellationError) {
+                    UserDefaults.standard.set(error.localizedDescription, forKey: Self.lastErrorKey)
+                }
+            }
             throw error
+        }
+        if sessionGeneration == gen {
+            activeScanTask = nil
+        }
+        guard sessionGeneration == gen, estConnecte else {
+            throw GmailIMAPError.nonConnecte
         }
 
         // Géocodage local optionnel des adresses point relais détectées
         var enriched: [GmailParcelDTO] = []
         for dto in scanResult.parcels {
+            guard sessionGeneration == gen, estConnecte else {
+                throw GmailIMAPError.nonConnecte
+            }
             if let loc = dto.pickup_location, !loc.isEmpty, dto.pickup_lat == nil,
                let coords = await LocalGeocoder.shared.geocode(loc, exact: true) {
                 enriched.append(GmailParcelDTO(
@@ -221,6 +251,10 @@ final class GmailIMAPService {
             }
         }
         enriched.sort { $0.email_date > $1.email_date }
+
+        guard sessionGeneration == gen, estConnecte else {
+            throw GmailIMAPError.nonConnecte
+        }
 
         let isoFmt = ISO8601DateFormatter()
         isoFmt.formatOptions = [.withInternetDateTime]
@@ -295,12 +329,30 @@ final class GmailIMAPService {
 
         var byCode: [String: GmailParcelDTO] = [:]
         var scanned = 0
+        var fetchFailures = 0
+        var derniereErreurFetch: Error?
 
         // Passe 2 : téléchargement complet RFC822 (en-têtes + texte + HTML + pièces jointes POD) pour les candidats
         for uid in candidateUIDs.sorted(by: >).prefix(45) {
-            guard let msgResp = try? await conn.sendCommand("UID FETCH \(uid) (BODY.PEEK[])"),
-                  let rawData = msgResp.fetchItems.first?.literals.first,
+            try Task.checkCancellation()
+            let msgResp: IMAPCommandResponse
+            do {
+                msgResp = try await conn.sendCommand("UID FETCH \(uid) (BODY.PEEK[])")
+            } catch let imapErr as GmailIMAPError {
+                switch imapErr {
+                case .connexionImpossible, .delaiDepasse, .authentificationRefusee:
+                    throw imapErr
+                default:
+                    fetchFailures += 1
+                    derniereErreurFetch = imapErr
+                    continue
+                }
+            } catch {
+                throw error
+            }
+            guard let rawData = msgResp.fetchItems.first?.literals.first,
                   !rawData.isEmpty else {
+                fetchFailures += 1
                 continue
             }
             scanned += 1
@@ -333,6 +385,10 @@ final class GmailIMAPService {
                     byCode[dto.tracking_number] = dto
                 }
             }
+        }
+
+        if scanned == 0 && fetchFailures > 0 {
+            throw derniereErreurFetch ?? GmailIMAPError.commandeRejetee("Impossible de télécharger les messages IMAP.")
         }
 
         _ = try? await conn.sendCommand("LOGOUT")
@@ -841,8 +897,9 @@ private actor IMAPTLSConnection {
                     stateBox.resumeSuccess()
                 case .failed(let err):
                     stateBox.resumeFailure(GmailIMAPError.connexionImpossible(err.localizedDescription))
-                case .waiting(let err):
-                    stateBox.resumeFailure(GmailIMAPError.connexionImpossible(err.localizedDescription))
+                case .waiting:
+                    // État transitoire réseau (changement Wi-Fi/5G, négociation VPN/DNS) : on laisse le délai de 15 s décider.
+                    break
                 case .cancelled:
                     stateBox.resumeFailure(GmailIMAPError.connexionImpossible("Connexion interrompue"))
                 default:
@@ -851,6 +908,9 @@ private actor IMAPTLSConnection {
             }
             conn.start(queue: queue)
             queue.asyncAfter(deadline: .now() + 15) {
+                if !stateBox.estResolue {
+                    conn.cancel()
+                }
                 stateBox.resumeFailure(GmailIMAPError.delaiDepasse)
             }
         }
@@ -1042,6 +1102,13 @@ private final class ReadyContinuationBox: @unchecked Sendable {
 
     init(continuation: CheckedContinuation<Void, Error>) {
         self.continuation = continuation
+    }
+
+    var estResolue: Bool {
+        lock.lock()
+        let resolved = (continuation == nil)
+        lock.unlock()
+        return resolved
     }
 
     func resumeSuccess() {

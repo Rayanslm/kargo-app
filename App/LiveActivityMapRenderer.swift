@@ -6,8 +6,11 @@ import UIKit
 /// dans le conteneur App Group afin que la Live Activity (Écran verrouillé + Dynamic Island)
 /// affiche une vraie carte tout en gardant `ContentState` < 1 Ko et la mémoire WidgetKit minimale.
 enum LiveActivityMapRenderer {
-    /// Taille logique calibrée pour iPhone 18 Pro Max (wide Lock Screen & Expanded Dynamic Island), @2x = 780x280 px.
-    static let tailleCapture = CGSize(width: 390, height: 140)
+    /// Tailles logiques calibrées séparément pour iPhone 18 Pro Max :
+    /// - Lock Screen : 390×140 @2x (780×280 px)
+    /// - Dynamic Island étendue : 390×90 @2x (780×180 px, zéro recadrage `.fill`)
+    static let tailleLockScreen = CGSize(width: 390, height: 140)
+    static let tailleDynamicIsland = CGSize(width: 390, height: 90)
     static let echelleCapture: CGFloat = 2.0
 
     /// Signature déterministe des coordonnées pour éviter de régénérer inutilement si la position n'a pas changé.
@@ -27,8 +30,23 @@ enum LiveActivityMapRenderer {
         return morceaux.joined(separator: "|")
     }
 
-    static func region(pour colis: Colis) -> MKCoordinateRegion? {
-        let pts = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+    static func region(pour colis: Colis, variante: KargoLiveActivityMapStore.Variante = .lockScreen) -> MKCoordinateRegion? {
+        let decalageBas: Double = (variante == .dynamicIsland) ? 0.08 : 0.16
+        let ratioLon: Double = (variante == .dynamicIsland) ? 2.55 : 1.80
+        var pts = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+        let indispensables: [CLLocationCoordinate2D?] = [
+            colis.coordonneeActuelle,
+            colis.suiviLivreur?.coordonnee,
+            (colis.statut == .outForDelivery || colis.aUnCodeRetrait) ? colis.coordonneePointRelais : nil,
+        ]
+        for extra in indispensables.compactMap({ $0 }) {
+            let dejaPresent = pts.contains {
+                abs($0.latitude - extra.latitude) < 0.0001 && abs($0.longitude - extra.longitude) < 0.0001
+            }
+            if !dejaPresent {
+                pts.append(extra)
+            }
+        }
         if pts.count >= 2 {
             let lats = pts.map(\.latitude)
             let lons = pts.map(\.longitude)
@@ -36,12 +54,11 @@ enum LiveActivityMapRenderer {
                let minLon = lons.min(), let maxLon = lons.max() {
                 let rawLat = max(maxLat - minLat, 0.03)
                 let rawLon = max(maxLon - minLon, 0.04)
-                // Garde de l'espace en bas pour le fondu dégradé + bandeau texte de la Live Activity.
-                let latDelta = min(rawLat * 2.15, 130)
-                let lonDelta = min(rawLon * 1.75, 250)
+                let latDelta = min(rawLat * (variante == .dynamicIsland ? 1.85 : 2.15), 130)
+                let lonDelta = min(rawLon * (variante == .dynamicIsland ? 2.05 : 1.75), 250)
                 return MKCoordinateRegion(
                     center: CLLocationCoordinate2D(
-                        latitude: (minLat + maxLat) * 0.5 - latDelta * 0.16,
+                        latitude: (minLat + maxLat) * 0.5 - latDelta * decalageBas,
                         longitude: (minLon + maxLon) * 0.5
                     ),
                     span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
@@ -51,36 +68,49 @@ enum LiveActivityMapRenderer {
         if let drv = colis.suiviLivreur?.coordonnee {
             let span = 0.020
             return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: drv.latitude - span * 0.18, longitude: drv.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * 1.8)
+                center: CLLocationCoordinate2D(latitude: drv.latitude - span * decalageBas, longitude: drv.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * ratioLon)
             )
         }
         if let relais = colis.coordonneePointRelais {
             let span = 0.018
             return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: relais.latitude - span * 0.18, longitude: relais.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * 1.8)
+                center: CLLocationCoordinate2D(latitude: relais.latitude - span * decalageBas, longitude: relais.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * ratioLon)
             )
         }
         if let cur = colis.coordonneeActuelle {
             let span = 0.09
             return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: cur.latitude - span * 0.18, longitude: cur.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * 1.8)
+                center: CLLocationCoordinate2D(latitude: cur.latitude - span * decalageBas, longitude: cur.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span * ratioLon)
             )
         }
         return nil
     }
 
-    /// Génère et enregistre la carte JPEG dans l'App Group partagé (`live_activity_maps/<colisId>.jpg`).
+    /// Génère en parallèle les deux captures (Lock Screen 390×140 et Dynamic Island 390×90) dans l'App Group partagé.
     @MainActor
-    static func genererCarte(pour colis: Colis) async -> String? {
+    static func genererCartes(pour colis: Colis) async -> (lockScreen: String, dynamicIsland: String?)? {
         guard !KargoRuntime.estModeUITest else { return nil }
-        guard let region = region(pour: colis) else { return nil }
+        async let lockFile = genererCapture(pour: colis, variante: .lockScreen, taille: tailleLockScreen)
+        async let diFile = genererCapture(pour: colis, variante: .dynamicIsland, taille: tailleDynamicIsland)
+        let (ls, di) = await (lockFile, diFile)
+        guard let ls else { return nil }
+        return (ls, di)
+    }
+
+    @MainActor
+    private static func genererCapture(
+        pour colis: Colis,
+        variante: KargoLiveActivityMapStore.Variante,
+        taille: CGSize
+    ) async -> String? {
+        guard let region = region(pour: colis, variante: variante) else { return nil }
 
         let options = MKMapSnapshotter.Options()
         options.region = region
-        options.size = tailleCapture
+        options.size = taille
         options.scale = echelleCapture
         options.showsBuildings = true
         options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
@@ -91,21 +121,40 @@ enum LiveActivityMapRenderer {
         let snapshotter = MKMapSnapshotter(options: options)
         do {
             let snapshot = try await snapshotter.start()
-            let rendered = dessinerParcours(sur: snapshot, pour: colis)
+            let rendered = dessinerParcours(sur: snapshot, pour: colis, taille: taille, compact: variante == .dynamicIsland)
             guard let jpeg = rendered.jpegData(compressionQuality: 0.76) else { return nil }
-            return KargoLiveActivityMapStore.sauvegarder(data: jpeg, pour: colis.id.uuidString)
+            return KargoLiveActivityMapStore.sauvegarder(data: jpeg, pour: colis.id.uuidString, variante: variante)
         } catch {
             return nil
         }
     }
 
-    private static func dessinerParcours(sur snapshot: MKMapSnapshotter.Snapshot, pour colis: Colis) -> UIImage {
+    private static func couleurTraceSobre(pour colis: Colis) -> (trace: UIColor, pinFond: UIColor, pinIcone: UIColor) {
+        switch colis.statut {
+        case .exception:
+            return (.systemRed, .systemRed, .white)
+        case .outForDelivery, .delivered:
+            return (.systemGreen, .systemGreen, .white)
+        default:
+            // Palette monochrome sobre : blanc pur/argenté sur fond de carte sombre (bleu Apple réservé à la Tab Bar)
+            let encreClaire = UIColor(white: 0.95, alpha: 1.0)
+            let pinSombre = UIColor(white: 0.14, alpha: 1.0)
+            return (encreClaire, pinSombre, .white)
+        }
+    }
+
+    private static func dessinerParcours(
+        sur snapshot: MKMapSnapshotter.Snapshot,
+        pour colis: Colis,
+        taille: CGSize,
+        compact: Bool
+    ) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = echelleCapture
         format.opaque = true
 
-        let renderer = UIGraphicsImageRenderer(size: tailleCapture, format: format)
-        let accent: UIColor = (colis.statut == .exception) ? .systemRed : .systemBlue
+        let renderer = UIGraphicsImageRenderer(size: taille, format: format)
+        let palette = couleurTraceSobre(pour: colis)
         let points = KargoHeroRouteGeometry.pointsParcours(pour: colis)
         let courbe = KargoHeroRouteGeometry.interpolerCourbe(points: points, echantillonsParSegment: 18)
 
@@ -115,9 +164,9 @@ enum LiveActivityMapRenderer {
 
             // Voile sombre ultra-subtil pour un contraste cinématique sur l'écran verrouillé
             cg.setFillColor(UIColor.black.withAlphaComponent(0.14).cgColor)
-            cg.fill(CGRect(origin: .zero, size: tailleCapture))
+            cg.fill(CGRect(origin: .zero, size: taille))
 
-            // 1. Tracé du chemin traversé avec halo fondu en bleu système Apple
+            // 1. Tracé sobre du chemin traversé avec halo fondu
             if courbe.count >= 2 {
                 let path = UIBezierPath()
                 for (i, coord) in courbe.enumerated() {
@@ -133,26 +182,26 @@ enum LiveActivityMapRenderer {
 
                 // Halo doux
                 cg.saveGState()
-                accent.withAlphaComponent(0.28).setStroke()
-                path.lineWidth = 9.0
+                palette.trace.withAlphaComponent(0.24).setStroke()
+                path.lineWidth = compact ? 7.5 : 8.5
                 path.stroke()
                 cg.restoreGState()
 
                 // Tracé principal net
                 cg.saveGState()
-                accent.withAlphaComponent(0.95).setStroke()
-                path.lineWidth = 3.2
+                palette.trace.withAlphaComponent(0.92).setStroke()
+                path.lineWidth = compact ? 2.6 : 3.0
                 path.stroke()
                 cg.restoreGState()
 
                 // Étapes traversées (origine + checkpoints)
                 for (idx, coord) in points.dropLast().enumerated() {
                     let p = snapshot.point(for: coord)
-                    let r: CGFloat = (idx == 0) ? 4.2 : 3.2
+                    let r: CGFloat = (idx == 0) ? (compact ? 3.4 : 4.0) : (compact ? 2.6 : 3.0)
                     let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
                     cg.setFillColor(UIColor.white.withAlphaComponent(0.92).cgColor)
-                    cg.fillEllipse(in: rect.insetBy(dx: -1.4, dy: -1.4))
-                    cg.setFillColor(accent.cgColor)
+                    cg.fillEllipse(in: rect.insetBy(dx: -1.3, dy: -1.3))
+                    cg.setFillColor(palette.pinFond.cgColor)
                     cg.fillEllipse(in: rect)
                 }
             }
@@ -164,21 +213,25 @@ enum LiveActivityMapRenderer {
                 dessinerPin(
                     cg: cg,
                     centre: p,
-                    couleur: accent,
+                    couleurHalo: palette.trace,
+                    couleurFond: palette.pinFond,
+                    couleurIcone: palette.pinIcone,
                     symbole: estRelais ? "lock.open.fill" : colis.transporteur.symbole,
-                    rayon: 12.5
+                    rayon: compact ? 10.5 : 12.0
                 )
             }
 
-            // 3. Marqueur livreur en direct si distinct
+            // 3. Marqueur livreur en direct si distinct (vert sémantique livraison live)
             if let drv = colis.suiviLivreur?.coordonnee {
                 let p = snapshot.point(for: drv)
                 dessinerPin(
                     cg: cg,
                     centre: p,
-                    couleur: .systemGreen,
+                    couleurHalo: .systemGreen,
+                    couleurFond: .systemGreen,
+                    couleurIcone: .white,
                     symbole: "box.truck.fill",
-                    rayon: 11.0
+                    rayon: compact ? 9.5 : 11.0
                 )
             }
         }
@@ -187,15 +240,17 @@ enum LiveActivityMapRenderer {
     private static func dessinerPin(
         cg: CGContext,
         centre: CGPoint,
-        couleur: UIColor,
+        couleurHalo: UIColor,
+        couleurFond: UIColor,
+        couleurIcone: UIColor,
         symbole: String,
         rayon: CGFloat
     ) {
         // Halo radial fondu
         let haloRadius = rayon * 2.35
         let colors = [
-            couleur.withAlphaComponent(0.40).cgColor,
-            couleur.withAlphaComponent(0.10).cgColor,
+            couleurHalo.withAlphaComponent(0.36).cgColor,
+            couleurHalo.withAlphaComponent(0.08).cgColor,
             UIColor.clear.cgColor,
         ] as CFArray
         if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 0.55, 1.0]) {
@@ -216,15 +271,15 @@ enum LiveActivityMapRenderer {
         cg.setFillColor(UIColor.white.cgColor)
         cg.fillEllipse(in: outer)
         let inner = outer.insetBy(dx: 2.0, dy: 2.0)
-        cg.setFillColor(couleur.cgColor)
+        cg.setFillColor(couleurFond.cgColor)
         cg.fillEllipse(in: inner)
         cg.restoreGState()
 
-        // Icône SF Symbol blanche au centre
+        // Icône SF Symbol centrée
         let symCfg = UIImage.SymbolConfiguration(pointSize: rayon * 0.85, weight: .bold)
         let icon = (UIImage(systemName: symbole, withConfiguration: symCfg)
             ?? UIImage(systemName: "shippingbox.fill", withConfiguration: symCfg))?
-            .withTintColor(.white, renderingMode: .alwaysOriginal)
+            .withTintColor(couleurIcone, renderingMode: .alwaysOriginal)
         if let icon {
             let sz = icon.size
             icon.draw(in: CGRect(x: centre.x - sz.width * 0.5, y: centre.y - sz.height * 0.5, width: sz.width, height: sz.height))

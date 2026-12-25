@@ -18,6 +18,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         var etaIA: String? = nil
         var dernierEvenement: String? = nil
         var carteFichier: String? = nil
+        var carteFichierDynamicIsland: String? = nil
         var carteVersion: Int = 0
         var estLivraisonAujourdhui: Bool = false
         var arretsRestants: Int? = nil
@@ -25,7 +26,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         enum CodingKeys: String, CodingKey {
             case nom, transporteurNom, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
-            case carteFichier, carteVersion, estLivraisonAujourdhui, arretsRestants
+            case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
         }
 
         init(
@@ -42,6 +43,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             etaIA: String? = nil,
             dernierEvenement: String? = nil,
             carteFichier: String? = nil,
+            carteFichierDynamicIsland: String? = nil,
             carteVersion: Int = 0,
             estLivraisonAujourdhui: Bool = false,
             arretsRestants: Int? = nil
@@ -59,6 +61,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             self.etaIA = etaIA
             self.dernierEvenement = dernierEvenement
             self.carteFichier = carteFichier
+            self.carteFichierDynamicIsland = carteFichierDynamicIsland
             self.carteVersion = carteVersion
             self.estLivraisonAujourdhui = estLivraisonAujourdhui
             self.arretsRestants = arretsRestants
@@ -79,6 +82,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             etaIA = try c.decodeIfPresent(String.self, forKey: .etaIA)
             dernierEvenement = try c.decodeIfPresent(String.self, forKey: .dernierEvenement)
             carteFichier = try c.decodeIfPresent(String.self, forKey: .carteFichier)
+            carteFichierDynamicIsland = try c.decodeIfPresent(String.self, forKey: .carteFichierDynamicIsland)
             carteVersion = try c.decodeIfPresent(Int.self, forKey: .carteVersion) ?? 0
             estLivraisonAujourdhui = try c.decodeIfPresent(Bool.self, forKey: .estLivraisonAujourdhui) ?? false
             arretsRestants = try c.decodeIfPresent(Int.self, forKey: .arretsRestants)
@@ -98,8 +102,15 @@ struct KargoActivityAttributes: ActivityAttributes {
 /// compatible avec le suffixe d'équipe SideStore via `WidgetSnapshot.appGroupActif()`).
 enum KargoLiveActivityMapStore {
     static let nomDossier = "live_activity_maps"
+    /// Quota maximal de fichiers JPEG conservés dans l'App Group (évite l'accumulation sur disque).
+    static let quotaMaxFichiers = 12
 
-    static func nomFichier(pour colisId: String) -> String {
+    enum Variante: String, CaseIterable {
+        case lockScreen = ""
+        case dynamicIsland = "_di"
+    }
+
+    static func nomFichier(pour colisId: String, variante: Variante = .lockScreen) -> String {
         let propre = colisId
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .unicodeScalars
@@ -107,7 +118,7 @@ enum KargoLiveActivityMapStore {
             .map(String.init)
             .joined()
         let base = propre.isEmpty ? "colis" : String(propre.prefix(64))
-        return "\(base).jpg"
+        return "\(base)\(variante.rawValue).jpg"
     }
 
     static func dossierCartes(baseURL: URL? = nil) -> URL? {
@@ -134,15 +145,53 @@ enum KargoLiveActivityMapStore {
     }
 
     @discardableResult
-    static func sauvegarder(data: Data, pour colisId: String, baseURL: URL? = nil) -> String? {
+    static func sauvegarder(
+        data: Data,
+        pour colisId: String,
+        variante: Variante = .lockScreen,
+        baseURL: URL? = nil,
+        quotaMax: Int = quotaMaxFichiers
+    ) -> String? {
         guard !data.isEmpty else { return nil }
-        let fileName = nomFichier(pour: colisId)
+        let fileName = nomFichier(pour: colisId, variante: variante)
         guard let url = urlCarte(nomFichier: fileName, baseURL: baseURL) else { return nil }
         do {
             try data.write(to: url, options: .atomic)
+            let proteges = Set(Variante.allCases.map { nomFichier(pour: colisId, variante: $0) })
+            appliquerQuota(maxFichiers: quotaMax, garderNoms: proteges, baseURL: baseURL)
             return fileName
         } catch {
             return nil
+        }
+    }
+
+    /// Éviction LRU par date de modification lorsque le dossier dépasse `maxFichiers`.
+    static func appliquerQuota(
+        maxFichiers: Int = quotaMaxFichiers,
+        garderNoms: Set<String> = [],
+        baseURL: URL? = nil
+    ) {
+        guard maxFichiers > 0,
+              let dir = dossierCartes(baseURL: baseURL),
+              let files = try? FileManager.default.contentsOfDirectory(
+                  at: dir,
+                  includingPropertiesForKeys: [.contentModificationDateKey],
+                  options: [.skipsHiddenFiles]
+              ),
+              files.count > maxFichiers else {
+            return
+        }
+        let tries = files.sorted { a, b in
+            let dA = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let dB = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if dA != dB { return dA > dB }
+            return a.lastPathComponent > b.lastPathComponent
+        }
+        var aSupprimer = files.count - maxFichiers
+        for f in tries.reversed() where aSupprimer > 0 {
+            if garderNoms.contains(f.lastPathComponent) { continue }
+            try? FileManager.default.removeItem(at: f)
+            aSupprimer -= 1
         }
     }
 
@@ -156,9 +205,11 @@ enum KargoLiveActivityMapStore {
     }
 
     static func supprimerCarte(pour colisId: String, baseURL: URL? = nil) {
-        let fileName = nomFichier(pour: colisId)
-        if let url = urlCarte(nomFichier: fileName, baseURL: baseURL) {
-            try? FileManager.default.removeItem(at: url)
+        for variante in Variante.allCases {
+            let fileName = nomFichier(pour: colisId, variante: variante)
+            if let url = urlCarte(nomFichier: fileName, baseURL: baseURL) {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
     }
 
@@ -167,9 +218,60 @@ enum KargoLiveActivityMapStore {
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
             return
         }
-        let autorises = Set(garderIds.map { nomFichier(pour: $0) })
+        var autorises: Set<String> = []
+        for id in garderIds {
+            for variante in Variante.allCases {
+                autorises.insert(nomFichier(pour: id, variante: variante))
+            }
+        }
         for f in files where !autorises.contains(f.lastPathComponent) {
             try? FileManager.default.removeItem(at: f)
         }
+    }
+}
+
+/// Formatage borné partagé entre la Live Activity (Dynamic Island + Écran verrouillé) et les tests unitaires
+/// pour garantir zéro débordement / clipping sur iPhone 18 Pro Max.
+enum KargoLiveActivityFormatter {
+    static func bornerLabel(_ texte: String, max: Int) -> String {
+        let propre = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard max > 1, propre.count > max else { return propre }
+        return String(propre.prefix(max - 1)) + "…"
+    }
+
+    static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
+        if let pin, !pin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "PIN \(bornerLabel(pin, max: 10))"
+        }
+        if let arrets = state.arretsRestants {
+            let borne = max(0, min(arrets, 999))
+            return borne <= 1 ? "1 arrêt" : "\(borne) arrêts"
+        }
+        if !state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return bornerLabel(state.etaTexte, max: 15)
+        }
+        if let ia = state.etaIA, !ia.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return bornerLabel(ia, max: 15)
+        }
+        if state.estLivraisonAujourdhui { return "Aujourd'hui" }
+        return "\(pct) %"
+    }
+
+    static func compactTrailingText(pour state: KargoActivityAttributes.ContentState, pct: Int) -> String {
+        if state.statut == .exception { return "Alerte" }
+        if let arrets = state.arretsRestants {
+            return "\(max(0, min(arrets, 99))) arr."
+        }
+        if state.statut == .outForDelivery || state.estLivraisonAujourdhui {
+            if state.etaTexte.lowercased().contains("avant") || state.etaTexte.contains("h") {
+                let court = state.etaTexte
+                    .replacingOccurrences(of: "Avant ", with: "<")
+                    .replacingOccurrences(of: "Aujourd'hui ", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !court.isEmpty && court.count <= 6 { return court }
+            }
+            return "Auj."
+        }
+        return "\(pct)%"
     }
 }

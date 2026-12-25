@@ -583,26 +583,28 @@ struct ColisListView: View {
     @ViewBuilder
     private func bannieresPrioritaires(estSplit: Bool) -> some View {
         if lienPressePapiersDetecte {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "link.badge.plus")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(KargoPalette.bleuApple)
+                    .foregroundStyle(KargoPalette.encre)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Lien de suivi dans le presse-papiers")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                     Text("Colle-le en 1 tap sans quitter l'accueil")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
                 PasteButton(payloadType: String.self) { items in
                     guard let texte = items.first?.trimmingCharacters(in: .whitespacesAndNewlines), !texte.isEmpty else { return }
                     traiterContenuPressePapiers(texte)
                 }
                 .labelStyle(.titleOnly)
                 .buttonBorderShape(.capsule)
-                .tint(KargoPalette.bleuApple)
+                .tint(KargoPalette.encre)
 
                 Button {
                     withAnimation(KargoAnim.interaction(reduceMotion)) {
@@ -610,15 +612,17 @@ struct ColisListView: View {
                     }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 24, height: 24)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Ignorer le lien détecté")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.leading, 14)
+            .padding(.trailing, 4)
+            .padding(.vertical, 4)
             .kargoContentCard(cornerRadius: KargoRayon.secondaire)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
@@ -1331,13 +1335,23 @@ enum KargoHeroRouteGeometry {
     }
 
     static func point(sur courbe: [CLLocationCoordinate2D], a t: Double) -> CLLocationCoordinate2D? {
+        point(sur: courbe, longueursCumulees: longueursCumulees(courbe), a: t)
+    }
+
+    static func point(
+        sur courbe: [CLLocationCoordinate2D],
+        longueursCumulees cum: [Double],
+        a t: Double
+    ) -> CLLocationCoordinate2D? {
         guard !courbe.isEmpty else { return nil }
         if courbe.count == 1 { return courbe[0] }
         let clamped = min(max(t, 0.0), 1.0)
         if clamped <= 0.0 { return courbe.first }
         if clamped >= 1.0 { return courbe.last }
+        guard cum.count == courbe.count else {
+            return point(sur: courbe, longueursCumulees: longueursCumulees(courbe), a: t)
+        }
 
-        let cum = longueursCumulees(courbe)
         for i in 1..<cum.count {
             if cum[i] >= clamped {
                 let segLen = cum[i] - cum[i - 1]
@@ -1359,16 +1373,27 @@ enum KargoHeroRouteGeometry {
         de tDebut: Double,
         a tFin: Double
     ) -> [CLLocationCoordinate2D] {
+        tranche(courbe: courbe, longueursCumulees: longueursCumulees(courbe), de: tDebut, a: tFin)
+    }
+
+    static func tranche(
+        courbe: [CLLocationCoordinate2D],
+        longueursCumulees cum: [Double],
+        de tDebut: Double,
+        a tFin: Double
+    ) -> [CLLocationCoordinate2D] {
         guard courbe.count >= 2 else { return [] }
         let start = min(max(tDebut, 0.0), 1.0)
         let end = min(max(tFin, 0.0), 1.0)
         guard end - start > 0.002 else { return [] }
+        guard cum.count == courbe.count else {
+            return tranche(courbe: courbe, longueursCumulees: longueursCumulees(courbe), de: tDebut, a: tFin)
+        }
 
-        let cum = longueursCumulees(courbe)
         var out: [CLLocationCoordinate2D] = []
         out.reserveCapacity(courbe.count)
 
-        if let pStart = point(sur: courbe, a: start) {
+        if let pStart = point(sur: courbe, longueursCumulees: cum, a: start) {
             out.append(pStart)
         }
         for i in 1..<(courbe.count - 1) {
@@ -1376,7 +1401,7 @@ enum KargoHeroRouteGeometry {
                 out.append(courbe[i])
             }
         }
-        if let pEnd = point(sur: courbe, a: end) {
+        if let pEnd = point(sur: courbe, longueursCumulees: cum, a: end) {
             out.append(pEnd)
         }
         return out.count >= 2 ? out : []
@@ -1424,17 +1449,41 @@ private struct KargoHeroMapPage: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var debutCycle: Date = Date()
+    @State private var geometrieCachee: GeometrieParcoursHero?
 
-    private var pointsParcours: [CLLocationCoordinate2D] {
-        KargoHeroRouteGeometry.pointsParcours(pour: colis)
+    private struct GeometrieParcoursHero {
+        let signature: String
+        let points: [CLLocationCoordinate2D]
+        let courbe: [CLLocationCoordinate2D]
+        let cum: [Double]
     }
 
-    private var courbeParcours: [CLLocationCoordinate2D] {
-        KargoHeroRouteGeometry.interpolerCourbe(points: pointsParcours, echantillonsParSegment: 24)
+    private var signatureGeometrie: String {
+        "\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.latitude ?? 0)-\(colis.longitude ?? 0)-\(colis.pickupLat ?? 0)-\(colis.pickupLon ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)-\(colis.suiviLivreur?.longitude ?? 0)"
+    }
+
+    private func construireGeometrie() -> GeometrieParcoursHero {
+        let pts = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+        let courbe = KargoHeroRouteGeometry.interpolerCourbe(points: pts, echantillonsParSegment: 24)
+        let cum = KargoHeroRouteGeometry.longueursCumulees(courbe)
+        return GeometrieParcoursHero(signature: signatureGeometrie, points: pts, courbe: courbe, cum: cum)
+    }
+
+    private var geometrieActive: GeometrieParcoursHero {
+        if let c = geometrieCachee, c.signature == signatureGeometrie {
+            return c
+        }
+        return construireGeometrie()
+    }
+
+    private var pointsParcours: [CLLocationCoordinate2D] {
+        geometrieActive.points
     }
 
     private var animerParcours: Bool {
-        estSelectionnee && !reduceMotion && !KargoRuntime.estModeUITest && aPositionReelle
+        estSelectionnee && scenePhase == .active && !reduceMotion && !KargoRuntime.estModeUITest && aPositionReelle
     }
 
     private var regionCarteHero: MKCoordinateRegion {
@@ -1526,9 +1575,10 @@ private struct KargoHeroMapPage: View {
     }
 
     @ViewBuilder
-    private func carteLiveHero(etat: KargoHeroAnimationState) -> some View {
-        let route = pointsParcours
-        let courbe = courbeParcours
+    private func carteLiveHero(etat: KargoHeroAnimationState, geom: GeometrieParcoursHero) -> some View {
+        let route = geom.points
+        let courbe = geom.courbe
+        let cum = geom.cum
         let couleurTrace = couleurTrajetHero
         let t = animerParcours ? etat.progression : 1.0
         let fondu = animerParcours ? etat.opaciteGlobale : 1.0
@@ -1538,12 +1588,12 @@ private struct KargoHeroMapPage: View {
             : 0.0
         let soloEchelle = 0.85 + 0.95 * KargoHeroRouteGeometry.smoothstep(0.0, 0.96, etat.phaseHaloSeul)
         let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
-        let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.0, a: t) : []
-        let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.44), a: t) : []
-        let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.24), a: t) : []
-        let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.16), a: t) : []
-        let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.09), a: t) : []
-        let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, a: t) : nil
+        let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: 0.0, a: t) : []
+        let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.44), a: t) : []
+        let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.24), a: t) : []
+        let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.16), a: t) : []
+        let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.09), a: t) : []
+        let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: cum, a: t) : nil
         let opacitePointe = fondu * (1.0 - KargoHeroRouteGeometry.smoothstep(0.90, 1.0, t))
 
         Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
@@ -1735,12 +1785,34 @@ private struct KargoHeroMapPage: View {
                     .allowsHitTesting(false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    let geom = geometrieActive
                     TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animerParcours)) { context in
-                        let etat = KargoHeroRouteGeometry.etatAnimationFondue(
-                            temps: context.date.timeIntervalSinceReferenceDate,
-                            dureeCycle: 5.2
-                        )
-                        carteLiveHero(etat: etat)
+                        let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
+                        let etat = animerParcours
+                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 5.2)
+                            : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
+                        carteLiveHero(etat: etat, geom: geom)
+                    }
+                    .onAppear {
+                        if geometrieCachee?.signature != signatureGeometrie {
+                            geometrieCachee = construireGeometrie()
+                        }
+                        if estSelectionnee {
+                            debutCycle = Date()
+                        }
+                    }
+                    .onChange(of: signatureGeometrie) { _, _ in
+                        geometrieCachee = construireGeometrie()
+                    }
+                    .onChange(of: estSelectionnee) { _, selectionnee in
+                        if selectionnee {
+                            debutCycle = Date()
+                        }
+                    }
+                    .onChange(of: scenePhase) { _, phase in
+                        if phase == .active && estSelectionnee {
+                            debutCycle = Date()
+                        }
                     }
                 }
             } else {
