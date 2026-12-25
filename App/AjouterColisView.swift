@@ -61,6 +61,25 @@ struct AjouterColisView: View {
             } else {
                 extractionInfo = "Numéro extrait du lien."
             }
+        } else if trimmed.count > 45 && (trimmed.contains("\n") || trimmed.contains(" ")) {
+            // Collage d'un e-mail ou SMS complet : extraction automatique via GmailEmailParser
+            let parse = GmailEmailParser.parsePastedText(trimmed)
+            if let premier = parse.first {
+                numero = premier.tracking_number
+                if premier.carrier != "other" { transporteurId = premier.carrier }
+                if nom.isEmpty && !premier.title.isEmpty && premier.title != premier.tracking_number { nom = premier.title }
+                if marchand.isEmpty && !premier.merchant.isEmpty && premier.merchant != "Boutique" { marchand = premier.merchant }
+                extractionInfo = "Numéro extrait du message (\(Transporteur.trouver(premier.carrier).nom))."
+            } else {
+                let extrait = Transporteur.extraireDepuisTexteOuURL(trimmed)
+                numero = extrait.numero
+                if let hint = extrait.transporteurId, hint != "other" {
+                    transporteurId = hint
+                    extractionInfo = "Numéro extrait (\(Transporteur.trouver(hint).nom))."
+                } else {
+                    extractionInfo = "Numéro extrait du texte."
+                }
+            }
         } else {
             numero = trimmed
             extractionInfo = nil
@@ -179,24 +198,32 @@ struct AjouterColisView: View {
                     }
 
                     if !numero.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: transporteurAffiche.symbole)
-                                .foregroundStyle(Color.accentColor)
-                                .frame(width: 28, height: 28)
-                                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 12) {
+                            KargoCarrierMonogram(
+                                transporteur: transporteurAffiche,
+                                taille: 38
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(transporteurId == "auto" ? "Détecté : \(detecte.nom)" : transporteurAffiche.nom)
                                     .font(.subheadline.weight(.semibold))
                                 Text(transporteurAffiche.pays)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            Spacer()
+                            Text("Auto")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.12), in: .capsule)
                         }
+                        .padding(.vertical, 2)
                     }
                 } header: {
                     Text("Code ou URL de suivi")
                 } footer: {
-                    Text("Colle un numéro ou un lien de suivi complet — auto-détection parmi \(Transporteur.tous.count) transporteurs.")
+                    Text("Colle un numéro, un lien de suivi ou directement un e-mail/SMS — auto-détection parmi \(Transporteur.tous.count) transporteurs.")
                 }
 
                 Section("Détails (optionnels)") {

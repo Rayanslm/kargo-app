@@ -243,6 +243,216 @@ actor DirectTrackingEngine {
         }
     }
 
+    /// Lien officiel du portail preuve de livraison (POD) du transporteur, en secours lorsque la photo exige un code postal ou une connexion.
+    static func lienPreuveOfficielle(carrierId: String, numero: String) -> String? {
+        let code = Transporteur.normaliser(numero)
+        guard !code.isEmpty else { return nil }
+        switch carrierId.lowercased() {
+        case "colissimo", "laposte", "pickup":
+            return "https://www.laposte.fr/outils/suivre-vos-envois?code=\(code)"
+        case "chronopost", "shop2shop":
+            return "https://www.chronopost.fr/tracking-no-cms/suivi-page?langue=fr&listeNumerosLT=\(code)"
+        case "dpd":
+            return "https://trace.dpd.fr/fr/trace/\(code)"
+        case "gls":
+            return "https://gls-group.com/FR/fr/suivi-colis?match=\(code)"
+        case "ups":
+            return "https://www.ups.com/track?loc=fr_FR&tracknum=\(code)"
+        case "fedex":
+            return "https://www.fedex.com/fedextrack/?trknbr=\(code)"
+        case "dhl_express", "dhl_paket", "dhl_ecommerce":
+            return "https://www.dhl.com/fr-fr/home/tracking.html?tracking-id=\(code)"
+        case "amazon":
+            return "https://track.amazon.fr/tracking/\(code)"
+        case "colisprive":
+            return "https://www.colisprive.com/moncolis/pages/detailColis.aspx?numColis=\(code)"
+        case "evri":
+            return "https://www.evri.com/track/parcel/\(code)"
+        case "mondialrelay":
+            return "https://www.mondialrelay.fr/suivi-de-colis/?numeroExpedition=\(code)"
+        case "postnl":
+            return "https://jouw.postnl.nl/track-and-trace/\(code)-FR-"
+        case "bpost":
+            return "https://track.bpost.cloud/btr/web/#/search?itemCode=\(code)&lang=fr"
+        case "royalmail":
+            return "https://www.royalmail.com/track-your-item#/tracking-results/\(code)"
+        case "usps":
+            return "https://tools.usps.com/go/TrackConfirmAction?tLabels=\(code)"
+        default:
+            return Transporteur.trouver(carrierId).url(pour: code)?.absoluteString
+        }
+    }
+
+    // --- Extraction & filtrage strict des photos de livraison transporteur (POD) ---
+
+    private static let podBlockedSubstrings: [String] = [
+        "logo", "favicon", "sprite", "icon", "avatar", "emoji", "smiley",
+        "pixel", "spacer", "blank", "1x1", "beacon", "open-track", "clicktrack",
+        "banner", "header", "footer", "masthead", "newsletter", "promo",
+        "facebook", "instagram", "twitter", "linkedin", "youtube", "tiktok", "pinterest",
+        "app-store", "appstore", "google-play", "playstore", "badge",
+        "barcode", "qrcode", "qr-code", "qr_code", "doubleclick", "google-analytics",
+        "trustpilot", "rating", "stars", "unsubscribe", "checkmark", "arrow"
+    ]
+
+    private static let podDirectImageExtensions: [String] = [
+        ".jpg", ".jpeg", ".png", ".webp", ".heic", ".avif"
+    ]
+
+    private static let podPositiveURLTokens: [String] = [
+        "pod", "epod", "proof", "preuve", "delivery-photo", "delivery_photo", "deliveryphoto",
+        "photo", "picture", "safeplace", "safe-place", "safe_place", "doorstep", "drop-photo",
+        "drop_photo", "delivery-image", "delivery_image", "parcel-photo", "parcel_photo",
+        "colis-photo", "signature", "livraison", "delivered"
+    ]
+
+    /// Vérifie qu'une URL candidate est une URL HTTPS propre et non un logo, icône ou pixel espion.
+    static func estURLPhotoLivraisonValide(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 12 && trimmed.count <= 2048 else { return false }
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), scheme == "https",
+              let host = url.host?.lowercased(), host.contains(".") else {
+            return false
+        }
+        let low = trimmed.lowercased()
+        if low.hasSuffix(".svg") || low.hasSuffix(".ico") || low.hasSuffix(".gif") || low.contains(".svg?") || low.contains(".gif?") {
+            return false
+        }
+        for blocked in podBlockedSubstrings {
+            if low.contains(blocked) { return false }
+        }
+        return true
+    }
+
+    /// Indique si l'URL pointe très probablement directement vers un fichier image (et non une page HTML portail).
+    static func estURLImageDirecte(_ raw: String) -> Bool {
+        guard estURLPhotoLivraisonValide(raw), let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return false
+        }
+        let path = url.path.lowercased()
+        if podDirectImageExtensions.contains(where: { path.hasSuffix($0) }) {
+            return true
+        }
+        let low = raw.lowercased()
+        if low.contains("format=jpg") || low.contains("format=jpeg") || low.contains("format=png") || low.contains("format=webp") {
+            return true
+        }
+        let imageEndpoints = ["/image", "/images/", "/photo", "/photos/", "/pod-image", "/podimage", "/deliveryphoto", "/media/", "/getpod", "/pod/image"]
+        if imageEndpoints.contains(where: { path.contains($0) }) && !path.hasSuffix(".html") && !path.hasSuffix(".aspx") && !path.hasSuffix(".php") {
+            return true
+        }
+        return false
+    }
+
+    private static let podPhotoKeyTokens: [String] = [
+        "pod", "epod", "proof", "photo", "image", "picture", "safeplace", "safe_place",
+        "deliveryphoto", "delivery_photo", "deliveryimage", "delivery_image", "doorstep",
+        "drop_photo", "dropphoto", "parcelphoto", "parcel_photo", "preuve"
+    ]
+
+    private static let podCaptionKeyTokens: [String] = [
+        "safeplace", "safe_place", "deliverylocation", "delivery_location",
+        "signedby", "signed_by", "podcaption", "pod_caption", "podnote", "pod_note",
+        "dropofflocation", "dropoff_location", "leftat", "left_at"
+    ]
+
+    /// Parcourt récursivement une réponse JSON transporteur (ou 17TRACK) pour extraire une photo POD, un lien portail POD et une légende.
+    static func extrairePreuvePhotoDepuisJSON(_ root: Any, source: String) -> (photoURL: String?, portalURL: String?, caption: String?) {
+        var foundPhoto: String?
+        var foundPortal: String?
+        var foundCaption: String?
+        var visited = 0
+
+        func walk(_ node: Any, parentKey: String, depth: Int) {
+            guard depth <= 10, visited < 600 else { return }
+            visited += 1
+            if let dict = node as? [String: Any] {
+                for (k, v) in dict {
+                    let kl = k.lowercased()
+                    if let str = v as? String {
+                        let s = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !s.isEmpty else { continue }
+                        let keyHintsPOD = podPhotoKeyTokens.contains(where: { kl.contains($0) }) || podPhotoKeyTokens.contains(where: { parentKey.contains($0) })
+                        if keyHintsPOD && s.lowercased().hasPrefix("https://") && estURLPhotoLivraisonValide(s) {
+                            if estURLImageDirecte(s) {
+                                if foundPhoto == nil { foundPhoto = s }
+                            } else if foundPortal == nil {
+                                foundPortal = s
+                            }
+                        } else if foundCaption == nil && podCaptionKeyTokens.contains(where: { kl.contains($0) }) && !s.lowercased().hasPrefix("http") && s.count >= 3 && s.count <= 140 {
+                            foundCaption = s
+                        }
+                    } else {
+                        walk(v, parentKey: kl, depth: depth + 1)
+                    }
+                    if foundPhoto != nil && foundPortal != nil && foundCaption != nil { return }
+                }
+            } else if let arr = node as? [Any] {
+                for item in arr.prefix(40) {
+                    walk(item, parentKey: parentKey, depth: depth + 1)
+                    if foundPhoto != nil && foundPortal != nil && foundCaption != nil { return }
+                }
+            }
+        }
+
+        walk(root, parentKey: "", depth: 0)
+        if foundPhoto != nil && foundCaption == nil {
+            foundCaption = "Photo de livraison \(libelleSource(source))"
+        }
+        return (foundPhoto, foundPortal, foundCaption)
+    }
+
+    /// Extrait une photo POD ou un lien portail POD depuis une page HTML publique de suivi transporteur.
+    static func extrairePreuvePhotoDepuisHTML(_ html: String) -> (photoURL: String?, portalURL: String?, caption: String?) {
+        var photoURL: String?
+        var portalURL: String?
+        var caption: String?
+        let fullRange = NSRange(html.startIndex..<html.endIndex, in: html)
+
+        if let imgRx = try? NSRegularExpression(pattern: #"<img\b[^>]*>"#, options: [.caseInsensitive]),
+           let srcRx = try? NSRegularExpression(pattern: #"(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive]),
+           let altRx = try? NSRegularExpression(pattern: #"alt\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive]) {
+            for m in imgRx.matches(in: html, range: fullRange).prefix(60) {
+                guard let r = Range(m.range, in: html) else { continue }
+                let tag = String(html[r])
+                let nsTag = NSRange(tag.startIndex..<tag.endIndex, in: tag)
+                guard let sm = srcRx.firstMatch(in: tag, range: nsTag),
+                      let sr = Range(sm.range(at: 1), in: tag) else { continue }
+                let candidate = String(tag[sr]).replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespacesAndNewlines)
+                let tagLow = tag.lowercased()
+                let hasPodSignal = podPositiveURLTokens.contains(where: { tagLow.contains($0) })
+                guard hasPodSignal, estURLPhotoLivraisonValide(candidate), estURLImageDirecte(candidate) else { continue }
+                photoURL = candidate
+                if let am = altRx.firstMatch(in: tag, range: nsTag), let ar = Range(am.range(at: 1), in: tag) {
+                    let alt = String(tag[ar]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if alt.count >= 4 && alt.count <= 120 { caption = alt }
+                }
+                break
+            }
+        }
+
+        if let aRx = try? NSRegularExpression(pattern: #"<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
+            for m in aRx.matches(in: html, range: fullRange).prefix(80) {
+                guard let hr = Range(m.range(at: 1), in: html),
+                      let tr = Range(m.range(at: 2), in: html) else { continue }
+                let href = String(html[hr]).replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = String(html[tr]).lowercased()
+                let hrefLow = href.lowercased()
+                let hintsPod = ["pod", "epod", "proof", "preuve", "photo", "signature"].contains(where: { hrefLow.contains($0) || text.contains($0) })
+                guard hintsPod, estURLPhotoLivraisonValide(href) else { continue }
+                if photoURL == nil && estURLImageDirecte(href) {
+                    photoURL = href
+                } else if portalURL == nil {
+                    portalURL = href
+                }
+                if photoURL != nil && portalURL != nil { break }
+            }
+        }
+
+        return (photoURL, portalURL, caption)
+    }
+
     static func classifyStatus(_ text: String) -> (status: StatutColis, progress: Double) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (.inTransit, 0.40) }
@@ -280,6 +490,9 @@ actor DirectTrackingEngine {
         var driverStopsRemaining: Int? = nil
         var driverWindow: String? = nil
         var driverLiveURL: String? = nil
+        var podPhotoURL: String? = nil
+        var podPortalURL: String? = nil
+        var podCaption: String? = nil
     }
 
     private struct CacheEntry {
@@ -427,6 +640,7 @@ actor DirectTrackingEngine {
             let driverWindow = live.driverWindow ?? textInfos.creneau
             let driverStops = live.driverStopsRemaining ?? textInfos.arrets
             let driverLiveURL = live.driverLiveURL ?? (live.status == .outForDelivery ? Self.lienSuiviLivreurOfficiel(carrierId: cid, numero: num) : nil)
+            let podPortal = live.podPortalURL ?? (live.status == .delivered ? Self.lienPreuveOfficielle(carrierId: cid, numero: num) : nil)
             result = ServerTrackResponse(
                 tracking_number: num,
                 carrier: cid,
@@ -446,7 +660,10 @@ actor DirectTrackingEngine {
                 driver_lon: live.driverLon,
                 driver_stops_remaining: driverStops,
                 driver_window: driverWindow,
-                driver_live_url: driverLiveURL
+                driver_live_url: driverLiveURL,
+                pod_photo_url: live.podPhotoURL,
+                pod_portal_url: podPortal,
+                pod_caption: live.podCaption
             )
         } else {
             let conseilCle: String
@@ -617,7 +834,8 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let topText = (first["statusDesc"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? events[0].title
         let (topStatus, progress) = Self.classifyStatus(topText)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "cainiao")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(first, source: "cainiao")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "cainiao", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 2 : bpost ---
@@ -666,7 +884,8 @@ actor DirectTrackingEngine {
             }
             return nil
         }()
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "bpost", driverWindow: windowStr)
+        let pod = Self.extrairePreuvePhotoDepuisJSON(item, source: "bpost")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "bpost", driverWindow: windowStr, podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 3 : PostNL ---
@@ -711,7 +930,8 @@ actor DirectTrackingEngine {
             }
             return nil
         }()
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "postnl", driverWindow: windowStr)
+        let pod = Self.extrairePreuvePhotoDepuisJSON(first, source: "postnl")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "postnl", driverWindow: windowStr, podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 4 : InPost ---
@@ -744,7 +964,8 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let topText = ((json["status"] as? String) ?? events[0].title).replacingOccurrences(of: "_", with: " ")
         let (topStatus, progress) = Self.classifyStatus(topText)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "inpost")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(json, source: "inpost")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "inpost", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 5 : Chronopost HTML ---
@@ -800,6 +1021,7 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
         let textWindow = Self.extraireInfosLivreurDepuisTexte(html)
+        let pod = Self.extrairePreuvePhotoDepuisHTML(html)
         return LivePayload(
             events: events,
             status: topStatus,
@@ -808,7 +1030,10 @@ actor DirectTrackingEngine {
             source: "chronopost",
             driverStopsRemaining: textWindow.arrets,
             driverWindow: textWindow.creneau,
-            driverLiveURL: "https://www.chronopost.fr/tracking-no-cms/suivi-page?langue=fr&listeNumerosLT=\(enc)"
+            driverLiveURL: "https://www.chronopost.fr/tracking-no-cms/suivi-page?langue=fr&listeNumerosLT=\(enc)",
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 
@@ -853,6 +1078,7 @@ actor DirectTrackingEngine {
             }
             return nil
         }()
+        let pod = Self.extrairePreuvePhotoDepuisJSON(first, source: "gls")
         return LivePayload(
             events: events,
             status: topStatus,
@@ -860,7 +1086,10 @@ actor DirectTrackingEngine {
             eta: etaVal,
             source: "gls",
             driverWindow: windowStr,
-            driverLiveURL: "https://gls-group.com/FR/fr/suivi-colis?match=\(enc)"
+            driverLiveURL: "https://gls-group.com/FR/fr/suivi-colis?match=\(enc)",
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 
@@ -909,6 +1138,7 @@ actor DirectTrackingEngine {
         let tourPos = (predict?["driverPosition"] as? [String: Any]) ?? (parcellife["driverPosition"] as? [String: Any])
         let driverLat = tourPos?["latitude"] as? Double ?? tourPos?["lat"] as? Double
         let driverLon = tourPos?["longitude"] as? Double ?? tourPos?["lon"] as? Double
+        let pod = Self.extrairePreuvePhotoDepuisJSON(parcellife, source: "dpd")
         return LivePayload(
             events: events,
             status: topStatus,
@@ -919,7 +1149,10 @@ actor DirectTrackingEngine {
             driverLon: driverLon,
             driverStopsRemaining: driverStops,
             driverWindow: driverWindow,
-            driverLiveURL: "https://trace.dpd.fr/fr/trace/\(enc)"
+            driverLiveURL: "https://trace.dpd.fr/fr/trace/\(enc)",
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 
@@ -961,7 +1194,8 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "vintedgo")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(pageProps, source: "vintedgo")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "vintedgo", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 9 : API Officielle La Poste Okapi v2 (clé locale Trousseau) ---
@@ -994,12 +1228,16 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
+        let pod = Self.extrairePreuvePhotoDepuisJSON(shipment, source: "laposte_api")
         return LivePayload(
             events: events,
             status: topStatus,
             progress: progress,
             eta: shipment["deliveryDate"] as? String,
-            source: "laposte_api"
+            source: "laposte_api",
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 
@@ -1085,7 +1323,8 @@ actor DirectTrackingEngine {
 
         let est = (trackInfo["time_metrics"] as? [String: Any])?["estimated_delivery_date"] as? [String: Any]
         let eta = (est?["from"] as? String) ?? (est?["to"] as? String)
-        return LivePayload(events: events, status: mapped.0, progress: mapped.1, eta: eta, source: "17track")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(trackInfo, source: "17track")
+        return LivePayload(events: events, status: mapped.0, progress: mapped.1, eta: eta, source: "17track", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 11 : Mondial Relay (suivi public HTML/JSON) ---
@@ -1147,6 +1386,7 @@ actor DirectTrackingEngine {
                 }
                 if !events.isEmpty {
                     let (topStatus, progress) = Self.classifyStatus(events[0].title)
+                    let pod = Self.extrairePreuvePhotoDepuisJSON(json, source: "colisprive")
                     return LivePayload(
                         events: events,
                         status: topStatus,
@@ -1154,7 +1394,10 @@ actor DirectTrackingEngine {
                         eta: json["dateLivraisonPrevue"] as? String,
                         source: "colisprive",
                         driverWindow: json["creneauLivraison"] as? String,
-                        driverLiveURL: "https://www.colisprive.com/moncolis/pages/detailColis.aspx?numColis=\(enc)"
+                        driverLiveURL: "https://www.colisprive.com/moncolis/pages/detailColis.aspx?numColis=\(enc)",
+                        podPhotoURL: pod.photoURL,
+                        podPortalURL: pod.portalURL,
+                        podCaption: pod.caption
                     )
                 }
             }
@@ -1200,13 +1443,17 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
         let eta = (json["eta"] as? [String: Any])?["date"] as? String
+        let pod = Self.extrairePreuvePhotoDepuisJSON(json, source: "evri")
         return LivePayload(
             events: events,
             status: topStatus,
             progress: progress,
             eta: eta,
             source: "evri",
-            driverLiveURL: "https://www.evri.com/track/parcel/\(enc)"
+            driverLiveURL: "https://www.evri.com/track/parcel/\(enc)",
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 
@@ -1241,7 +1488,8 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "correos")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(first, source: "correos")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "correos", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 16 : PostNord (Nordics) ---
@@ -1277,7 +1525,8 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
         let eta = item["estimatedTimeOfArrival"] as? String
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "postnord")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(item, source: "postnord")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: eta, source: "postnord", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 17 : Swiss Post ---
@@ -1306,7 +1555,8 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "swisspost")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(rawEvents, source: "swisspost")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "swisspost", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 18 : Poste Italiane ---
@@ -1346,7 +1596,8 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "poste_italiane")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(json, source: "poste_italiane")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "poste_italiane", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     // --- Connecteur 19 : Packeta / Zásilkovna ---
@@ -1391,7 +1642,8 @@ actor DirectTrackingEngine {
         }
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
-        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "austrian_post")
+        let pod = Self.extrairePreuvePhotoDepuisJSON(json, source: "austrian_post")
+        return LivePayload(events: events, status: topStatus, progress: progress, eta: nil, source: "austrian_post", podPhotoURL: pod.photoURL, podPortalURL: pod.portalURL, podCaption: pod.caption)
     }
 
     /// Extracteur HTML générique sûr pour pages publiques (Mondial Relay, Relais Colis, Colis Privé, Packeta).
@@ -1435,6 +1687,7 @@ actor DirectTrackingEngine {
         guard !events.isEmpty else { return nil }
         let (topStatus, progress) = Self.classifyStatus(events[0].title)
         let infos = Self.extraireInfosLivreurDepuisTexte(events.prefix(3).map(\.description).joined(separator: " "))
+        let pod = Self.extrairePreuvePhotoDepuisHTML(html)
         return LivePayload(
             events: events,
             status: topStatus,
@@ -1442,7 +1695,10 @@ actor DirectTrackingEngine {
             eta: nil,
             source: source,
             driverStopsRemaining: infos.arrets,
-            driverWindow: infos.creneau
+            driverWindow: infos.creneau,
+            podPhotoURL: pod.photoURL,
+            podPortalURL: pod.portalURL,
+            podCaption: pod.caption
         )
     }
 }

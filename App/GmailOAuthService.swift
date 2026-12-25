@@ -212,7 +212,7 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
     func analyserMessages(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
         let token = try await obtenirAccessTokenValide()
         let clampedDays = max(1, min(days, 180))
-        let query = "newer_than:\(clampedDays)d (colis OR suivi OR livraison OR expedie OR expedition OR tracking OR shipped OR delivery OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
+        let query = "newer_than:\(clampedDays)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
 
         var listComps = URLComponents(string: "\(Self.gmailAPIBase)/messages")!
         listComps.queryItems = [
@@ -251,8 +251,10 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
 
             var plainParts: [String] = []
             var htmlParts: [String] = []
+            var imageParts: [MIMEImageCandidate] = []
             if let payload = msg.payload {
                 Self.extraireContenuMIME(payload, plain: &plainParts, html: &htmlParts)
+                Self.extraireImagesMIME(payload, into: &imageParts)
             }
 
             let found = GmailEmailParser.parseMessage(
@@ -262,7 +264,46 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
                 htmlBody: htmlParts.joined(separator: "\n"),
                 emailDate: emailDate
             )
+
+            // Si l'e-mail confirme une livraison et contient une image MIME candidate (pièce jointe ou inline),
+            // on la télécharge et la valide localement pour la mettre en cache hors-ligne.
+            var podAttachmentBase64: String?
+            if !found.isEmpty && !imageParts.isEmpty {
+                let combinedLow = "\(subject) \(plainParts.joined(separator: " "))".lowercased()
+                let looksDelivered = ["livr", "delivered", "preuve", "proof", "photo", "boite aux lettres", "boîte aux lettres", "door", "porte", "safe place", "remis"].contains { combinedLow.contains($0) }
+                let needsAttachment = found.contains { ($0.pod_photo_url?.isEmpty ?? true) && ($0.pod_photo_data_base64?.isEmpty ?? true) }
+                if looksDelivered && needsAttachment {
+                    podAttachmentBase64 = await recupererMeilleurePhotoMIME(
+                        candidates: imageParts,
+                        messageId: msgId,
+                        token: token
+                    )
+                }
+            }
+
             for dto in found {
+                let enrichedDTO = GmailParcelDTO(
+                    tracking_number: dto.tracking_number,
+                    carrier: dto.carrier,
+                    carrier_name: dto.carrier_name,
+                    merchant: dto.merchant,
+                    title: dto.title,
+                    email_subject: dto.email_subject,
+                    email_date: dto.email_date,
+                    tracking_url: dto.tracking_url,
+                    pickup_code: dto.pickup_code,
+                    pickup_deadline: dto.pickup_deadline,
+                    pickup_location: dto.pickup_location,
+                    pickup_lat: dto.pickup_lat,
+                    pickup_lon: dto.pickup_lon,
+                    delivery_window: dto.delivery_window,
+                    stops_remaining: dto.stops_remaining,
+                    live_tracking_url: dto.live_tracking_url,
+                    pod_photo_url: dto.pod_photo_url,
+                    pod_portal_url: dto.pod_portal_url,
+                    pod_photo_data_base64: dto.pod_photo_data_base64 ?? podAttachmentBase64,
+                    pod_caption: dto.pod_caption ?? (podAttachmentBase64 != nil ? "Photo jointe à l'e-mail transporteur" : nil)
+                )
                 if let existing = byCode[dto.tracking_number] {
                     byCode[dto.tracking_number] = GmailParcelDTO(
                         tracking_number: existing.tracking_number,
@@ -271,19 +312,23 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
                         merchant: existing.merchant,
                         title: existing.title,
                         email_subject: existing.email_subject,
-                        email_date: max(existing.email_date, dto.email_date),
-                        tracking_url: existing.tracking_url ?? dto.tracking_url,
-                        pickup_code: existing.pickup_code ?? dto.pickup_code,
-                        pickup_deadline: existing.pickup_deadline ?? dto.pickup_deadline,
-                        pickup_location: existing.pickup_location ?? dto.pickup_location,
-                        pickup_lat: existing.pickup_lat ?? dto.pickup_lat,
-                        pickup_lon: existing.pickup_lon ?? dto.pickup_lon,
-                        delivery_window: existing.delivery_window ?? dto.delivery_window,
-                        stops_remaining: existing.stops_remaining ?? dto.stops_remaining,
-                        live_tracking_url: existing.live_tracking_url ?? dto.live_tracking_url
+                        email_date: max(existing.email_date, enrichedDTO.email_date),
+                        tracking_url: existing.tracking_url ?? enrichedDTO.tracking_url,
+                        pickup_code: existing.pickup_code ?? enrichedDTO.pickup_code,
+                        pickup_deadline: existing.pickup_deadline ?? enrichedDTO.pickup_deadline,
+                        pickup_location: existing.pickup_location ?? enrichedDTO.pickup_location,
+                        pickup_lat: existing.pickup_lat ?? enrichedDTO.pickup_lat,
+                        pickup_lon: existing.pickup_lon ?? enrichedDTO.pickup_lon,
+                        delivery_window: existing.delivery_window ?? enrichedDTO.delivery_window,
+                        stops_remaining: existing.stops_remaining ?? enrichedDTO.stops_remaining,
+                        live_tracking_url: existing.live_tracking_url ?? enrichedDTO.live_tracking_url,
+                        pod_photo_url: existing.pod_photo_url ?? enrichedDTO.pod_photo_url,
+                        pod_portal_url: existing.pod_portal_url ?? enrichedDTO.pod_portal_url,
+                        pod_photo_data_base64: existing.pod_photo_data_base64 ?? enrichedDTO.pod_photo_data_base64,
+                        pod_caption: existing.pod_caption ?? enrichedDTO.pod_caption
                     )
                 } else {
-                    byCode[dto.tracking_number] = dto
+                    byCode[dto.tracking_number] = enrichedDTO
                 }
             }
         }
@@ -309,7 +354,11 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
                     pickup_lon: coords.lon,
                     delivery_window: dto.delivery_window,
                     stops_remaining: dto.stops_remaining,
-                    live_tracking_url: dto.live_tracking_url
+                    live_tracking_url: dto.live_tracking_url,
+                    pod_photo_url: dto.pod_photo_url,
+                    pod_portal_url: dto.pod_portal_url,
+                    pod_photo_data_base64: dto.pod_photo_data_base64,
+                    pod_caption: dto.pod_caption
                 ))
             } else {
                 enriched.append(dto)
@@ -484,13 +533,29 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
 
     private struct GmailBody: Decodable {
         let data: String?
+        let attachmentId: String?
+        let size: Int?
     }
 
     private struct GmailPayload: Decodable {
         let mimeType: String?
+        let filename: String?
         let headers: [GmailHeader]?
         let body: GmailBody?
         let parts: [GmailPayload]?
+    }
+
+    private struct MIMEImageCandidate {
+        let filename: String
+        let contentId: String
+        let inlineDataBase64URL: String?
+        let attachmentId: String?
+        let size: Int
+        let score: Int
+    }
+
+    private struct GmailAttachmentResponse: Decodable {
+        let data: String?
     }
 
     private static func extraireContenuMIME(_ payload: GmailPayload, plain: inout [String], html: inout [String]) {
@@ -508,7 +573,67 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
         }
     }
 
-    private static func decodeBase64URL(_ input: String) -> String? {
+    private static func extraireImagesMIME(_ payload: GmailPayload, into out: inout [MIMEImageCandidate]) {
+        let mime = (payload.mimeType ?? "").lowercased()
+        let allowedMimes: Set<String> = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic"]
+        if allowedMimes.contains(mime) {
+            let filename = (payload.filename ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let cid = (payload.headers?.first(where: { $0.name.lowercased() == "content-id" })?.value ?? "").lowercased()
+            let size = payload.body?.size ?? 0
+            let low = "\(filename.lowercased()) \(cid)"
+            let blocked = ["logo", "icon", "banner", "header", "footer", "social", "facebook", "instagram", "twitter", "linkedin", "youtube", "spacer", "pixel", "badge", "qrcode", "barcode", "avatar"]
+            let isBlocked = blocked.contains(where: { low.contains($0) })
+            if !isBlocked && (size == 0 || (size >= 8_000 && size <= 12_000_000)) {
+                var score = 0
+                if ["pod", "proof", "preuve", "delivery", "livraison", "photo", "door", "safeplace", "parcel", "colis"].contains(where: { low.contains($0) }) {
+                    score += 5
+                }
+                if mime == "image/jpeg" || mime == "image/jpg" || mime == "image/heic" { score += 2 }
+                if size >= 25_000 { score += 2 }
+                if payload.body?.attachmentId != nil || !(payload.body?.data?.isEmpty ?? true) {
+                    out.append(MIMEImageCandidate(
+                        filename: filename,
+                        contentId: cid,
+                        inlineDataBase64URL: payload.body?.data,
+                        attachmentId: payload.body?.attachmentId,
+                        size: size,
+                        score: score
+                    ))
+                }
+            }
+        }
+        for child in payload.parts ?? [] {
+            extraireImagesMIME(child, into: &out)
+        }
+    }
+
+    private func recupererMeilleurePhotoMIME(candidates: [MIMEImageCandidate], messageId: String, token: String) async -> String? {
+        let sorted = candidates.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.size > $1.size
+        }
+        for cand in sorted.prefix(2) {
+            var rawData: Data?
+            if let inline = cand.inlineDataBase64URL, !inline.isEmpty {
+                rawData = Self.decodeBase64URLData(inline)
+            } else if let attId = cand.attachmentId, !attId.isEmpty,
+                      let url = URL(string: "\(Self.gmailAPIBase)/messages/\(messageId)/attachments/\(attId)"),
+                      let respData = try? await requeteGmail(url: url, token: token),
+                      let att = try? JSONDecoder().decode(GmailAttachmentResponse.self, from: respData),
+                      let encoded = att.data {
+                rawData = Self.decodeBase64URLData(encoded)
+            }
+            if let data = rawData, PreuveDepotStorage.estPhotoLivraisonValide(data) {
+                if let img = UIImage(data: data), let jpeg = img.jpegData(compressionQuality: 0.78) {
+                    return jpeg.base64EncodedString()
+                }
+                return data.base64EncodedString()
+            }
+        }
+        return nil
+    }
+
+    private static func decodeBase64URLData(_ input: String) -> Data? {
         var b64 = input
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
@@ -516,7 +641,11 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
         if rem > 0 {
             b64 += String(repeating: "=", count: 4 - rem)
         }
-        guard let data = Data(base64Encoded: b64) else { return nil }
+        return Data(base64Encoded: b64)
+    }
+
+    private static func decodeBase64URL(_ input: String) -> String? {
+        guard let data = decodeBase64URLData(input) else { return nil }
         return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
     }
 

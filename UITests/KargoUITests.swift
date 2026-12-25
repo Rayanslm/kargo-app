@@ -3,12 +3,16 @@ import XCTest
 /// Parcours complet de Kargo 2.0 : page d'accueil unifiée (tri intelligent), fiche, carte, archives, réglages et ajout.
 final class KargoUITests: XCTestCase {
     var app: XCUIApplication!
-    let dossier: String = ProcessInfo.processInfo.environment["CAPTURES_DIR"] ?? NSTemporaryDirectory()
+    let dossier: String = ProcessInfo.processInfo.environment["CAPTURES_DIR"] ?? "/tmp/kargo-previews"
 
     override func setUpWithError() throws {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments += ["--uitest", "--ui-testing"]
+    }
+
+    private func lancer(argumentsSupplementaires: [String] = []) {
+        app = XCUIApplication()
+        app.launchArguments += ["--uitest", "--ui-testing"] + argumentsSupplementaires
         app.launch()
         _ = app.tabBars.firstMatch.waitForExistence(timeout: 20)
         sleep(2)
@@ -44,37 +48,31 @@ final class KargoUITests: XCTestCase {
     }
 
     func testParcoursComplet() throws {
+        lancer()
         // 1. Page d'accueil uniforme (aucune barre de catégories, tri intelligent par priorité)
         onglet("Colis")
         XCTAssertFalse(app.buttons["Relais"].exists, "La barre de catégories a dû être supprimée en Kargo 2.0")
-        capture("01-colis-haut")
+        capture("01-accueil-hero")
         app.swipeUp()
-        capture("02-colis-bas")
+        capture("02-accueil-liste")
         app.swipeDown()
         app.swipeDown()
 
-        // 2. Fiche colis : ouverture, défilement, retour
-        let cellule = app.cells.firstMatch.exists ? app.cells.firstMatch : app.collectionViews.buttons.firstMatch
-        if cellule.waitForExistence(timeout: 5) {
-            cellule.tap()
+        // 2. Statistiques depuis la barre supérieure de Colis
+        let btnStats = app.buttons["Statistiques"].firstMatch
+        if btnStats.waitForExistence(timeout: 4) {
+            btnStats.tap()
             sleep(1)
-            capture("03-fiche-haut")
-            app.swipeUp()
-            app.swipeUp()
-            capture("04-fiche-bas")
-            assertTabBarStable("fiche ouverte")
-            let retour = app.navigationBars.buttons.element(boundBy: 0)
-            if retour.exists { retour.tap() } else { app.swipeRight() }
+            capture("07-stats")
+            let fermer = app.buttons["Fermer"].firstMatch
+            if fermer.exists { fermer.tap() } else { app.swipeDown() }
             sleep(1)
-            assertTabBarStable("retour depuis la fiche")
-        } else {
-            XCTFail("Aucun colis à ouvrir")
         }
 
         // 3. Carte : aucune bulle sous la barre d'état
         onglet("Carte")
         sleep(2)
-        capture("05-carte")
+        capture("06-carte")
         for el in app.otherElements.matching(NSPredicate(format: "label CONTAINS[c] 'Relais' OR label CONTAINS[c] 'rue'")).allElementsBoundByIndex.prefix(20) where el.exists {
             XCTAssertGreaterThanOrEqual(el.frame.minY, 59, "Élément sous la barre d'état : \(el.label)")
         }
@@ -83,11 +81,11 @@ final class KargoUITests: XCTestCase {
 
         // 4. Archives
         onglet("Archives")
-        capture("06-archives")
+        capture("08-archives")
 
         // 5. Réglages
         onglet("Réglages")
-        capture("07-reglages")
+        capture("09-reglages")
 
         // 6. Ajouter un colis + sélecteur de 73 transporteurs
         onglet("Colis")
@@ -100,7 +98,7 @@ final class KargoUITests: XCTestCase {
                 champ.tap()
                 champ.typeText("DOFR9011039786805HD")
             }
-            capture("08-ajouter")
+            capture("10-ajouter")
             let picker = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Transporteur' OR label CONTAINS[c] 'Cainiao'")).firstMatch
             if picker.exists {
                 picker.tap()
@@ -110,12 +108,30 @@ final class KargoUITests: XCTestCase {
                     recherche.tap()
                     recherche.typeText("Cainiao")
                 }
-                capture("09-transporteurs")
+                capture("11-transporteurs")
             } else {
                 XCTFail("Sélecteur de transporteurs introuvable")
             }
         } else {
             XCTFail("Bouton Ajouter un colis introuvable")
         }
+    }
+
+    /// Capture directe de la fiche colis Chronopost (Coffre-fort Retrait QR/PIN + Photo du transporteur POD + Comparatif ETA vs IA + Timeline).
+    func testPreviewFicheColisPOD() throws {
+        lancer(argumentsSupplementaires: ["--screenshot-tab", "detail"])
+        sleep(2)
+        capture("03-fiche-retrait")
+        app.swipeUp()
+        sleep(1)
+        capture("04-fiche-pod")
+        app.swipeUp()
+        sleep(1)
+        capture("05-fiche-timeline")
+        assertTabBarStable("fiche POD ouverte")
+        let retour = app.navigationBars.buttons.element(boundBy: 0)
+        if retour.exists { retour.tap() } else { app.swipeRight() }
+        sleep(1)
+        assertTabBarStable("retour depuis fiche POD")
     }
 }

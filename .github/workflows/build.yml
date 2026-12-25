@@ -79,7 +79,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.0 autonome sans mini-PC : 73 transporteurs en local, suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, IA locale, preuves photo et correctifs Liquid Glass."
+          export COMMIT_MSG="Kargo 2.1 Liquid Glass & Photos livreur (POD) : extraction auto des photos de preuve de livraison transporteur (APIs, 17TRACK, Gmail, cache hors-ligne, zoom plein écran, portail 1-tap), refonte complète Boarding-Pass Liquid Glass, Coffre-fort QR/PIN et 73 transporteurs en local."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
@@ -126,6 +126,59 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
           grep -q "TEST SUCCEEDED" unit-tests.log
 
+  preview-screenshots:
+    name: Rendus visuels simulateur Xcode (non bloquant)
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choisir Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Générer le projet Xcode (XcodeGen)
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp
+            (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
+          fi
+          xcodegen generate
+
+      - name: Capturer les écrans Kargo sur simulateur iPhone
+        run: |
+          set -o pipefail
+          rm -rf /tmp/kargo-previews previews.xcresult
+          mkdir -p /tmp/kargo-previews
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          TEST_RUNNER_CAPTURES_DIR=/tmp/kargo-previews xcodebuild test \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoUITests \
+            -destination "id=$UDID" \
+            -resultBundlePath previews.xcresult \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee uitests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+          # Si les PNG n'ont pas été écrits dans /tmp/kargo-previews, les extraire du xcresult
+          if [ -z "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)" ] && [ -d previews.xcresult ]; then
+            xcrun xcresulttool export attachments --path previews.xcresult --output-path /tmp/kargo-previews-export || true
+            find /tmp/kargo-previews-export -name "*.png" -exec cp {} /tmp/kargo-previews/ \; || true
+          fi
+          ls -lh /tmp/kargo-previews/
+          test -n "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Kargo-previews
+          path: /tmp/kargo-previews/*.png
+          if-no-files-found: warn
+
   publish:
     name: Publier sur SideStore (main uniquement)
     needs: [build, unit-tests]
@@ -143,7 +196,7 @@ jobs:
           tag_name: latest
           name: Kargo 2.0 — dernière version
           body: |
-            Kargo 2.0 — Suivi de colis 100 % autonome (73 transporteurs en local, suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, IA locale, Liquid Glass).
+            Kargo 2.1 — Refonte complète Liquid Glass Boarding-Pass & Photos de preuve de livraison transporteur (POD) : extraction auto depuis APIs/17TRACK/Gmail, cache local hors-ligne, visionneuse plein écran zoomable, portail officiel 1-tap, Coffre-fort Retrait QR/PIN, 73 transporteurs en local et IA locale.
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa

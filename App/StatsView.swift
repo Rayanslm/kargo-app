@@ -10,16 +10,14 @@ private struct MoisStat: Identifiable {
 
 private struct TransporteurStat: Identifiable {
     let id: String
-    let nom: String
+    let transporteur: Transporteur
     let count: Int
 }
 
 struct StatsView: View {
     @Environment(KargoStore.self) private var store
 
-    private var tousColis: [Colis] {
-        store.colis
-    }
+    private var tousColis: [Colis] { store.colis }
 
     private var nbLivres: Int {
         tousColis.filter { $0.statut == .delivered }.count
@@ -27,6 +25,15 @@ struct StatsView: View {
 
     private var nbActifs: Int {
         store.colisActifs.count
+    }
+
+    private var nbAvecPhotoPOD: Int {
+        tousColis.filter { $0.photoTransporteur?.aContenu == true }.count
+    }
+
+    private var tauxLivraison: Int {
+        guard !tousColis.isEmpty else { return 0 }
+        return Int((Double(nbLivres) / Double(tousColis.count) * 100.0).rounded())
     }
 
     private var delaiMoyenJours: Double? {
@@ -64,7 +71,7 @@ struct StatsView: View {
             counts[c.transporteurId, default: 0] += 1
         }
         return counts
-            .map { TransporteurStat(id: $0.key, nom: Transporteur.trouver($0.key).nom, count: $0.value) }
+            .map { TransporteurStat(id: $0.key, transporteur: Transporteur.trouver($0.key), count: $0.value) }
             .sorted { $0.count > $1.count }
             .prefix(6)
             .map { $0 }
@@ -76,23 +83,55 @@ struct StatsView: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    // KPIs principaux
+                    // Carte synthèse façon Apple Forme / Santé
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("APERÇU DE VOS LIVRAISONS")
+                                .font(.caption2.weight(.bold))
+                                .tracking(0.6)
+                                .foregroundStyle(Color.accentColor)
+                            Text("\(tousColis.count) colis suivis")
+                                .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
+                            Text("\(nbActifs) en route · \(nbAvecPhotoPOD) preuve\(nbAvecPhotoPOD > 1 ? "s" : "") photo transporteur")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        ZStack {
+                            Circle()
+                                .stroke(Color.primary.opacity(0.08), lineWidth: 7)
+                            Circle()
+                                .trim(from: 0, to: min(max(Double(tauxLivraison) / 100.0, 0.05), 1.0))
+                                .stroke(
+                                    LinearGradient(colors: [Color.accentColor, KargoPalette.emeraude], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                            Text("\(tauxLivraison)%")
+                                .font(.system(.caption, design: .rounded, weight: .bold).monospacedDigit())
+                        }
+                        .frame(width: 56, height: 56)
+                    }
+                    .padding(18)
+                    .kargoHeroCard(tint: Color.accentColor, cornerRadius: KargoRayon.primaire)
+
+                    // Grille KPI 2×2
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        statCard(titre: "Total colis", valeur: "\(tousColis.count)", icone: "shippingbox.fill", couleur: Color.accentColor)
-                        statCard(titre: "Livrés", valeur: "\(nbLivres)", icone: "checkmark.seal.fill", couleur: KargoPalette.emeraude)
                         statCard(titre: "En cours", valeur: "\(nbActifs)", icone: "box.truck.fill", couleur: KargoPalette.ambre)
+                        statCard(titre: "Livrés", valeur: "\(nbLivres)", icone: "checkmark.seal.fill", couleur: KargoPalette.emeraude)
                         statCard(
                             titre: "Délai moyen",
                             valeur: delaiMoyenJours.map { String(format: "%.1f j", $0) } ?? "—",
                             icone: "clock.fill",
                             couleur: KargoPalette.cyan
                         )
+                        statCard(titre: "Photos POD", valeur: "\(nbAvecPhotoPOD)", icone: "camera.fill", couleur: KargoPalette.indigo)
                     }
 
                     // Graphique mensuel
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack {
-                            Text("Colis ajoutés par mois")
+                            Text("Volume mensuel")
                                 .font(.headline)
                             Spacer()
                             Text("6 derniers mois")
@@ -112,12 +151,18 @@ struct StatsView: View {
                                     x: .value("Mois", item.label),
                                     y: .value("Colis", item.count)
                                 )
-                                .foregroundStyle(Color.accentColor.gradient)
-                                .cornerRadius(8)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [Color.accentColor, KargoPalette.indigo],
+                                        startPoint: .bottom,
+                                        endPoint: .top
+                                    )
+                                )
+                                .cornerRadius(9)
                                 .annotation(position: .top) {
                                     if item.count > 0 {
                                         Text("\(item.count)")
-                                            .font(.caption2.weight(.semibold).monospacedDigit())
+                                            .font(.caption2.weight(.bold).monospacedDigit())
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -129,11 +174,11 @@ struct StatsView: View {
                         }
                     }
                     .padding(18)
-                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                    .kargoContentCard(cornerRadius: KargoRayon.primaire)
 
-                    // Classement transporteurs
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Transporteurs les plus utilisés")
+                    // Classement transporteurs avec monogrammes
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Transporteurs principaux")
                             .font(.headline)
 
                         if topTransporteurs.isEmpty {
@@ -143,31 +188,29 @@ struct StatsView: View {
                                 .padding(.vertical, 12)
                         } else {
                             let maxCount = Double(topTransporteurs.first?.count ?? 1)
-                            ForEach(Array(topTransporteurs.enumerated()), id: \.element.id) { idx, tr in
-                                VStack(spacing: 6) {
-                                    HStack {
-                                        Text("\(idx + 1).")
-                                            .font(.caption.weight(.bold).monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 20, alignment: .leading)
-                                        Text(tr.nom)
-                                            .font(.subheadline.weight(.medium))
-                                        Spacer()
-                                        Text("\(tr.count)")
-                                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                                            .foregroundStyle(Color.accentColor)
+                            ForEach(topTransporteurs) { tr in
+                                let couleur = KargoPalette.couleurTransporteur(tr.transporteur.id)
+                                HStack(spacing: 12) {
+                                    KargoCarrierMonogram(transporteur: tr.transporteur, couleurAccent: couleur, taille: 36)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack {
+                                            Text(tr.transporteur.nom)
+                                                .font(.subheadline.weight(.semibold))
+                                            Spacer()
+                                            Text("\(tr.count)")
+                                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                                .foregroundStyle(couleur)
+                                        }
+                                        KargoMiniRail(progression: Double(tr.count) / max(maxCount, 1), couleur: couleur)
                                     }
-                                    ProgressView(value: Double(tr.count), total: max(maxCount, 1))
-                                        .tint(Color.accentColor)
                                 }
-                                .padding(.vertical, 2)
                             }
                         }
                     }
                     .padding(18)
-                    .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                    .kargoContentCard(cornerRadius: KargoRayon.primaire)
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
         }
@@ -177,20 +220,22 @@ struct StatsView: View {
 
     private func statCard(titre: String, valeur: String, icone: String, couleur: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(couleur.opacity(0.14))
+                    .frame(width: 34, height: 34)
                 Image(systemName: icone)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(couleur)
-                Spacer()
             }
             Text(valeur)
-                .font(.title2.weight(.semibold).monospacedDigit())
+                .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
             Text(titre)
-                .font(.caption)
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+        .kargoContentCard(cornerRadius: KargoRayon.secondaire)
     }
 }

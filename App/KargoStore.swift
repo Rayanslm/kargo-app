@@ -72,8 +72,10 @@ final class KargoStore {
         rafraichirEtatLocal()
         if colis.isEmpty && !storeCorrompu {
             colis = Colis.exemplesDemo()
+            assurerPhotoPODDemo()
             flusherSauvegarde()
         } else {
+            assurerPhotoPODDemo()
             synchroniserWidget(reloadImmediat: true)
         }
     }
@@ -923,6 +925,28 @@ final class KargoStore {
             colis[i].suiviLivreur = merged.aInfosUtiles ? merged : nil
         }
 
+        var doitMettreEnCachePOD = false
+        if !(res.pod_photo_url?.isEmpty ?? true) || !(res.pod_portal_url?.isEmpty ?? true) {
+            let exist = colis[i].photoTransporteur
+            let newRemote = (res.pod_photo_url?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            let newPortal = (res.pod_portal_url?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            let newCaption = (res.pod_caption?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            let merged = PreuvePhotoTransporteur(
+                fichierLocal: exist?.fichierLocal,
+                urlDistante: newRemote ?? exist?.urlDistante,
+                urlPortailOfficiel: newPortal ?? exist?.urlPortailOfficiel,
+                source: DirectTrackingEngine.libelleSource(res.source),
+                dateCapture: exist?.dateCapture ?? Date(),
+                legende: newCaption ?? exist?.legende
+            )
+            if merged.aContenu {
+                colis[i].photoTransporteur = merged
+                if merged.urlDistante != nil && !merged.aFichierLocal {
+                    doitMettreEnCachePOD = true
+                }
+            }
+        }
+
         if res.live && !res.events.isEmpty {
             colis[i].statut = StatutColis(rawValue: res.status) ?? .inTransit
             colis[i].progression = max(0.08, min(1.0, res.progress))
@@ -962,6 +986,9 @@ final class KargoStore {
         sauvegarder()
         NotificationsManager.shared.notifierChangementStatut(colis: finalUpdated, ancienStatut: ancien)
         await LiveActivityManager.shared.mettreAJour(colis: finalUpdated)
+        if doitMettreEnCachePOD {
+            Task { await self.assurerPhotoTransporteurLocale(colisId: colisId) }
+        }
     }
 
     @discardableResult
@@ -1110,7 +1137,10 @@ final class KargoStore {
         let hasNewDriver = (!(dto.live_tracking_url?.isEmpty ?? true) && existing.suiviLivreur?.urlSuiviEnDirect == nil)
             || (!(dto.delivery_window?.isEmpty ?? true) && existing.suiviLivreur?.creneau == nil)
             || (dto.stops_remaining != nil && existing.suiviLivreur?.arretsRestants == nil)
-        return hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver
+        let hasNewPOD = (!(dto.pod_photo_data_base64?.isEmpty ?? true) && !(existing.photoTransporteur?.aFichierLocal ?? false))
+            || (!(dto.pod_photo_url?.isEmpty ?? true) && existing.photoTransporteur?.urlDistante == nil)
+            || (!(dto.pod_portal_url?.isEmpty ?? true) && existing.photoTransporteur?.urlPortailOfficiel == nil)
+        return hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver || hasNewPOD
     }
 
     @discardableResult
@@ -1168,6 +1198,30 @@ final class KargoStore {
                 if drv.source == nil { drv.source = "E-mail transporteur" }
                 if drv.aInfosUtiles {
                     colis[curIdx].suiviLivreur = drv
+                }
+            }
+            if !(dto.pod_photo_data_base64?.isEmpty ?? true) || !(dto.pod_photo_url?.isEmpty ?? true) || !(dto.pod_portal_url?.isEmpty ?? true) {
+                let existPOD = colis[curIdx].photoTransporteur
+                var localFile = existPOD?.fichierLocal
+                if localFile == nil, let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64) {
+                    localFile = await PreuveDepotStorage.sauvegarderPhotoTransporteurAsync(data: raw, colisId: colis[curIdx].id)
+                }
+                let mergedPOD = PreuvePhotoTransporteur(
+                    fichierLocal: localFile,
+                    urlDistante: dto.pod_photo_url ?? existPOD?.urlDistante,
+                    urlPortailOfficiel: dto.pod_portal_url ?? existPOD?.urlPortailOfficiel,
+                    source: "E-mail \(dto.carrier_name)",
+                    dateCapture: TrackingClient.parseDate(dto.email_date),
+                    legende: dto.pod_caption ?? existPOD?.legende
+                )
+                if mergedPOD.aContenu && mergedPOD != existPOD {
+                    colis[curIdx].photoTransporteur = mergedPOD
+                    preuvesRevision += 1
+                    changed = true
+                    if mergedPOD.urlDistante != nil && !mergedPOD.aFichierLocal {
+                        let targetId = colis[curIdx].id
+                        Task { await self.assurerPhotoTransporteurLocale(colisId: targetId) }
+                    }
                 }
             }
 
@@ -1242,12 +1296,34 @@ final class KargoStore {
                         source: "E-mail transporteur"
                     )
                     return drv.aInfosUtiles ? drv : nil
+                }(),
+                photoTransporteur: {
+                    let pod = PreuvePhotoTransporteur(
+                        urlDistante: dto.pod_photo_url,
+                        urlPortailOfficiel: dto.pod_portal_url,
+                        source: "E-mail \(dto.carrier_name)",
+                        dateCapture: TrackingClient.parseDate(dto.email_date),
+                        legende: dto.pod_caption
+                    )
+                    return pod.aContenu ? pod : nil
                 }()
             )
-            colis.insert(c, at: 0)
-            nouveauxIds.append(c.id)
-            if c.rappelRetraitActif {
-                _ = await NotificationsManager.shared.programmerRappelRetrait(colis: c)
+            var colisFinal = c
+            if let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64),
+               let savedFile = await PreuveDepotStorage.sauvegarderPhotoTransporteurAsync(data: raw, colisId: c.id) {
+                var pod = colisFinal.photoTransporteur ?? PreuvePhotoTransporteur(source: "E-mail \(dto.carrier_name)", dateCapture: TrackingClient.parseDate(dto.email_date), legende: dto.pod_caption)
+                pod.fichierLocal = savedFile
+                colisFinal.photoTransporteur = pod
+                preuvesRevision += 1
+            }
+            colis.insert(colisFinal, at: 0)
+            nouveauxIds.append(colisFinal.id)
+            if let pod = colisFinal.photoTransporteur, pod.urlDistante != nil && !pod.aFichierLocal {
+                let targetId = colisFinal.id
+                Task { await self.assurerPhotoTransporteurLocale(colisId: targetId) }
+            }
+            if colisFinal.rappelRetraitActif {
+                _ = await NotificationsManager.shared.programmerRappelRetrait(colis: colisFinal)
             }
         }
         sauvegarder()
@@ -1445,6 +1521,92 @@ final class KargoStore {
         } catch {
             // Silencieux : le téléchargement pourra être retenté à la prochaine ouverture
         }
+    }
+
+    /// Télécharge et met en cache localement (hors-ligne) la photo de livraison du transporteur si elle possède une URL distante.
+    @discardableResult
+    func assurerPhotoTransporteurLocale(colisId: UUID) async -> Bool {
+        guard let idx = colis.firstIndex(where: { $0.id == colisId }),
+              let pod = colis[idx].photoTransporteur,
+              !pod.aFichierLocal,
+              let url = pod.urlImageValide else {
+            return false
+        }
+        let lockKey = "pod-\(colisId.uuidString)"
+        guard !preuvesEnTelechargement.contains(lockKey) else { return false }
+        preuvesEnTelechargement.insert(lockKey)
+        defer { preuvesEnTelechargement.remove(lockKey) }
+
+        guard let nomFichier = await PreuveDepotStorage.telechargerEtMettreEnCachePhotoTransporteur(url: url, colisId: colisId) else {
+            return false
+        }
+        guard let curIdx = colis.firstIndex(where: { $0.id == colisId }) else {
+            PreuveDepotStorage.supprimer(nomFichier: nomFichier)
+            return false
+        }
+        if let ancien = colis[curIdx].photoTransporteur?.fichierLocal, ancien != nomFichier {
+            PreuveDepotStorage.supprimer(nomFichier: ancien)
+        }
+        var updatedPod = colis[curIdx].photoTransporteur ?? pod
+        updatedPod.fichierLocal = nomFichier
+        if updatedPod.dateCapture == nil { updatedPod.dateCapture = Date() }
+        colis[curIdx].photoTransporteur = updatedPod
+        colis[curIdx].derniereMaj = Date()
+        sauvegarder()
+        preuvesRevision += 1
+        return true
+    }
+
+    /// Enregistre une photo transporteur depuis un lien HTTPS collé (télécharge et met en cache si image directe, sinon conserve le portail POD).
+    @discardableResult
+    func enregistrerPhotoTransporteurDepuisURL(colisId: UUID, urlRaw: String, legende: String? = nil) async -> Bool {
+        let trimmed = urlRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard DirectTrackingEngine.estURLPhotoLivraisonValide(trimmed),
+              let url = URL(string: trimmed),
+              let idx = colis.firstIndex(where: { $0.id == colisId }) else {
+            KargoHaptics.error()
+            afficherBandeau("Lien photo HTTPS invalide.")
+            return false
+        }
+
+        let cached = await PreuveDepotStorage.telechargerEtMettreEnCachePhotoTransporteur(url: url, colisId: colisId)
+        guard let curIdx = colis.firstIndex(where: { $0.id == colisId }) else {
+            if let cached { PreuveDepotStorage.supprimer(nomFichier: cached) }
+            return false
+        }
+        let exist = colis[curIdx].photoTransporteur
+        if let old = exist?.fichierLocal, let cached, old != cached {
+            PreuveDepotStorage.supprimer(nomFichier: old)
+        }
+        let cleanCaption = legende?.trimmingCharacters(in: .whitespacesAndNewlines)
+        colis[curIdx].photoTransporteur = PreuvePhotoTransporteur(
+            fichierLocal: cached ?? exist?.fichierLocal,
+            urlDistante: cached != nil || DirectTrackingEngine.estURLImageDirecte(trimmed) ? trimmed : exist?.urlDistante,
+            urlPortailOfficiel: cached == nil && !DirectTrackingEngine.estURLImageDirecte(trimmed) ? trimmed : exist?.urlPortailOfficiel,
+            source: "Lien transporteur",
+            dateCapture: Date(),
+            legende: (cleanCaption?.isEmpty == false ? cleanCaption : nil) ?? exist?.legende ?? "Photo du transporteur"
+        )
+        colis[curIdx].derniereMaj = Date()
+        sauvegarder()
+        preuvesRevision += 1
+        KargoHaptics.success()
+        afficherBandeau(cached != nil ? "Photo du transporteur enregistrée hors-ligne." : "Lien preuve officielle enregistré.")
+        return true
+    }
+
+    /// Supprime la photo du transporteur locale/associée sans toucher à la preuve personnelle.
+    func supprimerPhotoTransporteur(colisId: UUID) {
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
+        if let local = colis[i].photoTransporteur?.fichierLocal {
+            PreuveDepotStorage.supprimer(nomFichier: local)
+        }
+        colis[i].photoTransporteur = nil
+        colis[i].derniereMaj = Date()
+        sauvegarder()
+        preuvesRevision += 1
+        KargoHaptics.impact(.light)
+        afficherBandeau("Photo du transporteur retirée.")
     }
 
     func enregistrerPreuveDepot(colisId: UUID, data: Data, type: TypePreuveColis = .photoPersonnelle) {
@@ -1703,8 +1865,13 @@ final class KargoStore {
         let cible = colis.first(where: { $0.id == id })
         let wasDemo = cible?.estDemo ?? false
         let preuveASupprimer = cible?.preuveDepotFichier
+        let podASupprimer = cible?.photoTransporteur?.fichierLocal
         if let preuveASupprimer {
             PreuveDepotStorage.supprimer(nomFichier: preuveASupprimer)
+            preuvesRevision += 1
+        }
+        if let podASupprimer {
+            PreuveDepotStorage.supprimer(nomFichier: podASupprimer)
             preuvesRevision += 1
         }
         colis.removeAll { $0.id == id }
@@ -1732,9 +1899,15 @@ final class KargoStore {
     func chargerDemos() {
         let demos = Colis.exemplesDemo()
         let anciensDemoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
+        for ancien in colis where ancien.estDemo {
+            if let pod = ancien.photoTransporteur?.fichierLocal {
+                PreuveDepotStorage.supprimer(nomFichier: pod)
+            }
+        }
         var misAJour = colis.filter { !$0.estDemo }
         misAJour.insert(contentsOf: demos, at: 0)
         colis = misAJour
+        assurerPhotoPODDemo()
         flusherSauvegarde()
         if !anciensDemoIds.isEmpty {
             Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: anciensDemoIds) }
@@ -1746,12 +1919,42 @@ final class KargoStore {
     func supprimerDemos(silencieux: Bool = false) {
         let demoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
         guard !demoIds.isEmpty else { return }
+        for ancien in colis where ancien.estDemo {
+            if let pod = ancien.photoTransporteur?.fichierLocal {
+                PreuveDepotStorage.supprimer(nomFichier: pod)
+            }
+        }
         colis = colis.filter { !$0.estDemo }
         flusherSauvegarde()
         Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: demoIds) }
         if !silencieux {
             KargoHaptics.impact(.light)
             afficherBandeau("Colis de démonstration retirés.")
+        }
+    }
+
+    /// Prépare une photo POD transporteur locale de démonstration pour le colis Chronopost démo (uniquement `estDemo == true`).
+    private func assurerPhotoPODDemo() {
+        guard let idx = colis.firstIndex(where: { $0.estDemo && $0.transporteurId == "chronopost" }) else { return }
+        if let existant = colis[idx].photoTransporteur?.fichierLocal, PreuveDepotStorage.existe(nomFichier: existant) {
+            return
+        }
+        let cible = colis[idx]
+        if let fichier = PreuveDepotStorage.creerPhotoPODDemo(
+            colisId: cible.id,
+            transporteur: cible.transporteur.nom,
+            lieu: "Relais Pickup · 42 rue de Rennes, Paris",
+            date: cible.derniereMaj
+        ) {
+            colis[idx].photoTransporteur = PreuvePhotoTransporteur(
+                fichierLocal: fichier,
+                urlDistante: nil,
+                urlPortailOfficiel: DirectTrackingEngine.lienPreuveOfficielle(carrierId: cible.transporteurId, numero: cible.numeroSuivi),
+                source: "Chronopost · Démo",
+                dateCapture: cible.derniereMaj,
+                legende: "Déposé au comptoir Relais Pickup · 42 rue de Rennes"
+            )
+            preuvesRevision += 1
         }
     }
 }

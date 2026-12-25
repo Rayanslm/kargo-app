@@ -81,29 +81,37 @@ struct ArchivesView: View {
                                         ColisDetailView(colisId: item.id)
                                     } label: {
                                         HStack(spacing: 14) {
-                                            Image(systemName: item.statut.symbole)
-                                                .font(.title3.weight(.semibold))
-                                                .foregroundStyle(item.statut.couleur)
-                                                .frame(width: 44, height: 44)
-                                                .background(item.statut.couleur.opacity(0.14), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                                            KargoCarrierMonogram(
+                                                transporteur: item.transporteur,
+                                                couleurAccent: KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.statut.couleur),
+                                                taille: 42
+                                            )
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(item.nom)
-                                                    .font(.headline)
+                                                    .font(.body.weight(.semibold))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)
                                                 Text("\(item.transporteur.nom) · \(item.marchand)")
                                                     .font(.caption)
                                                     .foregroundStyle(.secondary)
                                                     .lineLimit(1)
-                                                Text(item.numeroSuivi)
-                                                    .font(.caption2.monospaced())
-                                                    .foregroundStyle(.secondary)
+                                                HStack(spacing: 6) {
+                                                    Text(item.numeroSuivi)
+                                                        .font(.caption2.monospaced())
+                                                        .foregroundStyle(.secondary)
+                                                        .lineLimit(1)
+                                                    if item.photoTransporteur?.aContenu == true {
+                                                        Label("Photo", systemImage: "camera.fill")
+                                                            .font(.caption2.weight(.semibold))
+                                                            .foregroundStyle(KargoPalette.emeraude)
+                                                    }
+                                                }
                                             }
                                             Spacer()
-                                            StatutBadge(statut: item.statut)
+                                            StatutBadge(statut: item.statut, compact: true)
                                         }
                                         .padding(14)
-                                        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
+                                        .kargoContentCard(cornerRadius: KargoRayon.secondaire)
                                     }
                                     .buttonStyle(.plain)
                                     .listRowBackground(Color.clear)

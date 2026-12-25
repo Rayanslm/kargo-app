@@ -138,11 +138,15 @@ struct ServerTrackResponse: Decodable {
     var driver_stops_remaining: Int? = nil
     var driver_window: String? = nil
     var driver_live_url: String? = nil
+    var pod_photo_url: String? = nil
+    var pod_portal_url: String? = nil
+    var pod_caption: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case tracking_number, carrier, carrier_name, status, progress, eta
         case current_location, latitude, longitude, events, tracking_url, source, live, note
         case driver_lat, driver_lon, driver_stops_remaining, driver_window, driver_live_url
+        case pod_photo_url, pod_portal_url, pod_caption
     }
 
     init(
@@ -164,7 +168,10 @@ struct ServerTrackResponse: Decodable {
         driver_lon: Double? = nil,
         driver_stops_remaining: Int? = nil,
         driver_window: String? = nil,
-        driver_live_url: String? = nil
+        driver_live_url: String? = nil,
+        pod_photo_url: String? = nil,
+        pod_portal_url: String? = nil,
+        pod_caption: String? = nil
     ) {
         self.tracking_number = tracking_number
         self.carrier = carrier
@@ -185,6 +192,9 @@ struct ServerTrackResponse: Decodable {
         self.driver_stops_remaining = driver_stops_remaining
         self.driver_window = driver_window
         self.driver_live_url = driver_live_url
+        self.pod_photo_url = pod_photo_url
+        self.pod_portal_url = pod_portal_url
+        self.pod_caption = pod_caption
     }
 
     init(from decoder: Decoder) throws {
@@ -208,6 +218,9 @@ struct ServerTrackResponse: Decodable {
         driver_stops_remaining = try c.decodeIfPresent(Int.self, forKey: .driver_stops_remaining)
         driver_window = try c.decodeIfPresent(String.self, forKey: .driver_window)
         driver_live_url = try c.decodeIfPresent(String.self, forKey: .driver_live_url)
+        pod_photo_url = try c.decodeIfPresent(String.self, forKey: .pod_photo_url)
+        pod_portal_url = try c.decodeIfPresent(String.self, forKey: .pod_portal_url)
+        pod_caption = try c.decodeIfPresent(String.self, forKey: .pod_caption)
     }
 }
 
@@ -240,6 +253,10 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
     var delivery_window: String? = nil
     var stops_remaining: Int? = nil
     var live_tracking_url: String? = nil
+    var pod_photo_url: String? = nil
+    var pod_portal_url: String? = nil
+    var pod_photo_data_base64: String? = nil
+    var pod_caption: String? = nil
 
     var id: String { tracking_number }
 
@@ -248,6 +265,7 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
         case email_subject, email_date, tracking_url
         case pickup_code, pickup_deadline, pickup_location, pickup_lat, pickup_lon
         case delivery_window, stops_remaining, live_tracking_url
+        case pod_photo_url, pod_portal_url, pod_photo_data_base64, pod_caption
     }
 
     init(
@@ -266,7 +284,11 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
         pickup_lon: Double?,
         delivery_window: String? = nil,
         stops_remaining: Int? = nil,
-        live_tracking_url: String? = nil
+        live_tracking_url: String? = nil,
+        pod_photo_url: String? = nil,
+        pod_portal_url: String? = nil,
+        pod_photo_data_base64: String? = nil,
+        pod_caption: String? = nil
     ) {
         self.tracking_number = tracking_number
         self.carrier = carrier
@@ -284,6 +306,10 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
         self.delivery_window = delivery_window
         self.stops_remaining = stops_remaining
         self.live_tracking_url = live_tracking_url
+        self.pod_photo_url = pod_photo_url
+        self.pod_portal_url = pod_portal_url
+        self.pod_photo_data_base64 = pod_photo_data_base64
+        self.pod_caption = pod_caption
     }
 
     init(from decoder: Decoder) throws {
@@ -304,6 +330,10 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
         delivery_window = try c.decodeIfPresent(String.self, forKey: .delivery_window)
         stops_remaining = try c.decodeIfPresent(Int.self, forKey: .stops_remaining)
         live_tracking_url = try c.decodeIfPresent(String.self, forKey: .live_tracking_url)
+        pod_photo_url = try c.decodeIfPresent(String.self, forKey: .pod_photo_url)
+        pod_portal_url = try c.decodeIfPresent(String.self, forKey: .pod_portal_url)
+        pod_photo_data_base64 = try c.decodeIfPresent(String.self, forKey: .pod_photo_data_base64)
+        pod_caption = try c.decodeIfPresent(String.self, forKey: .pod_caption)
     }
 }
 

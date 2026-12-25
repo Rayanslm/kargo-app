@@ -13,6 +13,12 @@ enum GmailEmailParser {
         var stopsRemaining: Int?
     }
 
+    struct DeliveryPhotoMetadata: Hashable {
+        var photoURL: String?
+        var portalURL: String?
+        var caption: String?
+    }
+
     private struct ExtractionRule {
         let regex: NSRegularExpression
         let forcedCarrier: String?
@@ -155,6 +161,36 @@ enum GmailEmailParser {
 
     private static let inlineUrlRx = try? NSRegularExpression(
         pattern: #"https?://[^\s<>'""]+"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let imgTagRx = try? NSRegularExpression(
+        pattern: #"<img\b[^>]*>"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let imgSrcRx = try? NSRegularExpression(
+        pattern: #"(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let imgAltRx = try? NSRegularExpression(
+        pattern: #"alt\s*=\s*["']([^"']+)["']"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let imgWidthRx = try? NSRegularExpression(
+        pattern: #"\bwidth\s*=\s*["']?(\d{1,4})"# ,
+        options: [.caseInsensitive]
+    )
+
+    private static let imgHeightRx = try? NSRegularExpression(
+        pattern: #"\bheight\s*=\s*["']?(\d{1,4})"# ,
+        options: [.caseInsensitive]
+    )
+
+    private static let deliveryContextRx = try? NSRegularExpression(
+        pattern: #"(livr[eé]|delivered|preuve|proof\s+of\s+delivery|photo\s+de\s+livraison|photo\s+du\s+livreur|delivery\s+photo|safe\s*place|front\s+door|bo[iî]te\s+aux\s+lettres|devant\s+la\s+porte|remis\s+[àa]|d[eé]pos[eé])"#,
         options: [.caseInsensitive]
     )
 
@@ -423,6 +459,7 @@ enum GmailEmailParser {
         let title = cleanTitle(subject: subject, merchant: merchant)
         let pickup = extractPickupMetadata(text: haystack, emailDate: emailDate)
         let liveLink = extractLiveTrackingLink(links)
+        let podMeta = extractDeliveryPhoto(htmlBody: htmlBody, plainText: haystack, links: links)
 
         var byCode: [String: GmailParcelDTO] = [:]
 
@@ -446,7 +483,11 @@ enum GmailEmailParser {
                     pickup_lon: existing.pickup_lon,
                     delivery_window: existing.delivery_window ?? pickup.deliveryWindow,
                     stops_remaining: existing.stops_remaining ?? pickup.stopsRemaining,
-                    live_tracking_url: existing.live_tracking_url ?? liveLink
+                    live_tracking_url: existing.live_tracking_url ?? liveLink,
+                    pod_photo_url: existing.pod_photo_url ?? podMeta.photoURL,
+                    pod_portal_url: existing.pod_portal_url ?? podMeta.portalURL,
+                    pod_photo_data_base64: existing.pod_photo_data_base64,
+                    pod_caption: existing.pod_caption ?? podMeta.caption
                 )
                 return
             }
@@ -478,7 +519,11 @@ enum GmailEmailParser {
                 pickup_lon: nil,
                 delivery_window: pickup.deliveryWindow,
                 stops_remaining: pickup.stopsRemaining,
-                live_tracking_url: liveLink
+                live_tracking_url: liveLink,
+                pod_photo_url: podMeta.photoURL,
+                pod_portal_url: podMeta.portalURL,
+                pod_photo_data_base64: nil,
+                pod_caption: podMeta.caption
             )
         }
 
@@ -524,10 +569,140 @@ enum GmailEmailParser {
             sender: sender,
             subject: subject,
             bodyText: trimmed,
-            htmlBody: trimmed.contains("<a ") || trimmed.contains("<html") ? trimmed : "",
+            htmlBody: trimmed.contains("<a ") || trimmed.contains("<img ") || trimmed.contains("<html") ? trimmed : "",
             emailDate: Date(),
             permissiveForPaste: true
         )
+    }
+
+    /// Extrait une photo de preuve de livraison (POD) depuis un e-mail HTML ou texte, en filtrant logos, icônes et pixels espions.
+    static func extractDeliveryPhoto(htmlBody: String, plainText: String, links: [String]) -> DeliveryPhotoMetadata {
+        var bestPhotoURL: String?
+        var bestScore = 0
+        var bestCaption: String?
+        var portalURL: String?
+
+        let hasDeliveryContext: Bool = {
+            guard let rx = deliveryContextRx else { return false }
+            return rx.firstMatch(in: plainText, range: NSRange(plainText.startIndex..., in: plainText)) != nil
+        }()
+
+        let strongPodKeywords = [
+            "pod", "epod", "proof", "preuve", "delivery-photo", "delivery_photo", "deliveryphoto",
+            "safeplace", "safe-place", "safe_place", "doorstep", "drop-photo", "drop_photo",
+            "parcel-photo", "parcel_photo", "photo-livraison", "photo_livraison", "livreur"
+        ]
+        let photoHostHints = [
+            "amazon", "cloudfront", "s3.amazonaws", "storage.googleapis", "blob.core.windows",
+            "dpd", "chronopost", "laposte", "colisprive", "evri", "hermes", "ups", "fedex",
+            "dhl", "gls", "postnl", "bpost", "inpost", "mondialrelay", "vinted", "cainiao"
+        ]
+
+        if !htmlBody.isEmpty, let imgTagRx, let imgSrcRx {
+            let fullNS = NSRange(htmlBody.startIndex..., in: htmlBody)
+            for match in imgTagRx.matches(in: htmlBody, range: fullNS).prefix(80) {
+                guard let tagRange = Range(match.range, in: htmlBody) else { continue }
+                let tag = String(htmlBody[tagRange])
+                let nsTag = NSRange(tag.startIndex..., in: tag)
+                guard let sm = imgSrcRx.firstMatch(in: tag, range: nsTag),
+                      let sr = Range(sm.range(at: 1), in: tag) else { continue }
+                let src = unescapeHTML(String(tag[sr])).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard DirectTrackingEngine.estURLPhotoLivraisonValide(src) else { continue }
+
+                // Filtre dimensions HTML explicitement trop petites (pixels espions, icônes, avatars)
+                if let wm = imgWidthRx?.firstMatch(in: tag, range: nsTag),
+                   let wr = Range(wm.range(at: 1), in: tag),
+                   let w = Int(tag[wr]), w < 120 {
+                    continue
+                }
+                if let hm = imgHeightRx?.firstMatch(in: tag, range: nsTag),
+                   let hr = Range(hm.range(at: 1), in: tag),
+                   let h = Int(tag[hr]), h < 100 {
+                    continue
+                }
+
+                var alt = ""
+                if let am = imgAltRx?.firstMatch(in: tag, range: nsTag),
+                   let ar = Range(am.range(at: 1), in: tag) {
+                    alt = unescapeHTML(String(tag[ar])).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                let altLow = alt.lowercased()
+                let srcLow = src.lowercased()
+                if ["logo", "icon", "facebook", "instagram", "twitter", "app store", "google play", "banner", "brand"].contains(where: { altLow.contains($0) }) {
+                    continue
+                }
+
+                var score = 0
+                if strongPodKeywords.contains(where: { srcLow.contains($0) || altLow.contains($0) }) {
+                    score += 5
+                }
+                if ["photo", "image", "picture", "livraison", "delivery", "delivered", "livr", "colis", "parcel", "porte", "door", "boite", "mailbox"].contains(where: { altLow.contains($0) }) {
+                    score += 3
+                }
+                if DirectTrackingEngine.estURLImageDirecte(src) {
+                    score += 2
+                }
+                if photoHostHints.contains(where: { srcLow.contains($0) }) {
+                    score += 1
+                }
+                if hasDeliveryContext {
+                    score += 1
+                }
+
+                // Exige un vrai signal POD (éviter d'attraper des vignettes produits génériques dans un e-mail de commande)
+                let hasPodReason = strongPodKeywords.contains(where: { srcLow.contains($0) || altLow.contains($0) })
+                    || (hasDeliveryContext && (altLow.contains("photo") || altLow.contains("livraison") || altLow.contains("delivery") || altLow.contains("door") || altLow.contains("porte") || srcLow.contains("photo")))
+                guard hasPodReason, score > bestScore else { continue }
+                bestScore = score
+                bestPhotoURL = src
+                if alt.count >= 4 && alt.count <= 120 {
+                    bestCaption = alt
+                }
+            }
+        }
+
+        // Vérifie aussi les liens directs (utile pour e-mails texte ou collage manuel d'un lien POD)
+        for rawLink in links {
+            let link = unescapeHTML(rawLink).trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,;)>]\"'")))
+            guard DirectTrackingEngine.estURLPhotoLivraisonValide(link) else { continue }
+            let low = link.lowercased()
+            let isPodLink = strongPodKeywords.contains(where: { low.contains($0) })
+                || (hasDeliveryContext && (low.contains("photo") || low.contains("proof") || low.contains("preuve") || low.contains("pod")))
+            guard isPodLink else { continue }
+            if DirectTrackingEngine.estURLImageDirecte(link) {
+                if bestPhotoURL == nil {
+                    bestPhotoURL = link
+                }
+            } else if portalURL == nil {
+                portalURL = link
+            }
+        }
+
+        if bestCaption == nil, bestPhotoURL != nil {
+            bestCaption = inferDeliveryPhotoCaption(plainText)
+        }
+
+        return DeliveryPhotoMetadata(photoURL: bestPhotoURL, portalURL: portalURL, caption: bestCaption)
+    }
+
+    private static func inferDeliveryPhotoCaption(_ text: String) -> String? {
+        let low = text.lowercased()
+        if low.contains("boîte aux lettres") || low.contains("boite aux lettres") || low.contains("mailbox") {
+            return "Déposé dans la boîte aux lettres"
+        }
+        if low.contains("devant la porte") || low.contains("front door") || low.contains("porch") || low.contains("pas de porte") {
+            return "Déposé devant la porte"
+        }
+        if low.contains("voisin") || low.contains("neighbour") || low.contains("neighbor") {
+            return "Remis à un voisin"
+        }
+        if low.contains("gardien") || low.contains("concierge") || low.contains("accueil") || low.contains("reception") {
+            return "Remis à l'accueil / gardien"
+        }
+        if low.contains("lieu sûr") || low.contains("lieu sur") || low.contains("safe place") {
+            return "Déposé en lieu sûr"
+        }
+        return "Photo prise par le livreur"
     }
 
     static func looksLikeFalsePositive(_ candidate: String) -> Bool {

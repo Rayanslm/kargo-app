@@ -169,15 +169,30 @@ struct GmailImportPreviewSheet: View {
 
     @ViewBuilder
     private func badgesMetadonnees(_ item: GmailParcelDTO) -> some View {
+        let hasPhotoPOD = (item.pod_photo_url?.isEmpty == false)
+            || (item.pod_photo_data_base64?.isEmpty == false)
+            || (item.pod_portal_url?.isEmpty == false)
         let hasMeta = item.pickup_code != nil
             || item.pickup_location != nil
             || item.pickup_deadline != nil
             || item.delivery_window != nil
             || item.stops_remaining != nil
             || item.live_tracking_url != nil
+            || hasPhotoPOD
 
         if hasMeta {
             HStack(spacing: 8) {
+                if hasPhotoPOD {
+                    Label(
+                        (item.pod_photo_data_base64 != nil || item.pod_photo_url != nil) ? "Photo livreur" : "Lien preuve",
+                        systemImage: "camera.fill"
+                    )
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(KargoPalette.emeraude)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                }
                 if let pin = item.pickup_code, !pin.isEmpty {
                     Label("PIN \(pin)", systemImage: "lock.open.fill")
                         .font(.caption2.monospaced().weight(.semibold))

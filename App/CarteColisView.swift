@@ -7,7 +7,6 @@ struct CarteColisView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Paysage iPhone : carrousel compact pour garder un maximum de carte visible.
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
     private var estIPad: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
     private var estCaptureCarteCI: Bool {
@@ -15,8 +14,9 @@ struct CarteColisView: View {
         guard let i = args.firstIndex(of: "--screenshot-tab"), i + 1 < args.count else { return false }
         return args[i + 1] == "carte"
     }
-    private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 320 : 360) }
-    private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 92 : (estIPad ? 118 : nil) }
+    private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 330 : 368) }
+    private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 96 : (estIPad ? 124 : nil) }
+
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 46.8, longitude: 2.4),
@@ -37,110 +37,118 @@ struct CarteColisView: View {
         return geolocalises.first { $0.id == selectionId }
     }
 
+    private var indexSelectionne: Int {
+        guard let id = selectionId, let idx = geolocalises.firstIndex(where: { $0.id == id }) else { return 0 }
+        return idx
+    }
+
     var body: some View {
         NavigationStack {
-                Map(position: $position, scope: carteScope) {
-                    ForEach(geolocalises) { c in
-                        let route = c.itineraire
-                        let isSelected = selectionId == nil || selectionId == c.id
-                        if route.count >= 2 {
-                            MapPolyline(coordinates: route)
-                                .stroke(
-                                    c.statut.couleur.opacity(isSelected ? 0.92 : 0.28),
-                                    style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round, dash: [8, 6])
-                                )
-                        }
-                        // Étapes intermédiaires
-                        if selectionId == c.id && route.count >= 2 {
-                            ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                                if idx < route.count - 1 {
-                                    Annotation("", coordinate: pt) {
-                                        Circle()
-                                            .fill(Color.accentColor)
-                                            .frame(width: 11, height: 11)
-                                            .overlay(Circle().stroke(.white, lineWidth: 2))
-                                    }
+            Map(position: $position, scope: carteScope) {
+                ForEach(geolocalises) { c in
+                    let route = c.itineraire
+                    let isSelected = selectionId == nil || selectionId == c.id
+                    if route.count >= 2 {
+                        MapPolyline(coordinates: route)
+                            .stroke(
+                                c.statut.couleur.opacity(isSelected ? 0.92 : 0.28),
+                                style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round, dash: [8, 6])
+                            )
+                    }
+
+                    if selectionId == c.id && route.count >= 2 {
+                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
+                            if idx < route.count - 1 {
+                                Annotation("", coordinate: pt) {
+                                    Circle()
+                                        .fill(Color.accentColor)
+                                        .frame(width: 11, height: 11)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2))
                                 }
-                            }
-                        }
-                        // Marqueur actuel (ou point relais précis)
-                        if let coord = c.coordonneeActuelle {
-                            let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
-                            Annotation("", coordinate: coord, anchor: .center) {
-                                Button {
-                                    KargoHaptics.selection()
-                                    selectionId = c.id
-                                    centrerPrecisement(c)
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        ZStack {
-                                            if selectionId == c.id && !reduceMotion && !KargoAnim.estEnTestUI {
-                                                HaloPulse(couleur: c.statut.couleur)
-                                            }
-                                            Circle()
-                                                .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
-                                                .frame(width: 28, height: 28)
-                                                .overlay(Circle().stroke(.white, lineWidth: 2))
-                                                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
-                                            Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
-                                                .font(.caption2.weight(.bold))
-                                                .foregroundStyle(.white)
-                                        }
-                                        .scaleEffect(selectionId == c.id ? 1.16 : 1.0)
-                                    }
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(.circle)
-                                    .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.30, extraBounce: 0.06), value: selectionId)
-                                    .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        // Marqueur GPS réel du livreur (uniquement si fourni par le transporteur)
-                        if let drvCoord = c.suiviLivreur?.coordonnee {
-                            Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
-                                Button {
-                                    KargoHaptics.selection()
-                                    selectionId = c.id
-                                    withAnimation(.snappy) {
-                                        position = .region(MKCoordinateRegion(
-                                            center: drvCoord,
-                                            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
-                                        ))
-                                    }
-                                } label: {
-                                    ZStack {
-                                        if !reduceMotion && !KargoAnim.estEnTestUI {
-                                            HaloPulse(couleur: KargoPalette.emeraude)
-                                        }
-                                        Circle()
-                                            .fill(KargoPalette.emeraude)
-                                            .frame(width: 30, height: 30)
-                                            .overlay(Circle().stroke(.white, lineWidth: 2))
-                                            .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
-                                        Image(systemName: "box.truck.fill")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(.white)
-                                    }
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(.circle)
-                                }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
+
+                    if let coord = c.coordonneeActuelle {
+                        let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
+                        Annotation("", coordinate: coord, anchor: .center) {
+                            Button {
+                                KargoHaptics.selection()
+                                selectionId = c.id
+                                centrerPrecisement(c)
+                            } label: {
+                                ZStack {
+                                    if selectionId == c.id && !reduceMotion && !KargoAnim.estEnTestUI {
+                                        HaloPulse(couleur: c.statut.couleur)
+                                    }
+                                    Circle()
+                                        .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                                        .frame(width: 30, height: 30)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .scaleEffect(selectionId == c.id ? 1.18 : 1.0)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.circle)
+                                .animation(KargoAnim.interaction(reduceMotion), value: selectionId)
+                                .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if let drvCoord = c.suiviLivreur?.coordonnee {
+                        Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
+                            Button {
+                                KargoHaptics.selection()
+                                selectionId = c.id
+                                withAnimation(.snappy) {
+                                    position = .region(MKCoordinateRegion(
+                                        center: drvCoord,
+                                        span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                                    ))
+                                }
+                            } label: {
+                                ZStack {
+                                    if !reduceMotion && !KargoAnim.estEnTestUI {
+                                        HaloPulse(couleur: KargoPalette.emeraude)
+                                    }
+                                    Circle()
+                                        .fill(KargoPalette.emeraude)
+                                        .frame(width: 32, height: 32)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                                        .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+                                    Image(systemName: "box.truck.fill")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.circle)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
-                .mapStyle(.standard(elevation: .realistic))
-                // Aucun contrôle MapKit flottant : sous iOS 26, avec .ignoresSafeArea(edges: .top),
-                // ils se plaçaient sous la barre d'état / la barre de navigation.
-                .mapControls { MapCompass().mapControlVisibility(.hidden) }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    panneauBas
-                        .padding(.bottom, 8)
+            }
+            .mapStyle(.standard(elevation: .realistic))
+            .mapControls { MapCompass().mapControlVisibility(.hidden) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                panneauBas
+                    .padding(.bottom, 8)
+            }
+            .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .topLeading) {
+                if !geolocalises.isEmpty {
+                    hudSuperieurGauche
+                        .padding(.top, 8)
+                        .padding(.leading, 16)
                 }
-                .ignoresSafeArea(edges: .top)
+            }
             .overlay(alignment: .topTrailing) {
-                VStack(alignment: .trailing, spacing: 12) {
+                VStack(alignment: .trailing, spacing: 10) {
                     if !geolocalises.isEmpty {
                         GlassEffectContainer(spacing: 8) {
                             VStack(spacing: 8) {
@@ -181,24 +189,83 @@ struct CarteColisView: View {
         }
     }
 
+    // MARK: - HUD supérieur gauche Liquid Glass
+
+    private var hudSuperieurGauche: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(KargoPalette.emeraude)
+                .frame(width: 8, height: 8)
+            Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.primary)
+            if geolocalises.count > 1, selectionId != nil {
+                Text("· \(indexSelectionne + 1)/\(geolocalises.count)")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
+        .kargoGlassCapsule(interactive: false)
+    }
+
+    // MARK: - Panneau bas & Carrousel flottant
+
     @ViewBuilder
     private var panneauBas: some View {
-            if geolocalises.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "map")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("Aucun colis géolocalisé")
-                        .font(.headline)
-                    Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+        if geolocalises.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "map")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                Text("Aucun colis géolocalisé")
+                    .font(.headline)
+                Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(20)
+            .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+            .padding()
+        } else {
+            VStack(spacing: 8) {
+                if geolocalises.count > 1 && !estPaysageCompact {
+                    HStack(spacing: 6) {
+                        Button {
+                            naviguerCarrousel(delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.caption2.weight(.bold))
+                                .frame(width: 28, height: 28)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Colis précédent sur la carte")
+
+                        Text("\(indexSelectionne + 1) / \(geolocalises.count)")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.primary)
+                            .contentTransition(.numericText(value: Double(indexSelectionne + 1)))
+                            .frame(minWidth: 38)
+
+                        Button {
+                            naviguerCarrousel(delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                                .frame(width: 28, height: 28)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Colis suivant sur la carte")
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .kargoGlassCapsule(interactive: true)
                 }
-                .padding(20)
-                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
-                .padding()
-            } else {
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
@@ -218,13 +285,23 @@ struct CarteColisView: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
                 .contentMargins(.horizontal, 16, for: .scrollContent)
-                .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82), value: selectionId)
+                .animation(KargoAnim.layout(reduceMotion), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
                     KargoHaptics.selection()
                     centrerTrajet(c)
                 }
             }
+        }
+    }
+
+    private func naviguerCarrousel(delta: Int) {
+        guard !geolocalises.isEmpty else { return }
+        KargoHaptics.selection()
+        let next = (indexSelectionne + delta + geolocalises.count) % geolocalises.count
+        withAnimation(KargoAnim.interaction(reduceMotion)) {
+            selectionId = geolocalises[next].id
+        }
     }
 
     private func centrerPrecisement(_ c: Colis) {
@@ -277,137 +354,148 @@ struct CarteColisView: View {
 
     @ViewBuilder
     private func carteCarrousel(_ c: Colis) -> some View {
-                                    let estActif = selectionId == c.id
-                                    let estRelaisPrecis = c.coordonneePointRelais != nil
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: estRelaisPrecis && c.aUnCodeRetrait ? "lock.open.fill" : c.transporteur.symbole)
-                                                .foregroundStyle(.white)
-                                                .frame(width: 30, height: 30)
-                                                .background(c.statut.couleur, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(c.nom)
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
-                                                    .font(.caption2.monospacedDigit())
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                            }
-                                            Spacer(minLength: 4)
-                                            if estRelaisPrecis {
-                                                Image(systemName: "mappin.circle.fill")
-                                                    .font(.caption)
-                                                    .foregroundStyle(Color.accentColor)
-                                            }
-                                            if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
-                                                Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
-                                                    .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(KargoPalette.emeraude)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
-                                                    .background(KargoPalette.emeraude.opacity(0.16), in: .capsule)
-                                            }
-                                            if estActif {
-                                                Image(systemName: "chevron.right")
-                                                    .font(.footnote)
-                                                    .foregroundStyle(.tertiary)
-                                                    .accessibilityHidden(true)
-                                            }
-                                        }
-                                        if !estPaysageCompact {
-                                        ProgressView(value: min(max(c.progression, 0.05), 1.0))
-                                            .tint(c.statut.couleur)
-                                        HStack(spacing: 8) {
-                                            Text(c.lieuExactAffiche)
-                                                .font(.caption2.weight(.medium))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                                .truncationMode(.tail)
-                                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                            if estActif, let coord = c.coordonneeActuelle,
-                                               let dist = locationManager.distanceFormatee(vers: coord) {
-                                                Label(dist, systemImage: "location.fill")
-                                                    .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(Color.accentColor)
-                                                    .lineLimit(1)
-                                                    .fixedSize(horizontal: true, vertical: false)
-                                            }
-                                            if let eta = c.compteAReboursETA {
-                                                Text(eta)
-                                                    .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(c.statut.couleur)
-                                                    .lineLimit(1)
-                                                    .fixedSize(horizontal: true, vertical: false)
-                                                    .layoutPriority(1)
-                                            }
-                                        }
-                                        }
-                                        if estActif && !estPaysageCompact && !estIPad {
-                                            HStack(spacing: 8) {
-                                                Button {
-                                                    centrerPrecisement(c)
-                                                } label: {
-                                                    Label("Zoom", systemImage: "scope")
-                                                        .font(.caption.weight(.semibold))
-                                                        .lineLimit(1)
-                                                }
-                                                .buttonStyle(.bordered)
-                                                .controlSize(.small)
-                                                .fixedSize(horizontal: true, vertical: false)
+        let estActif = selectionId == c.id
+        let estRelaisPrecis = c.coordonneePointRelais != nil
+        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statut.couleur)
 
-                                                Menu {
-                                                    Button {
-                                                        ouvrirDansPlans(c, mode: .pied)
-                                                    } label: {
-                                                        Label("À pied", systemImage: "figure.walk")
-                                                    }
-                                                    Button {
-                                                        ouvrirDansPlans(c, mode: .voiture)
-                                                    } label: {
-                                                        Label("En voiture", systemImage: "car.fill")
-                                                    }
-                                                } label: {
-                                                    Label("Plans", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                                                        .font(.caption.weight(.semibold))
-                                                        .lineLimit(1)
-                                                }
-                                                .buttonStyle(.bordered)
-                                                .controlSize(.small)
-                                                .fixedSize(horizontal: true, vertical: false)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 11) {
+                KargoCarrierMonogram(
+                    transporteur: c.transporteur,
+                    couleurAccent: couleurTransporteur,
+                    taille: 38,
+                    estLive: c.statut == .outForDelivery
+                )
 
-                                                Button {
-                                                    ouvrirDetailId = c.id
-                                                } label: {
-                                                    Label("Fiche", systemImage: "arrow.right.circle.fill")
-                                                        .font(.caption.weight(.semibold))
-                                                        .lineLimit(1)
-                                                        .frame(maxWidth: .infinity)
-                                                }
-                                                .buttonStyle(.borderedProminent)
-                                                .controlSize(.small)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(estPaysageCompact ? 10 : 14)
-                                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
-                                    .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                                            .strokeBorder(estActif ? Color.accentColor : Color.clear, lineWidth: 2)
-                                    )
-                                    .onTapGesture {
-                                        KargoHaptics.selection()
-                                        if estActif {
-                                            ouvrirDetailId = c.id
-                                        } else {
-                                            selectionId = c.id
-                                        }
-                                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.nom)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                if c.photoTransporteur?.aContenu == true {
+                    Image(systemName: "camera.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(KargoPalette.emeraude)
+                        .padding(6)
+                        .background(KargoPalette.emeraude.opacity(0.14), in: .circle)
+                }
+                if estRelaisPrecis {
+                    Image(systemName: "mappin.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
+                if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
+                    Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(KargoPalette.emeraude)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(KargoPalette.emeraude.opacity(0.16), in: .capsule)
+                }
+            }
+
+            if !estPaysageCompact {
+                KargoMiniRail(progression: c.progression, couleur: c.statut.couleur)
+
+                HStack(spacing: 8) {
+                    Text(c.lieuExactAffiche)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                    if estActif, let coord = c.coordonneeActuelle,
+                       let dist = locationManager.distanceFormatee(vers: coord) {
+                        Label(dist, systemImage: "location.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    if let eta = c.compteAReboursETA {
+                        Text(eta)
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(c.statut.couleur)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                    }
+                }
+            }
+
+            if estActif && !estPaysageCompact && !estIPad {
+                HStack(spacing: 8) {
+                    Button {
+                        centrerPrecisement(c)
+                    } label: {
+                        Label("Zoom", systemImage: "scope")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Menu {
+                        Button {
+                            ouvrirDansPlans(c, mode: .pied)
+                        } label: {
+                            Label("À pied", systemImage: "figure.walk")
+                        }
+                        Button {
+                            ouvrirDansPlans(c, mode: .voiture)
+                        } label: {
+                            Label("En voiture", systemImage: "car.fill")
+                        }
+                    } label: {
+                        Label("Plans", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Button {
+                        ouvrirDetailId = c.id
+                    } label: {
+                        Label("Fiche", systemImage: "arrow.right.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(estPaysageCompact ? 11 : 15)
+        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
+        .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                .strokeBorder(estActif ? Color.accentColor : Color.clear, lineWidth: 1.8)
+        )
+        .onTapGesture {
+            KargoHaptics.selection()
+            if estActif {
+                ouvrirDetailId = c.id
+            } else {
+                selectionId = c.id
+            }
+        }
     }
 
     private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {
@@ -439,7 +527,6 @@ struct CarteColisView: View {
     }
 }
 
-
 /// Anneau fin unique qui pulse derrière le pin sélectionné (désactivé si Réduire les animations).
 private struct HaloPulse: View {
     let couleur: Color
@@ -447,7 +534,7 @@ private struct HaloPulse: View {
     var body: some View {
         Circle()
             .stroke(couleur.opacity(0.45), lineWidth: 1.5)
-            .frame(width: 28, height: 28)
+            .frame(width: 30, height: 30)
             .scaleEffect(anime ? 1.9 : 1.0)
             .opacity(anime ? 0.0 : 0.55)
             .allowsHitTesting(false)

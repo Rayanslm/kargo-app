@@ -104,8 +104,10 @@ struct RacineView: View {
         case "detail":
             onglet = 0
             try? await Task.sleep(for: .milliseconds(800))
-            if let premier = store.colisActifs.first ?? store.colis.first {
-                store.colisSelectionnePourDetail = premier.id
+            if let prioritaire = store.colisActifs.first(where: { $0.photoTransporteur?.aContenu == true || $0.aUnCodeRetrait })
+                ?? store.colisActifs.first
+                ?? store.colis.first {
+                store.colisSelectionnePourDetail = prioritaire.id
             }
         default: onglet = 0
         }

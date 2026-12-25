@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Kargo
 
 final class KargoTests: XCTestCase {
@@ -206,5 +207,130 @@ final class KargoTests: XCTestCase {
         store.supprimerDemos(silencieux: true)
         XCTAssertEqual(store.colis.count, avant)
         XCTAssertFalse(store.aDesDemos)
+    }
+
+    // MARK: - 8. Photos de preuve de livraison transporteur (POD)
+
+    func testFiltrageURLsPhotoLivraisonRejetteLogosEtPixels() {
+        // Vraie photo POD acceptée
+        XCTAssertTrue(DirectTrackingEngine.estURLPhotoLivraisonValide("https://cdn.chronopost.fr/pod/2026/XY123456789FR-delivery-photo.jpg"))
+        XCTAssertTrue(DirectTrackingEngine.estURLPhotoLivraisonValide("https://assets.dpd.fr/proof-of-delivery/photo_88291.webp?sig=abc123"))
+
+        // Logos, icônes, tracking pixels et schémas non-HTTP rejetés
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("https://www.chronopost.fr/assets/logo-chronopost.png"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("https://cdn.carrier.com/icons/facebook-icon.png"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("https://track.sendgrid.net/wf/open?upn=pixel1x1"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("https://example.com/spacer.gif"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("https://example.com/banner-promo.svg"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide("javascript:alert(1)"))
+        XCTAssertFalse(DirectTrackingEngine.estURLPhotoLivraisonValide(""))
+    }
+
+    func testExtractionPODDepuisJSONTransporteur() {
+        let payload: [String: Any] = [
+            "tracking": [
+                "status": "Delivered",
+                "proofOfDelivery": [
+                    "photoUrl": "https://cdn.ups.com/pod/1Z999AA10123456784_porch.jpg",
+                    "portalUrl": "https://www.ups.com/track?tracknum=1Z999AA10123456784",
+                    "location": "Déposé devant la porte d'entrée"
+                ]
+            ]
+        ]
+        let res = DirectTrackingEngine.extrairePreuvePhotoDepuisJSON(payload, source: "UPS")
+        XCTAssertEqual(res.photoURL, "https://cdn.ups.com/pod/1Z999AA10123456784_porch.jpg")
+        XCTAssertEqual(res.portalURL, "https://www.ups.com/track?tracknum=1Z999AA10123456784")
+        XCTAssertNotNil(res.caption)
+    }
+
+    func testExtractionPODDepuisEmailHTMLFiltreLogoEtPixel() {
+        let html = """
+        <html><body>
+          <img src="https://cdn.dhl.com/brand/logo-dhl.png" width="140" height="32" alt="DHL Logo" />
+          <img src="https://track.dhl.com/open/pixel.gif" width="1" height="1" />
+          <p>Votre colis DHL a été livré devant votre porte d'entrée.</p>
+          <img src="https://pod-images.dhl.com/deliveries/2026/proof_of_delivery_99123.jpg" width="640" height="480" alt="Photo de livraison" />
+          <a href="https://www.dhl.com/fr-fr/home/tracking/pod.html?id=99123">Voir la preuve de livraison officielle</a>
+        </body></html>
+        """
+        let plain = "Votre colis DHL a été livré devant votre porte d'entrée."
+        let links = ["https://www.dhl.com/fr-fr/home/tracking/pod.html?id=99123"]
+        let pod = GmailEmailParser.extractDeliveryPhoto(htmlBody: html, plainText: plain, links: links)
+        XCTAssertEqual(pod.photoURL, "https://pod-images.dhl.com/deliveries/2026/proof_of_delivery_99123.jpg")
+        XCTAssertNotNil(pod.portalURL)
+        XCTAssertNotNil(pod.caption)
+    }
+
+    func testValidationEtCacheLocalPhotoPOD() {
+        // Rejette une image minuscule (pixel / icône 24x24)
+        let tinyRenderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+        let tinyData = tinyRenderer.pngData { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        XCTAssertFalse(PreuveDepotStorage.estPhotoLivraisonValide(tinyData), "Une icône 24x24 doit être rejetée")
+
+        // Accepte et met en cache hors-ligne une photo de livraison valide (420x320)
+        let photoRenderer = UIGraphicsImageRenderer(size: CGSize(width: 420, height: 320))
+        let photoData = photoRenderer.jpegData(withCompressionQuality: 0.85) { ctx in
+            UIColor.systemTeal.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 420, height: 320))
+        }
+        XCTAssertTrue(PreuveDepotStorage.estPhotoLivraisonValide(photoData))
+
+        let testId = UUID()
+        let nomFichier = PreuveDepotStorage.sauvegarderPhotoTransporteur(data: photoData, colisId: testId)
+        XCTAssertNotNil(nomFichier)
+        XCTAssertTrue(PreuveDepotStorage.existe(nomFichier: nomFichier))
+        XCTAssertNotNil(PreuveDepotStorage.charger(nomFichier: nomFichier))
+        PreuveDepotStorage.supprimer(nomFichier: nomFichier)
+        XCTAssertFalse(PreuveDepotStorage.existe(nomFichier: nomFichier))
+    }
+
+    func testRetrocompatibilitePODEtConfidentialiteWidgets() throws {
+        let pod = PreuvePhotoTransporteur(
+            fichierLocal: "pod_secret_123.jpg",
+            urlDistante: "https://cdn.chronopost.fr/pod/secret.jpg",
+            urlPortailOfficiel: "https://www.chronopost.fr/tracking",
+            source: "Chronopost",
+            dateCapture: Date(),
+            legende: "Déposé en boîte aux lettres"
+        )
+        let colis = Colis(
+            numeroSuivi: "XY123456789FR",
+            nom: "Casque Studio",
+            marchand: "Apple",
+            transporteurId: "chronopost",
+            statut: .delivered,
+            progression: 1.0,
+            lieuActuel: "Paris 11e",
+            etapes: [],
+            photoTransporteur: pod
+        )
+
+        // Aller-retour sauvegarde portable v2 préserve photoTransporteur
+        let backupData = try CloudSyncService.creerSauvegardePortable(colis: [colis], tombstones: [:], inclurePreuves: false)
+        let decoded = try CloudSyncService.decoderSauvegardePortable(backupData)
+        XCTAssertEqual(decoded.parcels.first?.photoTransporteur?.fichierLocal, "pod_secret_123.jpg")
+        XCTAssertEqual(decoded.parcels.first?.photoTransporteur?.source, "Chronopost")
+        XCTAssertEqual(decoded.parcels.first?.typePreuveAffiche, .photoTransporteur)
+
+        // Confidentialité absolue : WidgetSnapshot ne doit jamais exposer d'URL ou de fichier photo de livraison
+        let widgetItem = WidgetColisItem(
+            id: colis.id.uuidString,
+            nom: colis.nom,
+            transporteur: colis.transporteur.nom,
+            symbole: colis.transporteur.symbole,
+            statutRaw: colis.statut.rawValue,
+            statutLibelle: colis.statut.libelle,
+            progression: colis.progression,
+            lieu: colis.lieuActuel,
+            eta: colis.etaTexte ?? "Livré"
+        )
+        let snap = WidgetSnapshot(misAJour: Date(), nbActifs: 0, nbEnLivraison: 0, nbLivres: 1, items: [widgetItem])
+        let snapJSON = String(data: try JSONEncoder().encode(snap), encoding: .utf8) ?? ""
+        XCTAssertFalse(snapJSON.contains("pod_secret_123.jpg"), "Aucune photo POD ne doit fuiter dans WidgetSnapshot")
+        XCTAssertFalse(snapJSON.contains("cdn.chronopost.fr/pod"), "Aucune URL POD ne doit fuiter dans WidgetSnapshot")
+        XCTAssertFalse(snapJSON.lowercased().contains("photo"), "Aucun champ photo ne doit exister dans WidgetSnapshot")
     }
 }

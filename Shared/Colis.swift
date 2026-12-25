@@ -150,6 +150,7 @@ struct EtapeColis: Identifiable, Codable, Hashable {
 
 enum TypePreuveColis: String, Codable, CaseIterable, Hashable, Identifiable {
     case photoPersonnelle = "photo_personnelle"
+    case photoTransporteur = "photo_transporteur"
     case evenementTransporteur = "evenement_transporteur"
     case documentOfficiel = "document_officiel"
 
@@ -158,6 +159,7 @@ enum TypePreuveColis: String, Codable, CaseIterable, Hashable, Identifiable {
     var libelle: String {
         switch self {
         case .photoPersonnelle: return "Photo personnelle"
+        case .photoTransporteur: return "Photo du transporteur"
         case .evenementTransporteur: return "Événement transporteur"
         case .documentOfficiel: return "Document officiel"
         }
@@ -166,9 +168,58 @@ enum TypePreuveColis: String, Codable, CaseIterable, Hashable, Identifiable {
     var symbole: String {
         switch self {
         case .photoPersonnelle: return "camera.fill"
+        case .photoTransporteur: return "camera.on.rectangle.fill"
         case .evenementTransporteur: return "checkmark.seal.fill"
         case .documentOfficiel: return "doc.text.fill"
         }
+    }
+
+    /// Catégories proposées pour une preuve ajoutée manuellement par l'utilisateur.
+    static var choixUtilisateur: [TypePreuveColis] {
+        [.photoPersonnelle, .documentOfficiel, .evenementTransporteur]
+    }
+}
+
+/// Photo de preuve de livraison (POD) prise par le transporteur (API transporteur, 17TRACK ou e-mail Gmail).
+/// Conservée séparément de la preuve personnelle (`preuveDepotFichier`) et jamais exposée dans les widgets ni Live Activities.
+struct PreuvePhotoTransporteur: Codable, Hashable {
+    var fichierLocal: String? = nil
+    var urlDistante: String? = nil
+    var urlPortailOfficiel: String? = nil
+    var source: String? = nil
+    var dateCapture: Date? = nil
+    var legende: String? = nil
+
+    var aFichierLocal: Bool {
+        !(fichierLocal?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    var urlImageValide: URL? {
+        guard let raw = urlDistante?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let parsed = URL(string: raw),
+              let scheme = parsed.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = parsed.host, !host.isEmpty else {
+            return nil
+        }
+        return parsed
+    }
+
+    var urlPortailValide: URL? {
+        guard let raw = urlPortailOfficiel?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let parsed = URL(string: raw),
+              let scheme = parsed.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = parsed.host, !host.isEmpty else {
+            return nil
+        }
+        return parsed
+    }
+
+    var aContenu: Bool {
+        aFichierLocal || urlImageValide != nil || urlPortailValide != nil
     }
 }
 
@@ -246,13 +297,14 @@ struct Colis: Identifiable, Codable, Hashable {
     var dateLivraison: Date? = nil
     var rappelRetractationActif: Bool = false
     var suiviLivreur: SuiviLivreur? = nil
+    var photoTransporteur: PreuvePhotoTransporteur? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
         case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
         case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
-        case estRetour, colisOrigineId, preuveDepotFichier, preuveType, dateLivraison, rappelRetractationActif, suiviLivreur
+        case estRetour, colisOrigineId, preuveDepotFichier, preuveType, dateLivraison, rappelRetractationActif, suiviLivreur, photoTransporteur
     }
 
     init(
@@ -288,7 +340,8 @@ struct Colis: Identifiable, Codable, Hashable {
         preuveType: TypePreuveColis? = nil,
         dateLivraison: Date? = nil,
         rappelRetractationActif: Bool = false,
-        suiviLivreur: SuiviLivreur? = nil
+        suiviLivreur: SuiviLivreur? = nil,
+        photoTransporteur: PreuvePhotoTransporteur? = nil
     ) {
         self.id = id
         self.numeroSuivi = numeroSuivi
@@ -323,6 +376,7 @@ struct Colis: Identifiable, Codable, Hashable {
         self.dateLivraison = dateLivraison
         self.rappelRetractationActif = rappelRetractationActif
         self.suiviLivreur = suiviLivreur
+        self.photoTransporteur = photoTransporteur
     }
 
     init(from decoder: Decoder) throws {
@@ -360,6 +414,7 @@ struct Colis: Identifiable, Codable, Hashable {
         dateLivraison = try c.decodeIfPresent(Date.self, forKey: .dateLivraison)
         rappelRetractationActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetractationActif) ?? false
         suiviLivreur = try c.decodeIfPresent(SuiviLivreur.self, forKey: .suiviLivreur)
+        photoTransporteur = try c.decodeIfPresent(PreuvePhotoTransporteur.self, forKey: .photoTransporteur)
     }
 
     var transporteur: Transporteur {

@@ -1,45 +1,85 @@
 import SwiftUI
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import UIKit
+
+// MARK: - Palette sémantique adaptative (clair / sombre)
 
 enum KargoPalette {
     static let cobalt = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.36, green: 0.56, blue: 1.00, alpha: 1)
-            : UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1)
+            ? UIColor(red: 0.36, green: 0.58, blue: 1.00, alpha: 1)
+            : UIColor(red: 0.10, green: 0.30, blue: 0.86, alpha: 1)
     })
 
     static let indigo = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.52, green: 0.54, blue: 1.00, alpha: 1)
-            : UIColor(red: 0.27, green: 0.28, blue: 0.78, alpha: 1)
+            ? UIColor(red: 0.54, green: 0.56, blue: 1.00, alpha: 1)
+            : UIColor(red: 0.28, green: 0.28, blue: 0.80, alpha: 1)
     })
 
     static let emeraude = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.20, green: 0.83, blue: 0.60, alpha: 1)
-            : UIColor(red: 0.04, green: 0.58, blue: 0.41, alpha: 1)
+            ? UIColor(red: 0.20, green: 0.85, blue: 0.62, alpha: 1)
+            : UIColor(red: 0.03, green: 0.56, blue: 0.40, alpha: 1)
     })
 
     static let ambre = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.98, green: 0.73, blue: 0.26, alpha: 1)
-            : UIColor(red: 0.82, green: 0.46, blue: 0.02, alpha: 1)
+            ? UIColor(red: 0.99, green: 0.75, blue: 0.28, alpha: 1)
+            : UIColor(red: 0.80, green: 0.44, blue: 0.02, alpha: 1)
     })
 
     static let cyan = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.28, green: 0.78, blue: 0.98, alpha: 1)
-            : UIColor(red: 0.02, green: 0.52, blue: 0.78, alpha: 1)
+            ? UIColor(red: 0.28, green: 0.80, blue: 0.99, alpha: 1)
+            : UIColor(red: 0.01, green: 0.50, blue: 0.76, alpha: 1)
     })
 
     static let carmin = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.99, green: 0.40, blue: 0.48, alpha: 1)
+            ? UIColor(red: 0.99, green: 0.42, blue: 0.50, alpha: 1)
             : UIColor(red: 0.80, green: 0.11, blue: 0.24, alpha: 1)
     })
 
     static let fondClair = Color(uiColor: .systemGroupedBackground)
+
+    static let surfaceCalme = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.11, green: 0.12, blue: 0.16, alpha: 0.92)
+            : UIColor.secondarySystemGroupedBackground
+    })
+
+    static let surfaceSubtile = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.06)
+            : UIColor.black.withAlphaComponent(0.035)
+    })
+
+    static let bordureSubtile = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor.white.withAlphaComponent(0.11)
+            : UIColor.black.withAlphaComponent(0.07)
+    })
+
+    static func couleurTransporteur(_ carrierId: String, fallback: Color = cobalt) -> Color {
+        switch carrierId.lowercased() {
+        case "chronopost": return cobalt
+        case "colissimo", "laposte": return ambre
+        case "mondialrelay": return Color(red: 0.62, green: 0.12, blue: 0.34)
+        case "cainiao", "aliexpress": return Color(red: 0.90, green: 0.36, blue: 0.10)
+        case "dhl", "dhlexpress": return Color(red: 0.84, green: 0.58, blue: 0.02)
+        case "ups": return Color(red: 0.45, green: 0.29, blue: 0.12)
+        case "fedex": return indigo
+        case "amazon", "swiship": return cyan
+        case "dpd", "gls": return carmin
+        case "relaiscolis", "colisprive", "shop2shop": return emeraude
+        default: return fallback
+        }
+    }
 }
 
+// MARK: - Apparence & Accent
 
 enum KargoApparence: String, CaseIterable, Identifiable {
     case systeme
@@ -91,41 +131,65 @@ enum KargoAccent: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Fond atmosphérique Liquid Glass
+
 struct KargoGlassBackground: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
             Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-            LinearGradient(
+
+            // Lueurs ambiantes très subtiles façon Apple Wallet / Flighty
+            RadialGradient(
                 colors: scheme == .dark
                     ? [
-                        Color(red: 0.05, green: 0.10, blue: 0.22).opacity(0.65),
+                        Color(red: 0.10, green: 0.22, blue: 0.52).opacity(0.42),
+                        Color(red: 0.05, green: 0.12, blue: 0.26).opacity(0.14),
                         Color.clear,
-                        Color(red: 0.04, green: 0.15, blue: 0.20).opacity(0.35),
                     ]
                     : [
-                        Color(red: 0.84, green: 0.91, blue: 1.00).opacity(0.75),
+                        Color(red: 0.78, green: 0.88, blue: 1.00).opacity(0.68),
+                        Color(red: 0.88, green: 0.94, blue: 1.00).opacity(0.24),
                         Color.clear,
-                        Color(red: 0.88, green: 0.96, blue: 0.95).opacity(0.45),
                     ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                center: .topLeading,
+                startRadius: 20,
+                endRadius: 460
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: scheme == .dark
+                    ? [
+                        Color(red: 0.04, green: 0.26, blue: 0.30).opacity(0.24),
+                        Color.clear,
+                    ]
+                    : [
+                        Color(red: 0.84, green: 0.96, blue: 0.94).opacity(0.48),
+                        Color.clear,
+                    ],
+                center: .bottomTrailing,
+                startRadius: 10,
+                endRadius: 380
             )
             .ignoresSafeArea()
         }
     }
 }
 
-/// Échelle unifiée des rayons continus Liquid Glass (3 niveaux).
+// MARK: - Échelle des rayons continus
+
 enum KargoRayon {
-    /// Blocs primaires : carte vedette, carte statut, mini-carte, point relais, historique.
+    /// Blocs primaires : carte vedette, carte statut, mini-carte, coffre-fort retrait, galerie POD, historique.
     static let primaire: CGFloat = 24
     /// Cartes de liste et blocs secondaires.
-    static let secondaire: CGFloat = 16
-    /// Icônes et tuiles internes.
-    static let tuile: CGFloat = 10
+    static let secondaire: CGFloat = 18
+    /// Icônes, monogrammes et tuiles internes.
+    static let tuile: CGFloat = 12
 }
+
+// MARK: - Surfaces hiérarchisées (HIG iOS 26 : contenu calme vs Liquid Glass interactif)
 
 private struct KargoSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -140,11 +204,48 @@ private struct KargoSurfaceModifier: ViewModifier {
         } else if reduceTransparency {
             content
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), lineWidth: 0.8))
+                .overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.18 : 0.11), lineWidth: 0.8))
         } else {
             content
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06), lineWidth: 0.6))
+                .background(KargoPalette.surfaceCalme, in: shape)
+                .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.65))
+                .shadow(
+                    color: colorScheme == .dark ? .clear : .black.opacity(0.045),
+                    radius: 10,
+                    y: 4
+                )
+        }
+    }
+}
+
+private struct KargoHeroSurfaceModifier: ViewModifier {
+    let tintColor: Color
+    let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if reduceTransparency {
+            content
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+                .overlay(shape.strokeBorder(tintColor.opacity(0.32), lineWidth: 1))
+        } else {
+            content
+                .background {
+                    ZStack {
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [tintColor.opacity(0.22), Color.clear]
+                                : [tintColor.opacity(0.11), Color.white.opacity(0.45)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                    .clipShape(shape)
+                }
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(shape.strokeBorder(tintColor.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 0.8))
         }
     }
 }
@@ -165,14 +266,19 @@ private struct KargoGlassCapsuleModifier: ViewModifier {
 }
 
 extension View {
-    /// Surface conforme HIG iOS 26 : matériau système sobre pour le contenu statique, Liquid Glass pour les contrôles interactifs.
+    /// Surface HIG iOS 26 : contenu statique calme ou Liquid Glass interactif pour les contrôles/HUD/carrousels.
     func kargoGlassCard(cornerRadius: CGFloat = KargoRayon.primaire, interactive: Bool = false) -> some View {
         self.modifier(KargoSurfaceModifier(cornerRadius: cornerRadius, interactive: interactive))
     }
 
-    /// Carte de contenu statique explicite (matériau système + contraste clair/sombre + Reduce Transparency).
+    /// Carte de contenu calme haute lisibilité (listes, fiches, stats).
     func kargoContentCard(cornerRadius: CGFloat = KargoRayon.primaire) -> some View {
         self.modifier(KargoSurfaceModifier(cornerRadius: cornerRadius, interactive: false))
+    }
+
+    /// Carte vedette Liquid Glass façon Boarding-Pass avec teinte sémantique discrète.
+    func kargoHeroCard(tint: Color, cornerRadius: CGFloat = KargoRayon.primaire) -> some View {
+        self.modifier(KargoHeroSurfaceModifier(tintColor: tint, cornerRadius: cornerRadius))
     }
 
     func kargoGlassCapsule(interactive: Bool = false) -> some View {
@@ -180,26 +286,144 @@ extension View {
     }
 }
 
-struct StatutBadge: View {
-    let statut: StatutColis
+// MARK: - Monogramme Transporteur
+
+struct KargoCarrierMonogram: View {
+    let transporteur: Transporteur
+    var couleurAccent: Color? = nil
+    var taille: CGFloat = 42
+    var estLive: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var couleur: Color {
+        couleurAccent ?? KargoPalette.couleurTransporteur(transporteur.id)
+    }
+
+    private var initiales: String {
+        switch transporteur.id.lowercased() {
+        case "chronopost": return "CP"
+        case "colissimo": return "CO"
+        case "laposte": return "LP"
+        case "mondialrelay": return "MR"
+        case "cainiao": return "CN"
+        case "dhl", "dhlexpress": return "DH"
+        case "ups": return "UP"
+        case "fedex": return "FX"
+        case "amazon", "swiship": return "AZ"
+        case "dpd": return "DP"
+        case "gls": return "GL"
+        case "relaiscolis": return "RC"
+        case "colisprive": return "PR"
+        case "postnl": return "NL"
+        case "bpost": return "BP"
+        case "royalmail": return "RM"
+        case "usps": return "US"
+        default:
+            let mots = transporteur.nom
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+            if mots.count >= 2 {
+                return String(mots[0].prefix(1) + mots[1].prefix(1)).uppercased()
+            }
+            return String((mots.first ?? transporteur.nom).prefix(2)).uppercased()
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: statut.symbole)
-                .font(.caption2.weight(.semibold))
-            Text(statut.libelle)
-                .font(.caption.weight(.semibold))
+        ZStack(alignment: .bottomTrailing) {
+            ZStack {
+                RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [couleur.opacity(0.22), couleur.opacity(0.11)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
+                    .strokeBorder(couleur.opacity(0.28), lineWidth: 0.8)
+
+                Text(initiales)
+                    .font(.system(size: taille * 0.36, weight: .bold, design: .rounded))
+                    .foregroundStyle(couleur)
+                    .tracking(-0.3)
+            }
+            .frame(width: taille, height: taille)
+
+            if estLive {
+                Circle()
+                    .fill(KargoPalette.emeraude)
+                    .frame(width: max(10, taille * 0.24), height: max(10, taille * 0.24))
+                    .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+                    .offset(x: 2, y: 2)
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !KargoAnim.estEnTestUI)
+            }
         }
-        .foregroundStyle(statut.couleur)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(statut.couleur.opacity(0.14), in: .capsule)
+        .accessibilityHidden(true)
     }
 }
 
-/// Courbes d'animation Kargo (spec Design UI v1.0.27).
+// MARK: - Séparateur perforé Boarding-Pass (Apple Wallet / Flighty)
+
+struct BoardingPassDivider: View {
+    var couleur: Color = .primary.opacity(0.16)
+    var margeHorizontale: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let y = geo.size.height / 2
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 10, y: y))
+                    path.addLine(to: CGPoint(x: max(10, w - 10), y: y))
+                }
+                .stroke(couleur, style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 5]))
+
+                HStack {
+                    Circle()
+                        .fill(Color(uiColor: .systemGroupedBackground))
+                        .frame(width: 14, height: 14)
+                        .offset(x: -7 - margeHorizontale)
+                    Spacer()
+                    Circle()
+                        .fill(Color(uiColor: .systemGroupedBackground))
+                        .frame(width: 14, height: 14)
+                        .offset(x: 7 + margeHorizontale)
+                }
+            }
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Badge statut raffiné
+
+struct StatutBadge: View {
+    let statut: StatutColis
+    var compact: Bool = false
+
+    var body: some View {
+        HStack(spacing: compact ? 4 : 5) {
+            Image(systemName: statut.symbole)
+                .font((compact ? Font.system(size: 10, weight: .bold) : Font.caption2.weight(.bold)))
+            Text(statut.libelle)
+                .font((compact ? Font.caption2 : Font.caption).weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(statut.couleur)
+        .padding(.horizontal, compact ? 8 : 10)
+        .padding(.vertical, compact ? 4 : 5)
+        .background(statut.couleur.opacity(0.14), in: .capsule)
+        .overlay(Capsule().strokeBorder(statut.couleur.opacity(0.20), lineWidth: 0.5))
+    }
+}
+
+// MARK: - Courbes d'animation Kargo
+
 enum KargoAnim {
-    /// Vrai pendant XCUITest : coupe uniquement les animations en boucle infinie (sinon l'app n'atteint jamais l'inactivité).
+    /// Vrai pendant XCUITest : coupe uniquement les animations en boucle infinie.
     static let estEnTestUI: Bool = ProcessInfo.processInfo.arguments.contains("--ui-testing") || ProcessInfo.processInfo.arguments.contains("--uitest")
     static func interaction(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28, extraBounce: 0.04) }
     static func layout(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86) }
@@ -238,6 +462,96 @@ struct ApparitionCascade: ViewModifier {
     }
 }
 
+// MARK: - Rails de progression & itinéraire
+
+struct KargoMiniRail: View {
+    let progression: Double
+    let couleur: Color
+
+    private var p: Double {
+        guard progression.isFinite else { return 0.06 }
+        return min(max(progression, 0.06), 1.0)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.09))
+                    .frame(height: 4.5)
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.accentColor.opacity(0.85), couleur],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: max(12, w * p), height: 4.5)
+                Circle()
+                    .fill(couleur)
+                    .frame(width: 8.5, height: 8.5)
+                    .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
+                    .offset(x: max(0, min(w - 8.5, w * p - 4.25)))
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 10)
+    }
+}
+
+struct KargoRouteRail: View {
+    let colis: Colis
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var affichee: Double = 0
+
+    private let etapes: [StatutColis] = [.ordered, .shipped, .inTransit, .outForDelivery, .delivered]
+
+    private var origineLabel: String {
+        let firstPlace = colis.etapes.min(by: { $0.date < $1.date })?.lieu.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !firstPlace.isEmpty { return firstPlace }
+        return colis.marchand.isEmpty ? "Expédition" : colis.marchand
+    }
+
+    private var destinationLabel: String {
+        if let relais = colis.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines), !relais.isEmpty {
+            return relais.components(separatedBy: ",").first ?? relais
+        }
+        let actuel = colis.lieuExactAffiche.trimmingCharacters(in: .whitespacesAndNewlines)
+        return actuel.isEmpty ? "Destination" : actuel
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.65))
+                        .frame(width: 6, height: 6)
+                    Text(origineLabel)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    Text(destinationLabel)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: colis.estEnPointRelais ? "lock.open.fill" : "mappin.circle.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(colis.statut.couleur)
+                }
+            }
+
+            BarreEtapes(statut: colis.statut, progression: colis.progression)
+        }
+        .onAppear { affichee = colis.progression }
+    }
+}
+
 struct BarreEtapes: View {
     let statut: StatutColis
     let progression: Double
@@ -250,7 +564,7 @@ struct BarreEtapes: View {
         VStack(spacing: 8) {
             GeometryReader { geo in
                 let w = geo.size.width
-                let p = min(max(affichee, 0.06), 1.0)
+                let p = min(max(affichee.isFinite ? affichee : 0.06, 0.06), 1.0)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.primary.opacity(0.10))
@@ -263,12 +577,19 @@ struct BarreEtapes: View {
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: w * p, height: 6)
+                        .frame(width: max(14, w * p), height: 6)
+                    Circle()
+                        .fill(statut.couleur)
+                        .frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+                        .shadow(color: statut.couleur.opacity(0.35), radius: 3, y: 1)
+                        .offset(x: max(0, min(w - 11, w * p - 5.5)))
                 }
+                .frame(maxHeight: .infinity)
             }
-            .frame(height: 6)
-            .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = progression } }
-            .onChange(of: progression) { _, v in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) { affichee = v } }
+            .frame(height: 12)
+            .onAppear { withAnimation(reduceMotion || KargoAnim.estEnTestUI ? nil : .easeOut(duration: 0.55)) { affichee = progression } }
+            .onChange(of: progression) { _, v in withAnimation(reduceMotion || KargoAnim.estEnTestUI ? nil : .easeOut(duration: 0.55)) { affichee = v } }
 
             HStack(spacing: 4) {
                 ForEach(Array(etapes.enumerated()), id: \.offset) { idx, st in
@@ -284,5 +605,190 @@ struct BarreEtapes: View {
             .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - QR Code CoreImage haute netteté réutilisable
+
+struct KargoQRCodeView: View {
+    let valeur: String
+    var taille: CGFloat = 88
+
+    private static let ciContext = CIContext()
+
+    private var imageQR: UIImage? {
+        let propre = valeur.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !propre.isEmpty, let data = propre.data(using: .utf8) else { return nil }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = data
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        guard let cg = Self.ciContext.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    var body: some View {
+        Group {
+            if let img = imageQR {
+                Image(uiImage: img)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(6)
+                    .frame(width: taille, height: taille)
+                    .background(Color.white, in: .rect(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.6)
+                    )
+            } else {
+                Image(systemName: "qrcode")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: taille, height: taille)
+            }
+        }
+        .accessibilityLabel("QR code de retrait")
+    }
+}
+
+// MARK: - Visionneuse plein écran zoomable (POD Transporteur & Preuve personnelle)
+
+struct PreuvePhotoZoomSheet: View {
+    let image: UIImage
+    let titre: String
+    var sousTitre: String? = nil
+    var legende: String? = nil
+    var urlPortailOfficiel: URL? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1.0
+    @State private var baseScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    @State private var afficherPortail = false
+
+    private var imageTransferable: Image {
+        Image(uiImage: image)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnifyGesture()
+                            .onChanged { value in
+                                let proposed = baseScale * value.magnification
+                                scale = min(max(proposed, 1.0), 4.5)
+                            }
+                            .onEnded { _ in
+                                baseScale = scale
+                                if scale <= 1.02 {
+                                    withAnimation(.snappy) {
+                                        scale = 1.0
+                                        baseScale = 1.0
+                                        offset = .zero
+                                        lastOffset = .zero
+                                    }
+                                }
+                            }
+                    )
+                    .simultaneousGesture(
+                        DragGesture()
+                            .onChanged { value in
+                                guard scale > 1.05 else { return }
+                                offset = CGSize(
+                                    width: lastOffset.width + value.translation.width,
+                                    height: lastOffset.height + value.translation.height
+                                )
+                            }
+                            .onEnded { _ in
+                                lastOffset = offset
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        withAnimation(.snappy(duration: 0.28)) {
+                            if scale > 1.2 {
+                                scale = 1.0
+                                baseScale = 1.0
+                                offset = .zero
+                                lastOffset = .zero
+                            } else {
+                                scale = 2.4
+                                baseScale = 2.4
+                            }
+                        }
+                    }
+                    .padding(12)
+
+                if (sousTitre != nil && !(sousTitre?.isEmpty ?? true)) || (legende != nil && !(legende?.isEmpty ?? true)) || urlPortailOfficiel != nil {
+                    VStack {
+                        Spacer()
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                if let sousTitre, !sousTitre.isEmpty {
+                                    Text(sousTitre)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                }
+                                if let legende, !legende.isEmpty {
+                                    Text(legende)
+                                        .font(.caption2)
+                                        .foregroundStyle(.white.opacity(0.72))
+                                        .lineLimit(2)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if urlPortailOfficiel != nil {
+                                Button {
+                                    afficherPortail = true
+                                } label: {
+                                    Label("Portail", systemImage: "safari")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(.white.opacity(0.18), in: .capsule)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                        .environment(\.colorScheme, .dark)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                    }
+                }
+            }
+            .navigationTitle(titre)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Fermer") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: imageTransferable, preview: SharePreview(titre, image: imageTransferable)) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+            }
+            .sheet(isPresented: $afficherPortail) {
+                if let url = urlPortailOfficiel {
+                    SafariView(url: url).ignoresSafeArea()
+                }
+            }
+        }
     }
 }

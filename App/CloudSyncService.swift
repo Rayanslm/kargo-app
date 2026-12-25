@@ -88,6 +88,10 @@ actor CloudSyncService {
                    let data = PreuveDepotStorage.lireData(nomFichier: nom) {
                     proofs[nom] = data.base64EncodedString()
                 }
+                if let podNom = c.photoTransporteur?.fichierLocal, !podNom.isEmpty,
+                   let data = PreuveDepotStorage.lireData(nomFichier: podNom) {
+                    proofs[podNom] = data.base64EncodedString()
+                }
             }
         }
         let bundle = KargoBackupBundle(
