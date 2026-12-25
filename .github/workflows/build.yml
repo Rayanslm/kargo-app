@@ -31,18 +31,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 27.2+
+      - name: Choisir la dernière version de Xcode (27.3+)
         run: |
           ls -d /Applications/Xcode*.app
-          if [ -d "/Applications/Xcode_27.2.app" ]; then
-            XCODE="/Applications/Xcode_27.2.app"
-          else
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
-            if [ -z "$XCODE" ]; then
-              XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
-            fi
-          fi
+          XCODE=$(python3 - <<'PY'
+          import glob, re
+          apps = glob.glob("/Applications/Xcode_27*.app")
+          def key(p):
+              m = re.search(r"Xcode_(\d+)\.(\d+)(?:\.(\d+))?", p)
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
+              # À version égale, préférer la finale (.app) à RC / Release_Candidate / beta
+              is_beta = 1 if re.search(r"beta", p, re.I) else 0
+              is_rc = 1 if re.search(r"rc|release_candidate", p, re.I) else 0
+              return (ver, -is_beta, -is_rc, p)
+          apps.sort(key=key)
+          print(apps[-1] if apps else "")
+          PY
+          )
           if [ -n "$XCODE" ]; then
+            echo "Selected Xcode: $XCODE"
             sudo xcode-select -s "$XCODE"
           fi
           xcodebuild -version
@@ -180,18 +187,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Choisir Xcode 27.2+
+      - name: Choisir la dernière version de Xcode (27.3+)
         run: |
           ls -d /Applications/Xcode*.app
-          if [ -d "/Applications/Xcode_27.2.app" ]; then
-            XCODE="/Applications/Xcode_27.2.app"
-          else
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -Ev 'beta|RC' | sort -V | tail -1 || true)
-            if [ -z "$XCODE" ]; then
-              XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
-            fi
-          fi
+          XCODE=$(python3 - <<'PY'
+          import glob, re
+          apps = glob.glob("/Applications/Xcode_27*.app")
+          def key(p):
+              m = re.search(r"Xcode_(\d+)\.(\d+)(?:\.(\d+))?", p)
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
+              is_beta = 1 if re.search(r"beta", p, re.I) else 0
+              is_rc = 1 if re.search(r"rc|release_candidate", p, re.I) else 0
+              return (ver, -is_beta, -is_rc, p)
+          apps.sort(key=key)
+          print(apps[-1] if apps else "")
+          PY
+          )
           if [ -n "$XCODE" ]; then
+            echo "Selected Xcode: $XCODE"
             sudo xcode-select -s "$XCODE"
           fi
           xcodebuild -version
