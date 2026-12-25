@@ -80,17 +80,25 @@ struct ArchivesView: View {
                                     NavigationLink {
                                         ColisDetailView(colisId: item.id)
                                     } label: {
-                                        HStack(spacing: 14) {
+                                        HStack(alignment: .top, spacing: 12) {
                                             KargoCarrierMonogram(
                                                 transporteur: item.transporteur,
                                                 couleurAccent: KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.statut.couleur),
                                                 taille: 42
                                             )
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(item.nom)
-                                                    .font(.body.weight(.semibold))
-                                                    .foregroundStyle(.primary)
-                                                    .lineLimit(1)
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack(alignment: .top, spacing: 8) {
+                                                    Text(item.nom)
+                                                        .font(.body.weight(.semibold))
+                                                        .foregroundStyle(.primary)
+                                                        .lineLimit(2)
+                                                        .fixedSize(horizontal: false, vertical: true)
+                                                        .multilineTextAlignment(.leading)
+                                                        .layoutPriority(1)
+                                                    Spacer(minLength: 4)
+                                                    StatutBadge(statut: item.statut, compact: true)
+                                                        .fixedSize(horizontal: true, vertical: false)
+                                                }
                                                 Text("\(item.transporteur.nom) · \(item.marchand)")
                                                     .font(.caption)
                                                     .foregroundStyle(.secondary)
@@ -103,12 +111,11 @@ struct ArchivesView: View {
                                                     if item.photoTransporteur?.aContenu == true {
                                                         Label("Photo", systemImage: "camera.fill")
                                                             .font(.caption2.weight(.semibold))
-                                                            .foregroundStyle(KargoPalette.emeraude)
+                                                            .foregroundStyle(.secondary)
+                                                            .fixedSize(horizontal: true, vertical: false)
                                                     }
                                                 }
                                             }
-                                            Spacer()
-                                            StatutBadge(statut: item.statut, compact: true)
                                         }
                                         .padding(14)
                                         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
@@ -157,7 +164,7 @@ struct ArchivesView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    .contentMargins(.bottom, 28, for: .scrollContent)
+                    .kargoMargeBasTabBar()
                 }
             }
             .navigationTitle("Archives")

@@ -6,75 +6,104 @@ import UIKit
 // MARK: - Palette sémantique adaptative (clair / sombre)
 
 enum KargoPalette {
+    // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
+    static let fond = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1)
+            : UIColor(red: 0.96, green: 0.96, blue: 0.97, alpha: 1)
+    })
+
+    static let encre = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.97, green: 0.97, blue: 0.98, alpha: 1)
+            : UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 1)
+    })
+
+    static let encreInverse = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1)
+            : UIColor(red: 0.99, green: 0.99, blue: 1.00, alpha: 1)
+    })
+
+    static let graphite = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.62, green: 0.63, blue: 0.67, alpha: 1)
+            : UIColor(red: 0.36, green: 0.37, blue: 0.42, alpha: 1)
+    })
+
+    // Accents sobres désaturés (uniquement sur micro-indicateurs ou choix explicite)
     static let cobalt = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.36, green: 0.58, blue: 1.00, alpha: 1)
-            : UIColor(red: 0.10, green: 0.30, blue: 0.86, alpha: 1)
+            ? UIColor(red: 0.44, green: 0.60, blue: 0.92, alpha: 1)
+            : UIColor(red: 0.16, green: 0.32, blue: 0.66, alpha: 1)
     })
 
     static let indigo = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.54, green: 0.56, blue: 1.00, alpha: 1)
-            : UIColor(red: 0.28, green: 0.28, blue: 0.80, alpha: 1)
+            ? UIColor(red: 0.56, green: 0.58, blue: 0.86, alpha: 1)
+            : UIColor(red: 0.32, green: 0.34, blue: 0.62, alpha: 1)
     })
 
     static let emeraude = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.20, green: 0.85, blue: 0.62, alpha: 1)
-            : UIColor(red: 0.03, green: 0.56, blue: 0.40, alpha: 1)
+            ? UIColor(red: 0.25, green: 0.78, blue: 0.57, alpha: 1)
+            : UIColor(red: 0.09, green: 0.54, blue: 0.38, alpha: 1)
     })
 
     static let ambre = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.99, green: 0.75, blue: 0.28, alpha: 1)
-            : UIColor(red: 0.80, green: 0.44, blue: 0.02, alpha: 1)
+            ? UIColor(red: 0.92, green: 0.71, blue: 0.34, alpha: 1)
+            : UIColor(red: 0.70, green: 0.45, blue: 0.10, alpha: 1)
     })
 
     static let cyan = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.28, green: 0.80, blue: 0.99, alpha: 1)
-            : UIColor(red: 0.01, green: 0.50, blue: 0.76, alpha: 1)
+            ? UIColor(red: 0.42, green: 0.72, blue: 0.86, alpha: 1)
+            : UIColor(red: 0.14, green: 0.46, blue: 0.62, alpha: 1)
     })
 
     static let carmin = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.99, green: 0.42, blue: 0.50, alpha: 1)
-            : UIColor(red: 0.80, green: 0.11, blue: 0.24, alpha: 1)
+            ? UIColor(red: 0.92, green: 0.38, blue: 0.44, alpha: 1)
+            : UIColor(red: 0.76, green: 0.17, blue: 0.25, alpha: 1)
     })
 
-    static let fondClair = Color(uiColor: .systemGroupedBackground)
+    static let fondClair = fond
 
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.11, green: 0.12, blue: 0.16, alpha: 0.92)
-            : UIColor.secondarySystemGroupedBackground
+            ? UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1)
+            : UIColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 1)
     })
 
     static let surfaceSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.06)
-            : UIColor.black.withAlphaComponent(0.035)
+            ? UIColor.white.withAlphaComponent(0.075)
+            : UIColor.black.withAlphaComponent(0.045)
     })
 
     static let bordureSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.11)
-            : UIColor.black.withAlphaComponent(0.07)
+            ? UIColor.white.withAlphaComponent(0.10)
+            : UIColor.black.withAlphaComponent(0.075)
     })
 
-    static func couleurTransporteur(_ carrierId: String, fallback: Color = cobalt) -> Color {
-        switch carrierId.lowercased() {
-        case "chronopost": return cobalt
-        case "colissimo", "laposte": return ambre
-        case "mondialrelay": return Color(red: 0.62, green: 0.12, blue: 0.34)
-        case "cainiao", "aliexpress": return Color(red: 0.90, green: 0.36, blue: 0.10)
-        case "dhl", "dhlexpress": return Color(red: 0.84, green: 0.58, blue: 0.02)
-        case "ups": return Color(red: 0.45, green: 0.29, blue: 0.12)
-        case "fedex": return indigo
-        case "amazon", "swiship": return cyan
-        case "dpd", "gls": return carmin
-        case "relaiscolis", "colisprive", "shop2shop": return emeraude
-        default: return fallback
+    /// Palette sobre unifiée : les monogrammes transporteurs restent monochromes et architecturaux.
+    static func couleurTransporteur(_ carrierId: String, fallback: Color = encre) -> Color {
+        _ = carrierId
+        _ = fallback
+        return encre
+    }
+
+    /// Point sémantique minimaliste pour les statuts qui exigent un signal visuel.
+    static func pointStatut(_ statut: StatutColis) -> Color {
+        switch statut {
+        case .outForDelivery, .delivered:
+            return emeraude
+        case .exception:
+            return carmin
+        case .ordered, .shipped, .inTransit:
+            return graphite
         }
     }
 }
@@ -107,13 +136,14 @@ enum KargoApparence: String, CaseIterable, Identifiable {
 }
 
 enum KargoAccent: String, CaseIterable, Identifiable {
-    case cobalt, indigo, emeraude, ocean
+    case monochrome, cobalt, indigo, emeraude, ocean
 
     static let key = "kargo_accent_v1"
     var id: String { rawValue }
 
     var nom: String {
         switch self {
+        case .monochrome: return "Sobre (Monochrome)"
         case .cobalt: return "Cobalt"
         case .indigo: return "Indigo"
         case .emeraude: return "Émeraude"
@@ -123,6 +153,7 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 
     var couleur: Color {
         switch self {
+        case .monochrome: return KargoPalette.encre
         case .cobalt: return KargoPalette.cobalt
         case .indigo: return KargoPalette.indigo
         case .emeraude: return KargoPalette.emeraude
@@ -138,40 +169,14 @@ struct KargoGlassBackground: View {
 
     var body: some View {
         ZStack {
-            Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+            KargoPalette.fond.ignoresSafeArea()
 
-            // Lueurs ambiantes très subtiles façon Apple Wallet / Flighty
-            RadialGradient(
+            LinearGradient(
                 colors: scheme == .dark
-                    ? [
-                        Color(red: 0.10, green: 0.22, blue: 0.52).opacity(0.42),
-                        Color(red: 0.05, green: 0.12, blue: 0.26).opacity(0.14),
-                        Color.clear,
-                    ]
-                    : [
-                        Color(red: 0.78, green: 0.88, blue: 1.00).opacity(0.68),
-                        Color(red: 0.88, green: 0.94, blue: 1.00).opacity(0.24),
-                        Color.clear,
-                    ],
-                center: .topLeading,
-                startRadius: 20,
-                endRadius: 460
-            )
-            .ignoresSafeArea()
-
-            RadialGradient(
-                colors: scheme == .dark
-                    ? [
-                        Color(red: 0.04, green: 0.26, blue: 0.30).opacity(0.24),
-                        Color.clear,
-                    ]
-                    : [
-                        Color(red: 0.84, green: 0.96, blue: 0.94).opacity(0.48),
-                        Color.clear,
-                    ],
-                center: .bottomTrailing,
-                startRadius: 10,
-                endRadius: 380
+                    ? [Color.white.opacity(0.025), Color.clear]
+                    : [Color.black.opacity(0.015), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
             )
             .ignoresSafeArea()
         }
@@ -187,6 +192,13 @@ enum KargoRayon {
     static let secondaire: CGFloat = 18
     /// Icônes, monogrammes et tuiles internes.
     static let tuile: CGFloat = 12
+}
+
+// MARK: - Mise en page partagée (réserve sous Tab Bar flottante iOS 26)
+
+enum KargoLayout {
+    /// Réserve inférieure uniforme au-dessus de la Tab Bar flottante Liquid Glass iOS 26.
+    static let margeBasTabBar: CGFloat = 44
 }
 
 // MARK: - Surfaces hiérarchisées (HIG iOS 26 : contenu calme vs Liquid Glass interactif)
@@ -229,23 +241,17 @@ private struct KargoHeroSurfaceModifier: ViewModifier {
         if reduceTransparency {
             content
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
-                .overlay(shape.strokeBorder(tintColor.opacity(0.32), lineWidth: 1))
+                .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 1))
         } else {
             content
-                .background {
-                    ZStack {
-                        LinearGradient(
-                            colors: colorScheme == .dark
-                                ? [tintColor.opacity(0.22), Color.clear]
-                                : [tintColor.opacity(0.11), Color.white.opacity(0.45)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    }
-                    .clipShape(shape)
-                }
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(shape.strokeBorder(tintColor.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 0.8))
+                .background(KargoPalette.surfaceCalme.opacity(colorScheme == .dark ? 0.82 : 0.90), in: shape)
+                .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                .shadow(
+                    color: colorScheme == .dark ? .clear : .black.opacity(0.04),
+                    radius: 10,
+                    y: 4
+                )
         }
     }
 }
@@ -283,6 +289,13 @@ extension View {
 
     func kargoGlassCapsule(interactive: Bool = false) -> some View {
         self.modifier(KargoGlassCapsuleModifier(interactive: interactive))
+    }
+
+    /// Applique une réserve inférieure uniforme et un fondu doux sous la Tab Bar flottante iOS 26.
+    func kargoMargeBasTabBar() -> some View {
+        self
+            .contentMargins(.bottom, KargoLayout.margeBasTabBar, for: .scrollContent)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
     }
 }
 
@@ -333,19 +346,13 @@ struct KargoCarrierMonogram: View {
         ZStack(alignment: .bottomTrailing) {
             ZStack {
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [couleur.opacity(0.22), couleur.opacity(0.11)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(KargoPalette.surfaceSubtile)
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .strokeBorder(couleur.opacity(0.28), lineWidth: 0.8)
+                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
 
                 Text(initiales)
                     .font(.system(size: taille * 0.36, weight: .bold, design: .rounded))
-                    .foregroundStyle(couleur)
+                    .foregroundStyle(KargoPalette.encre)
                     .tracking(-0.3)
             }
             .frame(width: taille, height: taille)
@@ -353,7 +360,7 @@ struct KargoCarrierMonogram: View {
             if estLive {
                 Circle()
                     .fill(KargoPalette.emeraude)
-                    .frame(width: max(10, taille * 0.24), height: max(10, taille * 0.24))
+                    .frame(width: max(9, taille * 0.22), height: max(9, taille * 0.22))
                     .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
                     .offset(x: 2, y: 2)
                     .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !KargoAnim.estEnTestUI)
@@ -367,33 +374,37 @@ struct KargoCarrierMonogram: View {
 
 struct BoardingPassDivider: View {
     var couleur: Color = .primary.opacity(0.16)
-    var margeHorizontale: CGFloat = 0
+    var margeHorizontale: CGFloat = 18
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let y = geo.size.height / 2
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: 10, y: y))
-                    path.addLine(to: CGPoint(x: max(10, w - 10), y: y))
-                }
-                .stroke(couleur, style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 5]))
+        HStack(spacing: 8) {
+            Circle()
+                .fill(couleur.opacity(0.75))
+                .frame(width: 4, height: 4)
 
-                HStack {
-                    Circle()
-                        .fill(Color(uiColor: .systemGroupedBackground))
-                        .frame(width: 14, height: 14)
-                        .offset(x: -7 - margeHorizontale)
-                    Spacer()
-                    Circle()
-                        .fill(Color(uiColor: .systemGroupedBackground))
-                        .frame(width: 14, height: 14)
-                        .offset(x: 7 + margeHorizontale)
+            GeometryReader { geo in
+                let y = geo.size.height / 2
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: max(0, geo.size.width), y: y))
                 }
+                .stroke(
+                    LinearGradient(
+                        colors: [couleur.opacity(0.35), couleur, couleur, couleur.opacity(0.35)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 5])
+                )
             }
+            .frame(height: 6)
+
+            Circle()
+                .fill(couleur.opacity(0.75))
+                .frame(width: 4, height: 4)
         }
-        .frame(height: 14)
+        .padding(.horizontal, margeHorizontale)
+        .frame(height: 8)
         .accessibilityHidden(true)
     }
 }
@@ -404,19 +415,24 @@ struct StatutBadge: View {
     let statut: StatutColis
     var compact: Bool = false
 
+    private var couleurPoint: Color {
+        KargoPalette.pointStatut(statut)
+    }
+
     var body: some View {
-        HStack(spacing: compact ? 4 : 5) {
-            Image(systemName: statut.symbole)
-                .font((compact ? Font.system(size: 10, weight: .bold) : Font.caption2.weight(.bold)))
+        HStack(spacing: compact ? 5 : 6) {
+            Circle()
+                .fill(couleurPoint)
+                .frame(width: compact ? 5.5 : 6.5, height: compact ? 5.5 : 6.5)
             Text(statut.libelle)
-                .font((compact ? Font.caption2 : Font.caption).weight(.semibold))
+                .font((compact ? Font.caption2 : Font.caption).weight(.medium))
                 .lineLimit(1)
         }
-        .foregroundStyle(statut.couleur)
+        .foregroundStyle(.primary)
         .padding(.horizontal, compact ? 8 : 10)
         .padding(.vertical, compact ? 4 : 5)
-        .background(statut.couleur.opacity(0.14), in: .capsule)
-        .overlay(Capsule().strokeBorder(statut.couleur.opacity(0.20), lineWidth: 0.5))
+        .background(KargoPalette.surfaceSubtile, in: .capsule)
+        .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.6))
     }
 }
 
@@ -478,22 +494,16 @@ struct KargoMiniRail: View {
             let w = geo.size.width
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.09))
-                    .frame(height: 4.5)
+                    .fill(Color.primary.opacity(0.10))
+                    .frame(height: 3)
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.accentColor.opacity(0.85), couleur],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: max(12, w * p), height: 4.5)
+                    .fill(KargoPalette.encre.opacity(0.85))
+                    .frame(width: max(10, w * p), height: 3)
                 Circle()
-                    .fill(couleur)
-                    .frame(width: 8.5, height: 8.5)
+                    .fill(KargoPalette.encre)
+                    .frame(width: 7.5, height: 7.5)
                     .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
-                    .offset(x: max(0, min(w - 8.5, w * p - 4.25)))
+                    .offset(x: max(0, min(w - 7.5, w * p - 3.75)))
             }
             .frame(maxHeight: .infinity)
         }
@@ -527,12 +537,13 @@ struct KargoRouteRail: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(Color.accentColor.opacity(0.65))
+                        .fill(Color.secondary.opacity(0.55))
                         .frame(width: 6, height: 6)
                     Text(origineLabel)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
@@ -540,10 +551,12 @@ struct KargoRouteRail: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Image(systemName: colis.estEnPointRelais ? "lock.open.fill" : "mappin.circle.fill")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(colis.statut.couleur)
+                        .foregroundStyle(KargoPalette.pointStatut(colis.statut))
                 }
+                .layoutPriority(1)
             }
 
             BarreEtapes(statut: colis.statut, progression: colis.progression)
@@ -561,6 +574,7 @@ struct BarreEtapes: View {
     private let etapes: [StatutColis] = [.ordered, .shipped, .inTransit, .outForDelivery, .delivered]
 
     var body: some View {
+        let fillColor: Color = statut == .exception ? KargoPalette.carmin : KargoPalette.encre
         VStack(spacing: 8) {
             GeometryReader { geo in
                 let w = geo.size.width
@@ -568,22 +582,15 @@ struct BarreEtapes: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.primary.opacity(0.10))
-                        .frame(height: 6)
+                        .frame(height: 4.5)
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.accentColor, statut.couleur],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(14, w * p), height: 6)
+                        .fill(fillColor.opacity(0.90))
+                        .frame(width: max(12, w * p), height: 4.5)
                     Circle()
-                        .fill(statut.couleur)
-                        .frame(width: 11, height: 11)
+                        .fill(fillColor)
+                        .frame(width: 10, height: 10)
                         .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
-                        .shadow(color: statut.couleur.opacity(0.35), radius: 3, y: 1)
-                        .offset(x: max(0, min(w - 11, w * p - 5.5)))
+                        .offset(x: max(0, min(w - 10, w * p - 5)))
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -596,7 +603,7 @@ struct BarreEtapes: View {
                     let align: Alignment = idx == 0 ? .leading : (idx == etapes.count - 1 ? .trailing : .center)
                     Text(st.libelleCourt)
                         .font(.caption2.weight(idx <= statut.etapeIndex ? .semibold : .regular))
-                        .foregroundStyle(idx <= statut.etapeIndex ? statut.couleur : .secondary)
+                        .foregroundStyle(idx <= statut.etapeIndex ? Color.primary : Color.secondary.opacity(0.75))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                         .frame(maxWidth: .infinity, alignment: align)

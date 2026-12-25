@@ -7,7 +7,7 @@ struct GmailConnectView: View {
     private enum ModeConnexion: String, CaseIterable, Identifiable {
         case direct = "Direct"
         case oauth = "OAuth"
-        case manuel = "Coller / Raccourci"
+        case manuel = "Raccourci"
 
         var id: String { rawValue }
     }
@@ -115,6 +115,7 @@ struct GmailConnectView: View {
                 }
             }
         }
+        .kargoMargeBasTabBar()
         .navigationTitle("Gmail")
         .navigationBarTitleDisplayMode(.inline)
         .task {

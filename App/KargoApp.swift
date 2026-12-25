@@ -107,17 +107,30 @@ struct KargoApp: App {
     @UIApplicationDelegateAdaptor(KargoAppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.cobalt.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
     @State private var afficherOnboarding = false
 
     private var accent: KargoAccent {
-        KargoAccent(rawValue: accentRaw) ?? .cobalt
+        KargoAccent(rawValue: accentRaw) ?? .monochrome
     }
 
     private var apparence: KargoApparence {
         KargoApparence(rawValue: apparenceRaw) ?? .systeme
+    }
+
+    /// Flag interne uniquement utilisé par KargoUITests pour valider Clair et Sombre en CI.
+    private var colorSchemeEffectif: ColorScheme? {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--force-appearance"), i + 1 < args.count {
+            switch args[i + 1].lowercased() {
+            case "dark", "sombre": return .dark
+            case "light", "clair": return .light
+            default: break
+            }
+        }
+        return apparence.colorScheme
     }
 
     static func planifierRefreshArrierePlan() {
@@ -131,11 +144,11 @@ struct KargoApp: App {
             RacineView()
                 .environment(store)
                 .tint(accent.couleur)
-                .preferredColorScheme(apparence.colorScheme)
+                .preferredColorScheme(colorSchemeEffectif)
                 .fullScreenCover(isPresented: $afficherOnboarding) {
                     OnboardingView()
                         .tint(accent.couleur)
-                        .preferredColorScheme(apparence.colorScheme)
+                        .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {
                     KargoShortcutsProvider.updateAppShortcutParameters()

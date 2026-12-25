@@ -89,7 +89,7 @@ struct StatsView: View {
                             Text("APERÇU DE VOS LIVRAISONS")
                                 .font(.caption2.weight(.bold))
                                 .tracking(0.6)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.secondary)
                             Text("\(tousColis.count) colis suivis")
                                 .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
                             Text("\(nbActifs) en route · \(nbAvecPhotoPOD) preuve\(nbAvecPhotoPOD > 1 ? "s" : "") photo transporteur")
@@ -101,9 +101,9 @@ struct StatsView: View {
                             Circle()
                                 .stroke(Color.primary.opacity(0.08), lineWidth: 7)
                             Circle()
-                                .trim(from: 0, to: min(max(Double(tauxLivraison) / 100.0, 0.05), 1.0))
+                                .trim(from: 0, to: tauxLivraison == 0 ? 0.0 : min(max(Double(tauxLivraison) / 100.0, 0.04), 1.0))
                                 .stroke(
-                                    LinearGradient(colors: [Color.accentColor, KargoPalette.emeraude], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    KargoPalette.encre,
                                     style: StrokeStyle(lineWidth: 7, lineCap: .round)
                                 )
                                 .rotationEffect(.degrees(-90))
@@ -117,15 +117,15 @@ struct StatsView: View {
 
                     // Grille KPI 2×2
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        statCard(titre: "En cours", valeur: "\(nbActifs)", icone: "box.truck.fill", couleur: KargoPalette.ambre)
+                        statCard(titre: "En cours", valeur: "\(nbActifs)", icone: "box.truck.fill", couleur: KargoPalette.encre)
                         statCard(titre: "Livrés", valeur: "\(nbLivres)", icone: "checkmark.seal.fill", couleur: KargoPalette.emeraude)
                         statCard(
                             titre: "Délai moyen",
                             valeur: delaiMoyenJours.map { String(format: "%.1f j", $0) } ?? "—",
                             icone: "clock.fill",
-                            couleur: KargoPalette.cyan
+                            couleur: KargoPalette.encre
                         )
-                        statCard(titre: "Photos POD", valeur: "\(nbAvecPhotoPOD)", icone: "camera.fill", couleur: KargoPalette.indigo)
+                        statCard(titre: "Photos POD", valeur: "\(nbAvecPhotoPOD)", icone: "camera.fill", couleur: KargoPalette.encre)
                     }
 
                     // Graphique mensuel
@@ -153,7 +153,7 @@ struct StatsView: View {
                                 )
                                 .foregroundStyle(
                                     LinearGradient(
-                                        colors: [Color.accentColor, KargoPalette.indigo],
+                                        colors: [KargoPalette.encre.opacity(0.55), KargoPalette.encre.opacity(0.92)],
                                         startPoint: .bottom,
                                         endPoint: .top
                                     )
@@ -213,6 +213,7 @@ struct StatsView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
+            .kargoMargeBasTabBar()
         }
         .navigationTitle("Statistiques")
         .navigationBarTitleDisplayMode(.inline)
@@ -222,7 +223,7 @@ struct StatsView: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(couleur.opacity(0.14))
+                    .fill(KargoPalette.surfaceSubtile)
                     .frame(width: 34, height: 34)
                 Image(systemName: icone)
                     .font(.subheadline.weight(.semibold))

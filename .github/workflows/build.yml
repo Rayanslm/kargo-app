@@ -8,6 +8,12 @@ on:
       - 'verify/**'
       - 'release/**'
   workflow_dispatch:
+    inputs:
+      previews_only:
+        description: "Générer uniquement les aperçus Xcode Simulator (sans build Release ni publication)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -19,6 +25,7 @@ concurrency:
 jobs:
   build:
     name: Compiler IPA (Release)
+    if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
@@ -94,6 +101,7 @@ jobs:
 
   unit-tests:
     name: Tests unitaires (KargoTests)
+    if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
@@ -183,7 +191,7 @@ jobs:
   publish:
     name: Publier sur SideStore (main uniquement)
     needs: [build, unit-tests]
-    if: github.ref == 'refs/heads/main'
+    if: "github.ref == 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -189,11 +189,10 @@ struct ColisDetailView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .contentMargins(.bottom, 32, for: .scrollContent)
+        .kargoMargeBasTabBar()
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbarBackground(.bar, for: .navigationBar)
         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
-        .background(KargoGlassBackground())
         .navigationTitle(c.transporteur.nom)
         .refreshable {
             KargoHaptics.impact(.light)
@@ -349,15 +348,18 @@ struct ColisDetailView: View {
         Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
             if route.count >= 2 {
                 MapPolyline(coordinates: route)
-                    .stroke(c.statut.couleur, style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round, dash: [8, 6]))
+                    .stroke(
+                        (c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre).opacity(0.85),
+                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round, dash: [6, 5])
+                    )
             }
             ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
                 if idx < route.count - 1 {
                     Annotation("", coordinate: pt) {
                         Circle()
-                            .fill(Color.accentColor.opacity(0.9))
-                            .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(.white, lineWidth: 2))
+                            .fill(KargoPalette.encre.opacity(0.82))
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.8))
                     }
                 }
             }
@@ -365,15 +367,15 @@ struct ColisDetailView: View {
                 Annotation("", coordinate: colisCoord, anchor: .bottom) {
                     ZStack {
                         Circle()
-                            .fill(c.statut.couleur.opacity(0.24))
+                            .fill(KargoPalette.encre.opacity(0.18))
                             .frame(width: 48, height: 48)
                         Circle()
-                            .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                            .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .frame(width: 32, height: 32)
-                            .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.5))
                         Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
                     }
                 }
             }
@@ -394,7 +396,7 @@ struct ColisDetailView: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: .realistic))
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted))
         .frame(height: 224)
         .clipShape(.rect(cornerRadius: KargoRayon.primaire, style: .continuous))
         .overlay(
@@ -465,19 +467,26 @@ struct ColisDetailView: View {
                     taille: 46,
                     estLive: c.statut == .outForDelivery
                 )
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(c.marchand.isEmpty || c.marchand.lowercased() == c.transporteur.nom.lowercased() ? c.transporteur.nom : "\(c.transporteur.nom) · \(c.marchand)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .layoutPriority(1)
+                        Spacer(minLength: 4)
+                        StatutBadge(statut: c.statut, compact: true)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
                     Text(c.nom)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
-                    Text("\(c.transporteur.nom) · \(c.marchand)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                StatutBadge(statut: c.statut, compact: true)
             }
 
-            BoardingPassDivider(couleur: couleurTransporteur.opacity(0.22))
+            BoardingPassDivider(couleur: couleurTransporteur.opacity(0.26), margeHorizontale: 0)
 
             KargoRouteRail(colis: c)
 
@@ -720,7 +729,7 @@ struct ColisDetailView: View {
             HStack {
                 Label("Preuves de livraison", systemImage: "camera.viewfinder")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(KargoPalette.emeraude)
+                    .foregroundStyle(.primary)
                 Spacer()
                 if pod?.aFichierLocal == true {
                     Label("Hors-ligne", systemImage: "checkmark.circle.fill")
@@ -728,7 +737,7 @@ struct ColisDetailView: View {
                         .foregroundStyle(KargoPalette.emeraude)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                 }
             }
 
@@ -737,7 +746,7 @@ struct ColisDetailView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "camera.fill")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(KargoPalette.emeraude)
+                        .foregroundStyle(.secondary)
                     Text("Photo du transporteur")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -879,8 +888,10 @@ struct ColisDetailView: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.caption.weight(.semibold))
+                                .foregroundStyle(KargoPalette.carmin)
                                 .frame(width: 32, height: 32)
                         }
+                        .buttonStyle(.plain)
                         .kargoGlassCapsule(interactive: true)
                         .accessibilityLabel("Supprimer la photo du transporteur")
                     }
@@ -894,7 +905,7 @@ struct ColisDetailView: View {
                 HStack(spacing: 8) {
                     Label("Ma preuve personnelle", systemImage: "doc.text.image")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KargoPalette.indigo)
+                        .foregroundStyle(.primary)
                     Spacer()
                     Picker("Type de preuve", selection: $typePreuveSelectionne) {
                         ForEach(TypePreuveColis.choixUtilisateur) { t in
@@ -935,8 +946,10 @@ struct ColisDetailView: View {
                             preuveImage = nil
                         } label: {
                             Image(systemName: "trash")
+                                .foregroundStyle(KargoPalette.carmin)
                                 .frame(width: 34, height: 34)
                         }
+                        .buttonStyle(.plain)
                         .kargoGlassCapsule(interactive: true)
                         .accessibilityLabel("Supprimer la preuve personnelle")
                     }

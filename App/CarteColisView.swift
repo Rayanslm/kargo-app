@@ -49,10 +49,11 @@ struct CarteColisView: View {
                     let route = c.itineraire
                     let isSelected = selectionId == nil || selectionId == c.id
                     if route.count >= 2 {
+                        let couleurRoute = c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre
                         MapPolyline(coordinates: route)
                             .stroke(
-                                c.statut.couleur.opacity(isSelected ? 0.92 : 0.28),
-                                style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round, dash: [8, 6])
+                                couleurRoute.opacity(isSelected ? 0.86 : 0.26),
+                                style: StrokeStyle(lineWidth: isSelected ? 3.0 : 1.8, lineCap: .round, lineJoin: .round, dash: [6, 5])
                             )
                     }
 
@@ -61,9 +62,9 @@ struct CarteColisView: View {
                             if idx < route.count - 1 {
                                 Annotation("", coordinate: pt) {
                                     Circle()
-                                        .fill(Color.accentColor)
-                                        .frame(width: 11, height: 11)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                                        .fill(KargoPalette.encre.opacity(0.8))
+                                        .frame(width: 9, height: 9)
+                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.8))
                                 }
                             }
                         }
@@ -79,16 +80,16 @@ struct CarteColisView: View {
                             } label: {
                                 ZStack {
                                     if selectionId == c.id && !reduceMotion && !KargoAnim.estEnTestUI {
-                                        HaloPulse(couleur: c.statut.couleur)
+                                        HaloPulse(couleur: KargoPalette.encre)
                                     }
                                     Circle()
-                                        .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                                        .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
                                         .frame(width: 30, height: 30)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
                                 }
                                 .scaleEffect(selectionId == c.id ? 1.18 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -133,11 +134,11 @@ struct CarteColisView: View {
                     }
                 }
             }
-            .mapStyle(.standard(elevation: .realistic))
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 10)
             }
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .topLeading) {
@@ -377,28 +378,29 @@ struct CarteColisView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                .layoutPriority(1)
 
                 Spacer(minLength: 4)
 
                 if c.photoTransporteur?.aContenu == true {
                     Image(systemName: "camera.fill")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(KargoPalette.emeraude)
+                        .foregroundStyle(.secondary)
                         .padding(6)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .circle)
+                        .background(KargoPalette.surfaceSubtile, in: .circle)
                 }
                 if estRelaisPrecis {
                     Image(systemName: "mappin.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.secondary)
                 }
                 if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
                     Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(KargoPalette.emeraude.opacity(0.16), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                 }
             }
 
@@ -473,20 +475,20 @@ struct CarteColisView: View {
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .foregroundStyle(KargoPalette.encreInverse)
+                            .background(KargoPalette.encre, in: .capsule)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(estPaysageCompact ? 11 : 15)
         .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
-        .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .strokeBorder(estActif ? Color.accentColor : Color.clear, lineWidth: 1.8)
+                .strokeBorder(estActif ? KargoPalette.encre.opacity(0.45) : Color.clear, lineWidth: 1.2)
         )
         .onTapGesture {
             KargoHaptics.selection()

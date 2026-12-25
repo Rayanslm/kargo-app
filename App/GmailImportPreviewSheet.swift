@@ -37,6 +37,7 @@ struct GmailImportPreviewSheet: View {
                         .padding(.horizontal)
                         .padding(.vertical, 12)
                     }
+                    .contentMargins(.bottom, 28, for: .scrollContent)
                 }
             }
             .navigationTitle("Aperçu Gmail")
@@ -161,7 +162,11 @@ struct GmailImportPreviewSheet: View {
             }
             .padding(14)
             .opacity(dejaSuivi ? 0.68 : 1)
-            .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: !dejaSuivi)
+            .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+            .overlay(
+                RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                    .strokeBorder(coche ? Color.accentColor : Color.clear, lineWidth: 1.5)
+            )
         }
         .buttonStyle(.plain)
         .disabled(dejaSuivi)
@@ -181,56 +186,58 @@ struct GmailImportPreviewSheet: View {
             || hasPhotoPOD
 
         if hasMeta {
-            HStack(spacing: 8) {
-                if hasPhotoPOD {
-                    Label(
-                        (item.pod_photo_data_base64 != nil || item.pod_photo_url != nil) ? "Photo livreur" : "Lien preuve",
-                        systemImage: "camera.fill"
-                    )
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(KargoPalette.emeraude)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
-                }
-                if let pin = item.pickup_code, !pin.isEmpty {
-                    Label("PIN \(pin)", systemImage: "lock.open.fill")
-                        .font(.caption2.monospaced().weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.12), in: .capsule)
-                }
-                if let stops = item.stops_remaining {
-                    Label("\(stops) arrêt\(stops > 1 ? "s" : "")", systemImage: "box.truck.fill")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if hasPhotoPOD {
+                        Label(
+                            (item.pod_photo_data_base64 != nil || item.pod_photo_url != nil) ? "Photo livreur" : "Lien preuve",
+                            systemImage: "camera.fill"
+                        )
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(KargoPalette.emeraude)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
-                } else if let win = item.delivery_window, !win.isEmpty {
-                    Label(win, systemImage: "clock.fill")
+                    }
+                    if let pin = item.pickup_code, !pin.isEmpty {
+                        Label("PIN \(pin)", systemImage: "lock.open.fill")
+                            .font(.caption2.monospaced().weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.12), in: .capsule)
+                    }
+                    if let stops = item.stops_remaining {
+                        Label("\(stops) arrêt\(stops > 1 ? "s" : "")", systemImage: "box.truck.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(KargoPalette.emeraude)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                    } else if let win = item.delivery_window, !win.isEmpty {
+                        Label(win, systemImage: "clock.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(KargoPalette.emeraude)
+                    } else if item.live_tracking_url != nil {
+                        Label("Lien live", systemImage: "location.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(KargoPalette.emeraude)
+                    }
+                    if let dl = item.pickup_deadline, !dl.isEmpty {
+                        Label(
+                            TrackingClient.parseDate(dl)
+                                .formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)),
+                            systemImage: "calendar"
+                        )
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
-                } else if item.live_tracking_url != nil {
-                    Label("Lien live", systemImage: "location.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
-                }
-                if let dl = item.pickup_deadline, !dl.isEmpty {
-                    Label(
-                        TrackingClient.parseDate(dl)
-                            .formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)),
-                        systemImage: "calendar"
-                    )
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(KargoPalette.ambre)
-                }
-                if let loc = item.pickup_location, !loc.isEmpty {
-                    Label(loc, systemImage: item.pickup_lat != nil ? "mappin.circle.fill" : "mappin")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .foregroundStyle(KargoPalette.ambre)
+                    }
+                    if let loc = item.pickup_location, !loc.isEmpty {
+                        Label(loc, systemImage: item.pickup_lat != nil ? "mappin.circle.fill" : "mappin")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
         }

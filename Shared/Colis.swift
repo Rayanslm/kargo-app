@@ -73,17 +73,17 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     var couleur: Color {
         switch self {
         case .ordered:
-            return Color(red: 0.39, green: 0.45, blue: 0.55)
+            return Color(red: 0.56, green: 0.57, blue: 0.60)
         case .shipped:
-            return Color(red: 0.15, green: 0.39, blue: 0.92)
+            return Color(red: 0.44, green: 0.46, blue: 0.50)
         case .inTransit:
-            return Color(red: 0.85, green: 0.47, blue: 0.02)
+            return Color(red: 0.36, green: 0.38, blue: 0.42)
         case .outForDelivery:
-            return Color(red: 0.05, green: 0.65, blue: 0.91)
+            return Color(red: 0.16, green: 0.67, blue: 0.47)
         case .delivered:
-            return Color(red: 0.06, green: 0.73, blue: 0.51)
+            return Color(red: 0.16, green: 0.67, blue: 0.47)
         case .exception:
-            return Color(red: 0.88, green: 0.11, blue: 0.28)
+            return Color(red: 0.84, green: 0.24, blue: 0.28)
         }
     }
 }

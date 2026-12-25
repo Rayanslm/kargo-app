@@ -49,12 +49,41 @@ final class KargoUITests: XCTestCase {
 
     func testParcoursComplet() throws {
         lancer()
-        // 1. Page d'accueil uniforme (aucune barre de catégories, tri intelligent par priorité)
+        // 1. Page d'accueil uniforme (Hero Carte MapKit plein écran façon Apple TV + liste sobre)
         onglet("Colis")
+        sleep(2)
         XCTAssertFalse(app.buttons["Relais"].exists, "La barre de catégories a dû être supprimée en Kargo 2.0")
         capture("01-accueil-hero")
+
+        // 1b. Test du vrai swipe horizontal sur le Hero Carte MapKit (TabView paginé)
+        let compteur1 = app.staticTexts["1/3"].firstMatch
+        if compteur1.waitForExistence(timeout: 4) {
+            let depart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.34))
+            let arrivee = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.34))
+            depart.press(forDuration: 0.05, thenDragTo: arrivee)
+            sleep(2)
+            capture("01b-accueil-hero-swipe")
+            let compteur2 = app.staticTexts["2/3"].firstMatch
+            XCTAssertTrue(compteur2.waitForExistence(timeout: 4), "Le compteur 2/3 doit apparaître après swipeLeft sur le Hero")
+            arrivee.press(forDuration: 0.05, thenDragTo: depart)
+            sleep(1)
+        }
+
+        // 1c. Scroll jusqu'en bas de liste : vérifier que le dernier contenu reste accessible au-dessus de la Tab Bar
         app.swipeUp()
+        app.swipeUp()
+        usleep(500_000)
         capture("02-accueil-liste")
+        let tabBar = app.tabBars.firstMatch
+        let banniereDemo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'démonstration'")).firstMatch
+        if banniereDemo.exists && tabBar.exists {
+            XCTAssertLessThan(
+                banniereDemo.frame.maxY,
+                tabBar.frame.minY + 6,
+                "Le dernier élément de la liste ne doit pas rester bloqué sous la Tab Bar (maxY=\(banniereDemo.frame.maxY), tabBar.minY=\(tabBar.frame.minY))"
+            )
+        }
+        app.swipeDown()
         app.swipeDown()
         app.swipeDown()
 
@@ -64,8 +93,8 @@ final class KargoUITests: XCTestCase {
             btnStats.tap()
             sleep(1)
             capture("07-stats")
-            let fermer = app.buttons["Fermer"].firstMatch
-            if fermer.exists { fermer.tap() } else { app.swipeDown() }
+            let retour = app.navigationBars.buttons.element(boundBy: 0)
+            if retour.exists { retour.tap() } else { app.swipeRight() }
             sleep(1)
         }
 
@@ -86,6 +115,15 @@ final class KargoUITests: XCTestCase {
         // 5. Réglages
         onglet("Réglages")
         capture("09-reglages")
+        let btnGmail = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Boîte Gmail'")).firstMatch
+        if btnGmail.waitForExistence(timeout: 4) {
+            btnGmail.tap()
+            sleep(1)
+            capture("09b-gmail")
+            let retourGmail = app.navigationBars.buttons.element(boundBy: 0)
+            if retourGmail.exists { retourGmail.tap() } else { app.swipeRight() }
+            usleep(500_000)
+        }
 
         // 6. Ajouter un colis + sélecteur de 73 transporteurs
         onglet("Colis")
@@ -133,5 +171,43 @@ final class KargoUITests: XCTestCase {
         if retour.exists { retour.tap() } else { app.swipeRight() }
         sleep(1)
         assertTabBarStable("retour depuis fiche POD")
+    }
+
+    /// Vérification visuelle et structurelle en mode Sombre (Accueil, Carte, Fiche POD, Gmail) + Dynamic Type agrandi.
+    func testModeSombreEtDynamicType() throws {
+        // 1. Mode Sombre : Accueil Hero + Swipe Hero + Carte + Gmail
+        lancer(argumentsSupplementaires: ["--force-appearance", "dark"])
+        onglet("Colis")
+        sleep(2)
+        capture("12-accueil-sombre")
+
+        let depart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.34))
+        let arrivee = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.34))
+        depart.press(forDuration: 0.05, thenDragTo: arrivee)
+        sleep(2)
+        capture("12b-accueil-sombre-swipe")
+
+        onglet("Carte")
+        sleep(2)
+        capture("14-carte-sombre")
+
+        onglet("Réglages")
+        let btnGmail = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Boîte Gmail'")).firstMatch
+        if btnGmail.waitForExistence(timeout: 4) {
+            btnGmail.tap()
+            sleep(1)
+            capture("15-gmail-sombre")
+        }
+
+        // 2. Mode Sombre : Fiche colis POD
+        lancer(argumentsSupplementaires: ["--screenshot-tab", "detail", "--force-appearance", "dark"])
+        sleep(2)
+        capture("13-fiche-sombre")
+
+        // 3. Dynamic Type agrandi (Accessibilité) sur l'accueil
+        lancer(argumentsSupplementaires: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityMedium"])
+        onglet("Colis")
+        sleep(2)
+        capture("16-accueil-dynamic-type")
     }
 }

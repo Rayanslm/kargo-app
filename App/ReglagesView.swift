@@ -6,7 +6,7 @@ struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
     @AppStorage(NotificationsManager.enabledKey) private var notifsActives = true
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.cobalt.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
 
     @State private var testNotifMessage: String?
@@ -111,7 +111,7 @@ struct ReglagesView: View {
                     NavigationLink {
                         StatsView()
                     } label: {
-                        Label("Statistiques de livraison", systemImage: "chart.bar.xaxis")
+                        Label("Statistiques de livraison", systemImage: "chart.bar")
                     }
                 }
 
@@ -134,13 +134,13 @@ struct ReglagesView: View {
                 }
 
                 Section("À propos") {
-                    LabeledContent("Application", value: "Kargo 2.0")
+                    LabeledContent("Application", value: "Kargo 2.1")
                     LabeledContent("Mode", value: store.modeAutonome ? "Autonome (local)" : "Serveur personnel")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)")
                     LabeledContent("Version", value: versionComplete)
                 }
             }
-            .contentMargins(.bottom, 28, for: .scrollContent)
+            .kargoMargeBasTabBar()
             .navigationTitle("Réglages")
         }
     }
@@ -620,7 +620,7 @@ struct ReglagesAvancesView: View {
                 }
             }
         }
-        .contentMargins(.bottom, 28, for: .scrollContent)
+        .kargoMargeBasTabBar()
         .navigationTitle("Avancé")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

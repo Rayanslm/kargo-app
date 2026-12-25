@@ -211,7 +211,7 @@ struct AjouterColisView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text("Auto")
+                            Text(transporteurId == "auto" ? "Auto" : "Manuel")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
                                 .padding(.horizontal, 8)

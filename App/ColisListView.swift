@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import UIKit
 
 private enum TriColis: String, CaseIterable, Identifiable {
@@ -32,15 +33,20 @@ private enum GroupeEcheance: String, CaseIterable, Identifiable {
 struct ColisListView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var tri: TriColis = .intelligent
     @State private var recherche = ""
+    @State private var afficherRecherche = false
+    @FocusState private var champRechercheActif: Bool
     @State private var afficherAjout = false
     @State private var colisGuichet: Colis?
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
-    @State private var heroIndex = 0
+    @State private var heroSelectedId: UUID?
+    @State private var heroSelectionInitialisee = false
     @State private var liveManager = LiveActivityManager.shared
     @State private var afficherEtatServeur = false
     @State private var testServeurEnCours = false
@@ -50,6 +56,16 @@ struct ColisListView: View {
 
     private var animKargo: Animation? {
         reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.84)
+    }
+
+    private var rechercheActive: Bool {
+        afficherRecherche || !recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hauteurHero: CGFloat {
+        if verticalSizeClass == .compact { return 360 }
+        if dynamicTypeSize.isAccessibilitySize { return 590 }
+        return sizeClass == .regular ? 470 : 525
     }
 
     private var incidentsActifs: [Colis] {
@@ -105,10 +121,21 @@ struct ColisListView: View {
         store.colisActifs.sorted(by: Self.trierIntelligemment)
     }
 
-    private var colisHeroCourant: Colis? {
-        guard !colisHero.isEmpty else { return nil }
-        let idx = min(max(heroIndex, 0), colisHero.count - 1)
-        return colisHero[idx]
+    private var heroIndexCourant: Int {
+        guard let id = heroSelectedId,
+              let idx = colisHero.firstIndex(where: { $0.id == id }) else {
+            return 0
+        }
+        return idx
+    }
+
+    private func naviguerHero(delta: Int) {
+        let total = colisHero.count
+        guard total > 1 else { return }
+        let next = (heroIndexCourant + delta + total) % total
+        withAnimation(KargoAnim.interaction(reduceMotion)) {
+            heroSelectedId = colisHero[next].id
+        }
     }
 
     private var liste: [Colis] {
@@ -194,11 +221,22 @@ struct ColisListView: View {
         .sheet(item: $colisGuichet) { c in
             GuichetPassView(colis: c)
         }
-        .onChange(of: colisHero.count) { _, nouveauTotal in
-            if nouveauTotal == 0 {
-                heroIndex = 0
-            } else if heroIndex >= nouveauTotal {
-                heroIndex = nouveauTotal - 1
+        .onChange(of: colisHero.map(\.id), initial: true) { _, ids in
+            if ids.isEmpty {
+                heroSelectedId = nil
+            } else if let current = heroSelectedId, ids.contains(current) {
+                return
+            } else {
+                heroSelectedId = ids.first
+            }
+        }
+        .onChange(of: heroSelectedId) { oldId, newId in
+            guard newId != nil else { return }
+            if heroSelectionInitialisee && oldId != nil && oldId != newId {
+                KargoHaptics.selection()
+            }
+            if !heroSelectionInitialisee {
+                heroSelectionInitialisee = true
             }
         }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
@@ -229,81 +267,114 @@ struct ColisListView: View {
         }
     }
 
+    // MARK: - Contenu principal plein écran façon Apple TV
+
     private func contenuListe(estSplit: Bool) -> some View {
-        ZStack {
+        ZStack(alignment: .top) {
             KargoGlassBackground()
 
-            List {
-                bannieresPrioritaires(estSplit: estSplit)
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !rechercheActive {
+                        heroCarteAppleTV(estSplit: estSplit)
+                    } else {
+                        barreRechercheOuverte
+                            .padding(.top, 136)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 10)
+                    }
 
-                // Carte vedette Boarding-Pass Liquid Glass (paginée 1 / N)
-                if recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    heroBoardingPass(estSplit: estSplit)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
-                }
+                    VStack(alignment: .leading, spacing: 10) {
+                        bannieresPrioritaires(estSplit: estSplit)
 
-                if liste.isEmpty {
-                    etatVideListe
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 12, trailing: 16))
-                } else if tri == .eta {
-                    ForEach(sectionsParEcheance, id: \.groupe.id) { section in
-                        Section {
-                            ForEach(section.items) { item in
+                        if liste.isEmpty {
+                            etatVideListe
+                                .padding(.top, 6)
+                        } else if tri == .eta {
+                            ForEach(sectionsParEcheance, id: \.groupe.id) { section in
+                                enteteSection(
+                                    section.groupe.rawValue,
+                                    compteur: section.items.count,
+                                    afficherTri: section.groupe == sectionsParEcheance.first?.groupe
+                                )
+                                .padding(.top, section.groupe == sectionsParEcheance.first?.groupe ? 4 : 10)
+
+                                ForEach(section.items) { item in
+                                    ligneColis(item, estSplit: estSplit)
+                                }
+                            }
+                        } else {
+                            enteteSection(
+                                recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Tous vos colis" : "Résultats",
+                                compteur: liste.count,
+                                afficherTri: true
+                            )
+                            .padding(.top, 4)
+
+                            ForEach(liste) { item in
                                 ligneColis(item, estSplit: estSplit)
                             }
-                        } header: {
-                            enteteSection(section.groupe.rawValue, compteur: section.items.count)
                         }
-                    }
-                } else {
-                    Section {
-                        ForEach(liste) { item in
-                            ligneColis(item, estSplit: estSplit)
-                        }
-                    } header: {
-                        enteteSection(
-                            recherche.isEmpty ? "Tous vos colis" : "Résultats",
-                            compteur: liste.count,
-                            detail: tri == .intelligent ? nil : tri.rawValue
-                        )
-                    }
-                }
 
-                if store.aDesDemos {
-                    banniereDemos
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 24, trailing: 16))
+                        if store.aDesDemos {
+                            banniereDemos
+                                .padding(.top, 10)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 22)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .contentMargins(.bottom, 28, for: .scrollContent)
+            .ignoresSafeArea(edges: .top)
+            .kargoMargeBasTabBar()
             .refreshable {
                 KargoHaptics.impact(.light)
                 await store.rafraichirTout()
             }
+
+            // Barre supérieure flottante façon Apple TV (transparente sur le Hero)
+            barreSuperieureFlottante
         }
-        .navigationTitle("Kargo")
+        .toolbar(.hidden, for: .navigationBar)
         .animation(animKargo, value: liste.map(\.id))
         .animation(animKargo, value: tri)
-        .searchable(text: $recherche, prompt: "Nom, n°, boutique, lieu, code PIN…")
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
+        .animation(animKargo, value: afficherRecherche)
+    }
+
+    // MARK: - Barre supérieure flottante (titre Kargo + actions circulaires sobres)
+
+    private var barreSuperieureFlottante: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Kargo")
+                    .font(.system(size: 30, weight: .bold, design: .default))
+                    .foregroundStyle(KargoPalette.encre)
+                    .tracking(-0.5)
+                    .lineLimit(1)
+                pastilleServeur
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 8) {
                 if store.gmailConnecte {
                     Button {
                         Task { await lancerApercuGmail() }
                     } label: {
-                        if store.enSyncGmail {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "envelope.arrow.triangle.branch")
+                        Group {
+                            if store.enSyncGmail {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "envelope")
+                                    .font(.system(size: 15, weight: .medium))
+                            }
                         }
+                        .foregroundStyle(KargoPalette.encre)
+                        .frame(width: 38, height: 38)
+                        .contentShape(.circle)
                     }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .disabled(store.enSyncGmail)
                     .accessibilityLabel("Synchroniser Gmail")
                 }
@@ -311,32 +382,163 @@ struct ColisListView: View {
                 NavigationLink {
                     StatsView()
                 } label: {
-                    Image(systemName: "chart.bar.xaxis")
+                    Image(systemName: "chart.bar")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(KargoPalette.encre)
+                        .frame(width: 38, height: 38)
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("Statistiques")
-            }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    Picker("Trier par", selection: $tri) {
-                        ForEach(TriColis.allCases) { option in
-                            Text(option.rawValue).tag(option)
+                Button {
+                    KargoHaptics.selection()
+                    withAnimation(KargoAnim.interaction(reduceMotion)) {
+                        if afficherRecherche {
+                            recherche = ""
+                            afficherRecherche = false
+                            champRechercheActif = false
+                        } else {
+                            afficherRecherche = true
+                            champRechercheActif = true
                         }
                     }
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down")
+                    Image(systemName: afficherRecherche ? "xmark" : "magnifyingglass")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(KargoPalette.encre)
+                        .frame(width: 38, height: 38)
+                        .contentShape(.circle)
                 }
-                .accessibilityLabel("Trier")
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel(afficherRecherche ? "Fermer la recherche" : "Rechercher")
 
                 Button {
                     KargoHaptics.impact(.light)
                     afficherAjout = true
                 } label: {
                     Image(systemName: "plus")
-                        .fontWeight(.semibold)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(KargoPalette.encre)
+                        .frame(width: 38, height: 38)
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("Ajouter un colis")
             }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+    }
+
+    private var barreRechercheOuverte: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            TextField("Nom, n°, boutique, lieu, code PIN…", text: $recherche)
+                .font(.subheadline)
+                .focused($champRechercheActif)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !recherche.isEmpty {
+                Button {
+                    recherche = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+    }
+
+    // MARK: - Hero Carte MapKit plein écran façon Apple TV avec fondu dégradé
+
+    @ViewBuilder
+    private func heroCarteAppleTV(estSplit: Bool) -> some View {
+        let items = colisHero
+        if !items.isEmpty {
+            let total = items.count
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
+                    TabView(selection: $heroSelectedId) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, c in
+                            KargoHeroMapPage(
+                                colis: c,
+                                index: idx,
+                                total: total,
+                                hauteur: hauteurHero,
+                                onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
+                                onGuichet: {
+                                    KargoHaptics.impact(.light)
+                                    colisGuichet = c
+                                },
+                                onCopier: {
+                                    UIPasteboard.general.string = c.numeroSuivi
+                                    KargoHaptics.success()
+                                    store.afficherBandeau("Numéro copié !")
+                                }
+                            )
+                            .tag(Optional(c.id))
+                            .accessibilityIdentifier("hero-card-\(idx)")
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(height: hauteurHero)
+                    .accessibilityIdentifier("hero-carousel")
+
+                    // Indicateurs de pagination Apple TV (━ • •) fondus en pied du Hero
+                    if total > 1 {
+                        HStack(spacing: 7) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                let actif = (heroSelectedId ?? items.first?.id) == item.id
+                                Button {
+                                    withAnimation(KargoAnim.interaction(reduceMotion)) {
+                                        heroSelectedId = item.id
+                                    }
+                                } label: {
+                                    Capsule()
+                                        .fill(actif ? KargoPalette.encre : KargoPalette.encre.opacity(0.24))
+                                        .frame(width: actif ? 22 : 6, height: 5.5)
+                                        .animation(KargoAnim.interaction(reduceMotion), value: actif)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Colis vedette \(idx + 1) sur \(total)")
+                            }
+                        }
+                        .padding(.bottom, 12)
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("PROCHAINE LIVRAISON")
+                    .font(.caption2.weight(.bold))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+                Text("Rien en route pour l'instant")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(KargoPalette.encre)
+                Text("Ajoute un numéro de suivi ou synchronise Gmail : ta carte de suivi en direct s'affichera ici.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .kargoContentCard(cornerRadius: KargoRayon.primaire)
+            .padding(.horizontal, 16)
+            .padding(.top, 118)
+            .padding(.bottom, 14)
         }
     }
 
@@ -359,10 +561,7 @@ struct ColisListView: View {
                 Spacer()
             }
             .padding(14)
-            .glassEffect(.regular.tint(KargoPalette.ambre.opacity(0.18)), in: .rect(cornerRadius: KargoRayon.secondaire, style: .continuous))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .kargoContentCard(cornerRadius: KargoRayon.secondaire)
         }
 
         if store.nbIncidents > 0 {
@@ -390,12 +589,13 @@ struct ColisListView: View {
                         .foregroundStyle(KargoPalette.carmin)
                 }
                 .padding(14)
-                .glassEffect(.regular.tint(KargoPalette.carmin.opacity(0.18)).interactive(), in: .rect(cornerRadius: KargoRayon.secondaire, style: .continuous))
+                .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+                .overlay(
+                    RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                        .strokeBorder(KargoPalette.carmin.opacity(0.32), lineWidth: 0.9)
+                )
             }
             .buttonStyle(.plain)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         }
 
         if nbRetractationUrgents > 0 {
@@ -419,275 +619,51 @@ struct ColisListView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .glassEffect(.regular, in: .capsule)
+                .kargoContentCard(cornerRadius: KargoRayon.secondaire)
             }
             .buttonStyle(CartePressionStyle())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        }
-    }
-
-    // MARK: - Hero Boarding-Pass Liquid Glass paginé (1 / N)
-
-    @ViewBuilder
-    private func heroBoardingPass(estSplit: Bool) -> some View {
-        if let c = colisHeroCourant {
-            let total = colisHero.count
-            let idxCourant = min(max(heroIndex, 0), max(total - 1, 0))
-            let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statut.couleur)
-
-            VStack(alignment: .leading, spacing: 0) {
-                // En-tête du Boarding-Pass : étiquette + pastille état moteur + sélecteur 1 / N
-                HStack(spacing: 8) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(c.statut.couleur)
-                            .frame(width: 7, height: 7)
-                        Text(idxCourant == 0 ? "PRIORITAIRE" : "EN COURS")
-                            .font(.caption2.weight(.bold))
-                            .tracking(0.6)
-                            .foregroundStyle(c.statut.couleur)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    pastilleServeur
-
-                    if total > 1 {
-                        HStack(spacing: 2) {
-                            Button {
-                                KargoHaptics.selection()
-                                withAnimation(KargoAnim.interaction(reduceMotion)) {
-                                    heroIndex = (idxCourant - 1 + total) % total
-                                }
-                            } label: {
-                                Image(systemName: "chevron.left")
-                                    .font(.caption2.weight(.bold))
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(.circle)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Colis vedette précédent")
-
-                            Text("\(idxCourant + 1)/\(total)")
-                                .font(.caption2.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(minWidth: 26)
-                                .contentTransition(.numericText(value: Double(idxCourant + 1)))
-
-                            Button {
-                                KargoHaptics.selection()
-                                withAnimation(KargoAnim.interaction(reduceMotion)) {
-                                    heroIndex = (idxCourant + 1) % total
-                                }
-                            } label: {
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.bold))
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(.circle)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Colis vedette suivant")
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(KargoPalette.surfaceSubtile, in: .capsule)
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-                .padding(.bottom, 14)
-
-                // Corps principal cliquable vers la fiche colis
-                Button {
-                    ouvrirColis(c.id, estSplit: estSplit)
-                } label: {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .top, spacing: 14) {
-                            KargoCarrierMonogram(
-                                transporteur: c.transporteur,
-                                couleurAccent: couleurTransporteur,
-                                taille: 48,
-                                estLive: c.statut == .outForDelivery
-                            )
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(c.nom)
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                HStack(spacing: 5) {
-                                    Text(c.transporteur.nom)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                    if !c.marchand.isEmpty && c.marchand.lowercased() != c.transporteur.nom.lowercased() {
-                                        Text("· \(c.marchand)")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.tertiary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .minimumScaleFactor(0.85)
-                            }
-                            .layoutPriority(1)
-
-                            Spacer(minLength: 8)
-
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(c.compteAReboursETA ?? c.statut.libelleCourt)
-                                    .font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(c.statut.couleur)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .contentTransition(.numericText())
-                                if let creneau = c.suiviLivreur?.creneau, !creneau.isEmpty {
-                                    Text(creneau)
-                                        .font(.caption2.weight(.medium).monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                } else {
-                                    Text("\(Int((c.progression * 100).rounded())) %")
-                                        .font(.caption2.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 18)
-
-                        BoardingPassDivider(couleur: couleurTransporteur.opacity(0.24))
-
-                        KargoRouteRail(colis: c)
-                            .padding(.horizontal, 18)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Ouvre la fiche du colis")
-
-                // Barre d'actions rapides 1-tap en pied de Boarding-Pass
-                HStack(spacing: 8) {
-                    if c.aUnCodeRetrait || c.estEnPointRelais {
-                        Button {
-                            KargoHaptics.impact(.light)
-                            colisGuichet = c
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "qrcode")
-                                Text("Guichet")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.accentColor, in: .capsule)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if c.photoTransporteur?.aContenu == true {
-                        Button {
-                            ouvrirColis(c.id, estSplit: estSplit)
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "camera.fill")
-                                Text("Photo")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(KargoPalette.emeraude)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
-                        }
-                        .buttonStyle(.plain)
-                    } else if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
-                        HStack(spacing: 4) {
-                            Image(systemName: drv.coordonnee != nil ? "location.fill" : "box.truck.fill")
-                            Text(drv.arretsRestants.map { "\($0) arrêt\($0 > 1 ? "s" : "")" } ?? "Suivi live")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Button {
-                        ouvrirColis(c.id, estSplit: estSplit)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Ouvrir")
-                                .font(.caption.weight(.semibold))
-                            Image(systemName: "arrow.right")
-                                .font(.caption2.weight(.bold))
-                        }
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(KargoPalette.surfaceSubtile, in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 16)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .kargoHeroCard(tint: couleurTransporteur, cornerRadius: KargoRayon.primaire)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("PROCHAINE LIVRAISON")
-                        .font(.caption2.weight(.bold))
-                        .tracking(0.6)
-                        .foregroundStyle(Color.accentColor)
-                    Spacer()
-                    pastilleServeur
-                }
-                Text("Rien en route pour l'instant")
-                    .font(.title3.weight(.bold))
-                Text("Ajoute un numéro de suivi ou synchronise Gmail : ton prochain colis s'affichera ici avec sa carte et sa preuve photo.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .kargoHeroCard(tint: Color.accentColor, cornerRadius: KargoRayon.primaire)
         }
     }
 
     // MARK: - En-tête de section & États
 
-    private func enteteSection(_ titre: String, compteur: Int, detail: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+    private func enteteSection(_ titre: String, compteur: Int, afficherTri: Bool = false) -> some View {
+        HStack(alignment: .center, spacing: 8) {
             Text(titre)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(.secondary)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(KargoPalette.encre)
+                .tracking(-0.2)
             Text("\(compteur)")
-                .font(.caption2.weight(.bold).monospacedDigit())
+                .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2.5)
                 .background(KargoPalette.surfaceSubtile, in: .capsule)
             Spacer()
-            if let detail {
-                Text(detail)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.tertiary)
+            if afficherTri {
+                Menu {
+                    Picker("Trier par", selection: $tri) {
+                        ForEach(TriColis.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.caption2.weight(.semibold))
+                        Text(tri == .intelligent ? "Trier" : tri.rawValue)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(KargoPalette.surfaceSubtile, in: .capsule)
+                }
+                .accessibilityLabel("Trier")
             }
         }
-        .textCase(nil)
-        .padding(.horizontal, 4)
-        .padding(.top, 2)
+        .padding(.horizontal, 2)
         .padding(.bottom, 2)
     }
 
@@ -695,11 +671,11 @@ struct ColisListView: View {
         VStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Color.accentColor.opacity(0.12))
+                    .fill(KargoPalette.surfaceSubtile)
                     .frame(width: 60, height: 60)
                 Image(systemName: "shippingbox")
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(KargoPalette.encre)
             }
             Text(recherche.isEmpty ? "Aucun colis ici" : "Aucun résultat")
                 .font(.headline)
@@ -714,11 +690,12 @@ struct ColisListView: View {
             } label: {
                 Label("Ajouter un colis", systemImage: "plus")
                     .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
+                    .foregroundStyle(KargoPalette.encreInverse)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(KargoPalette.encre, in: .capsule)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            .buttonStyle(.plain)
             .padding(.top, 4)
         }
         .padding(.vertical, 36)
@@ -729,7 +706,7 @@ struct ColisListView: View {
     private var banniereDemos: some View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
             Text("Des colis de démonstration sont affichés.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -738,13 +715,14 @@ struct ColisListView: View {
                 withAnimation(.snappy) { store.supprimerDemos() }
             }
             .font(.caption.weight(.semibold))
+            .foregroundStyle(KargoPalette.encre)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
     }
 
-    // MARK: - Ligne & Carte de colis (calme, haute densité lisible)
+    // MARK: - Ligne & Carte de colis (monochrome architectural, haute lisibilité)
 
     private func ligneColis(_ item: Colis, estSplit: Bool) -> some View {
         Button {
@@ -755,44 +733,6 @@ struct ColisListView: View {
         .buttonStyle(CartePressionStyle())
         .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
         .transition(.opacity)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if item.estActif {
-                Button {
-                    Task {
-                        let msg = await liveManager.basculer(item)
-                        store.afficherBandeau(msg)
-                    }
-                } label: {
-                    let epingle = liveManager.estEpingle(item)
-                    Label(epingle ? "Retirer" : "Épingler", systemImage: epingle ? "pin.slash" : "pin")
-                }
-                .tint(Color.accentColor)
-            }
-            Button {
-                UIPasteboard.general.string = item.numeroSuivi
-                KargoHaptics.success()
-                store.afficherBandeau("Numéro copié !")
-            } label: {
-                Label("Copier", systemImage: "doc.on.doc")
-            }
-            .tint(.secondary)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                store.supprimer(item.id)
-            } label: {
-                Label("Supprimer", systemImage: "trash")
-            }
-            Button {
-                store.archiver(item.id, archive: true)
-            } label: {
-                Label("Archiver", systemImage: "archivebox")
-            }
-            .tint(.indigo)
-        }
         .contextMenu {
             if item.estActif || item.aUnCodeRetrait || item.estEnPointRelais {
                 Button {
@@ -843,36 +783,53 @@ struct ColisListView: View {
     }
 
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
-        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statut.couleur)
-
-        return VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .top, spacing: 12) {
                 KargoCarrierMonogram(
                     transporteur: c.transporteur,
-                    couleurAccent: couleurTransporteur,
                     taille: 42,
                     estLive: c.statut == .outForDelivery
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .top, spacing: 8) {
                         Text(c.nom)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+                            .layoutPriority(1)
 
+                        Spacer(minLength: 4)
+
+                        StatutBadge(statut: c.statut, compact: true)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: c.estEnPointRelais ? "mappin.circle.fill" : "location.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .layoutPriority(1)
                         if liveManager.estEpingle(c) {
                             Image(systemName: "pin.fill")
                                 .font(.caption2)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.secondary)
                         }
                         if c.estRetour {
                             Text("Retour")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(KargoPalette.indigo)
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                                .background(KargoPalette.surfaceSubtile, in: .capsule)
+                                .fixedSize(horizontal: true, vertical: false)
                         } else if c.estDansFenetreRetractation, let jours = c.joursRestantsRetractation, jours < 3 {
                             let couleurRetract: Color = jours <= 1 ? KargoPalette.carmin : KargoPalette.ambre
                             Text(jours == 0 ? "Dernier j." : "Rétract. \(jours)j")
@@ -881,23 +838,10 @@ struct ColisListView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(couleurRetract.opacity(0.14), in: .capsule)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: c.estEnPointRelais ? "mappin.circle.fill" : "location.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                        Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
                 }
-
-                Spacer(minLength: 6)
-
-                StatutBadge(statut: c.statut, compact: true)
             }
 
             KargoMiniRail(progression: c.progression, couleur: c.statut.couleur)
@@ -908,6 +852,7 @@ struct ColisListView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 8)
 
@@ -915,35 +860,39 @@ struct ColisListView: View {
                     if c.photoTransporteur?.aContenu == true {
                         Image(systemName: "camera.fill")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(KargoPalette.emeraude)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                            .background(KargoPalette.surfaceSubtile, in: .capsule)
                             .accessibilityLabel("Photo de livraison disponible")
                     }
 
                     if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
-                        HStack(spacing: 3) {
-                            Image(systemName: drv.coordonnee != nil ? "location.fill" : "box.truck.fill")
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(KargoPalette.emeraude)
+                                .frame(width: 5.5, height: 5.5)
                             Text(drv.arretsRestants.map { "\($0) arr." } ?? (drv.creneau ?? "Live"))
                         }
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     } else if c.statut == .outForDelivery, c.urlSuiviLivreurOfficiel != nil {
-                        HStack(spacing: 3) {
-                            Image(systemName: "location.fill")
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(KargoPalette.emeraude)
+                                .frame(width: 5.5, height: 5.5)
                             Text("Live")
                         }
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     }
@@ -954,10 +903,10 @@ struct ColisListView: View {
                             Text(pin)
                         }
                         .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.12), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     }
@@ -965,8 +914,8 @@ struct ColisListView: View {
                     if let eta = c.compteAReboursETA {
                         Text(eta)
                             .contentTransition(.numericText())
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(c.statut.couleur)
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -977,7 +926,7 @@ struct ColisListView: View {
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
         .overlay(
             RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .stroke(estSelectionne ? Color.accentColor : Color.clear, lineWidth: 2)
+                .stroke(estSelectionne ? KargoPalette.encre : Color.clear, lineWidth: 1.5)
         )
     }
 
@@ -1009,15 +958,17 @@ struct ColisListView: View {
             HStack(spacing: 5) {
                 Circle()
                     .fill(couleurPastille)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
                 Text("\(store.colisActifs.count) en cours")
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .contentTransition(.numericText(value: Double(store.colisActifs.count)))
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(KargoPalette.surfaceSubtile, in: .capsule)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .kargoGlassCapsule(interactive: false)
         }
         .buttonStyle(.plain)
         .popover(isPresented: $afficherEtatServeur, arrowEdge: .top) {
@@ -1058,12 +1009,12 @@ struct ColisListView: View {
                     Text("Kargo 2.1")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .glassEffect(.regular.tint(KargoPalette.emeraude.opacity(0.18)), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                 } else if let route = store.routeServeurActive {
                     Text(route)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .glassEffect(.regular.tint(Color.accentColor.opacity(0.18)), in: .capsule)
+                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                 }
             }
             if !store.serveurPersonnelActive {
@@ -1091,7 +1042,7 @@ struct ColisListView: View {
                     LabeledContent("Prédiction IA") {
                         Text(store.aCleGemini ? "Locale + Gemini" : "Moteur local")
                             .font(.subheadline)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(.primary)
                     }
                 }
                 .font(.subheadline)
@@ -1173,6 +1124,322 @@ struct ColisListView: View {
         .padding(16)
         .frame(width: 300)
         .animation(animKargo, value: store.latenceServeurMs)
+    }
+}
+
+// MARK: - Page individuelle du Hero Carte MapKit façon Apple TV
+
+private struct KargoHeroMapPage: View {
+    let colis: Colis
+    let index: Int
+    let total: Int
+    let hauteur: CGFloat
+    let onOuvrir: () -> Void
+    let onGuichet: () -> Void
+    let onCopier: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var cameraPositionInitiale: MapCameraPosition {
+        let route = colis.itineraire
+        if let drvCoord = colis.suiviLivreur?.coordonnee {
+            let span = 0.022
+            return .region(MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: drvCoord.latitude - span * 0.22, longitude: drvCoord.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
+            ))
+        }
+        if let relais = colis.coordonneePointRelais, (colis.statut == .outForDelivery || colis.aUnCodeRetrait) {
+            let span = 0.018
+            return .region(MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: relais.latitude - span * 0.22, longitude: relais.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
+            ))
+        }
+        if route.count >= 2 {
+            let lats = route.map(\.latitude)
+            let lons = route.map(\.longitude)
+            if let minLat = lats.min(), let maxLat = lats.max(),
+               let minLon = lons.min(), let maxLon = lons.max() {
+                let rawLat = max(maxLat - minLat, 0.08)
+                let rawLon = max(maxLon - minLon, 0.08)
+                let latDelta = min(rawLat * 2.1, 140)
+                let lonDelta = min(rawLon * 1.65, 280)
+                return .region(MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(
+                        latitude: (minLat + maxLat) / 2 - latDelta * 0.20,
+                        longitude: (minLon + maxLon) / 2
+                    ),
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                ))
+            }
+        }
+        if let coord = colis.coordonneeActuelle {
+            let span = 0.14
+            return .region(MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: coord.latitude - span * 0.22, longitude: coord.longitude),
+                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
+            ))
+        }
+        return .region(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4),
+            span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0)
+        ))
+    }
+
+    private var aPositionReelle: Bool {
+        colis.coordonneeActuelle != nil || colis.suiviLivreur?.coordonnee != nil
+    }
+
+    private var ligneEyebrow: String {
+        let statut = colis.statut.libelle.uppercased()
+        if colis.statut == .outForDelivery, let arrets = colis.suiviLivreur?.arretsRestants {
+            return "\(statut) · \(arrets) ARRÊT\(arrets > 1 ? "S" : "")"
+        }
+        let lieu = colis.lieuExactAffiche.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !lieu.isEmpty {
+            let court = lieu.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? lieu
+            return "\(statut) · \(court.uppercased())"
+        }
+        return statut
+    }
+
+    private var ligneMetadonnees: String {
+        var parts: [String] = [colis.transporteur.nom]
+        if !colis.marchand.isEmpty && colis.marchand.lowercased() != colis.transporteur.nom.lowercased() {
+            parts.append(colis.marchand)
+        }
+        if let creneau = colis.suiviLivreur?.creneau, !creneau.isEmpty {
+            parts.append(creneau)
+        } else if let eta = colis.compteAReboursETA {
+            parts.append(eta)
+        } else {
+            parts.append("\(Int((colis.progression * 100).rounded())) %")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
+            if aPositionReelle {
+                Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
+                    let route = colis.itineraire
+                    if route.count >= 2 {
+                        MapPolyline(coordinates: route)
+                            .stroke(
+                                (colis.statut == .exception ? KargoPalette.carmin : KargoPalette.encre).opacity(0.82),
+                                style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round, dash: [6, 5])
+                            )
+
+                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
+                            if idx < route.count - 1 {
+                                Annotation("", coordinate: pt) {
+                                    Circle()
+                                        .fill(KargoPalette.encre.opacity(0.75))
+                                        .frame(width: 8, height: 8)
+                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.5))
+                                }
+                            }
+                        }
+                    }
+
+                    if let coord = colis.coordonneeActuelle {
+                        let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
+                        Annotation("", coordinate: coord, anchor: .center) {
+                            ZStack {
+                                Circle()
+                                    .fill(KargoPalette.encre.opacity(0.16))
+                                    .frame(width: 54, height: 54)
+                                Circle()
+                                    .fill(KargoPalette.encre)
+                                    .frame(width: 32, height: 32)
+                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.4))
+                                    .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+                                Image(systemName: estRelais ? "lock.open.fill" : colis.transporteur.symbole)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(KargoPalette.encreInverse)
+                            }
+                        }
+                    }
+
+                    if let drvCoord = colis.suiviLivreur?.coordonnee {
+                        Annotation("", coordinate: drvCoord, anchor: .center) {
+                            ZStack {
+                                Circle()
+                                    .fill(KargoPalette.emeraude.opacity(0.22))
+                                    .frame(width: 48, height: 48)
+                                Circle()
+                                    .fill(KargoPalette.emeraude)
+                                    .frame(width: 28, height: 28)
+                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
+                                    .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+                                Image(systemName: "box.truck.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
+                .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Repli architectural sobre quand aucune coordonnée GPS n'est encore connue
+                ZStack {
+                    KargoPalette.fond
+                    Circle()
+                        .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.06 : 0.04))
+                        .frame(width: 240, height: 240)
+                        .offset(y: -70)
+                    KargoCarrierMonogram(transporteur: colis.transporteur, taille: 64, estLive: colis.statut == .outForDelivery)
+                        .offset(y: -70)
+                }
+                .allowsHitTesting(false)
+            }
+
+            // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
+            VStack {
+                LinearGradient(
+                    colors: [
+                        KargoPalette.fond.opacity(colorScheme == .dark ? 0.72 : 0.80),
+                        KargoPalette.fond.opacity(colorScheme == .dark ? 0.28 : 0.36),
+                        .clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 150)
+                Spacer()
+            }
+            .allowsHitTesting(false)
+
+            // 3. Fondu dégradé cinématique à 6 stops vers la couleur de fond de la liste
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.00),
+                    .init(color: .clear, location: 0.33),
+                    .init(color: KargoPalette.fond.opacity(0.32), location: 0.49),
+                    .init(color: KargoPalette.fond.opacity(0.76), location: 0.65),
+                    .init(color: KargoPalette.fond.opacity(0.95), location: 0.80),
+                    .init(color: KargoPalette.fond, location: 1.00)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+
+            // 4. Bandeau overlay centré façon Apple TV
+            VStack(spacing: 10) {
+                // Eyebrow statut + lieu + compteur discret
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(KargoPalette.pointStatut(colis.statut))
+                        .frame(width: 6.5, height: 6.5)
+                    Text(ligneEyebrow)
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if total > 1 {
+                        Text("\(index + 1)/\(total)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                            .accessibilityIdentifier("hero-counter")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(KargoPalette.surfaceSubtile, in: .capsule)
+                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.5))
+
+                // Nom du colis (titre fort centré)
+                Button(action: onOuvrir) {
+                    VStack(spacing: 5) {
+                        Text(colis.nom)
+                            .font(.system(.title2, design: .default, weight: .bold))
+                            .tracking(-0.3)
+                            .foregroundStyle(KargoPalette.encre)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(ligneMetadonnees)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .padding(.horizontal, 22)
+                }
+                .buttonStyle(.plain)
+
+                // Piste de progression hairline monochrome centrée
+                KargoMiniRail(progression: colis.progression, couleur: colis.statut.couleur)
+                    .frame(maxWidth: 164)
+                    .padding(.top, 1)
+
+                // Rangée CTA façon Apple TV : pilule monochrome contrastée + boutons circulaires givrés
+                HStack(spacing: 10) {
+                    Button(action: onOuvrir) {
+                        HStack(spacing: 7) {
+                            Image(systemName: "shippingbox.fill")
+                                .font(.caption.weight(.bold))
+                            Text("Ouvrir")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(KargoPalette.encreInverse)
+                        .padding(.horizontal, 26)
+                        .frame(height: 44)
+                        .background(KargoPalette.encre, in: .capsule)
+                    }
+                    .buttonStyle(CartePressionStyle())
+                    .accessibilityLabel("Ouvrir \(colis.nom)")
+
+                    if colis.aUnCodeRetrait || colis.estEnPointRelais {
+                        Button(action: onGuichet) {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(KargoPalette.encre)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Présenter au guichet")
+                    } else if colis.photoTransporteur?.aContenu == true {
+                        Button(action: onOuvrir) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(KargoPalette.encre)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Voir la photo du transporteur")
+                    }
+
+                    Button(action: onCopier) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(KargoPalette.encre)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Copier le numéro de suivi")
+                }
+                .padding(.top, 4)
+            }
+            .padding(.bottom, total > 1 ? 36 : 18)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: hauteur)
+        .clipped()
     }
 }
 
