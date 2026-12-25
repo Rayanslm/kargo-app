@@ -25,6 +25,20 @@ workflows:
           echo "iOS Simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version)"
           echo "Swift: $(swift --version | head -n 1)"
 
+          KARGO_PYTHON=""
+          for candidate in "$(command -v python3)" /usr/bin/python3 /opt/homebrew/bin/python3 "$HOME/.local/share/uv/tools/codemagic-cli-tools/bin/python"; do
+            if [[ -x "$candidate" ]] && "$candidate" -c 'import ssl, urllib.request; assert any(isinstance(h, urllib.request.HTTPSHandler) for h in urllib.request.build_opener().handlers)' >/dev/null 2>&1; then
+              KARGO_PYTHON="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$KARGO_PYTHON" ]]; then
+            echo "ERREUR : aucun Python avec prise en charge HTTPS." >&2
+            exit 1
+          fi
+          echo "Python HTTPS : $KARGO_PYTHON ($($KARGO_PYTHON --version))"
+          echo "KARGO_PYTHON=$KARGO_PYTHON" >> "$CM_ENV"
+
           if ! command -v xcodegen >/dev/null 2>&1; then
             if command -v brew >/dev/null 2>&1; then
               HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
@@ -46,7 +60,7 @@ workflows:
       - name: Calculer la version monotone SideStore
         script: |
           set -euo pipefail
-          BUILD="$(python3 - <<'PY'
+          BUILD="$("$KARGO_PYTHON" - <<'PY'
           import json, os, urllib.request
           offset = int(os.environ.get("BASE_BUILD_OFFSET", "101"))
           cm_num = int(os.environ.get("PROJECT_BUILD_NUMBER", "1"))
@@ -83,7 +97,7 @@ workflows:
 
           xcrun simctl list runtimes available
           xcrun simctl list devices available -j > /tmp/sim_devices.json
-          SIM_INFO="$(python3 - <<'PY'
+          SIM_INFO="$("$KARGO_PYTHON" - <<'PY'
           import json, re
           devs = json.load(open("/tmp/sim_devices.json"))["devices"]
           cands = []
@@ -128,7 +142,7 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee unit-tests.log
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
-          python3 - <<'PY'
+          "$KARGO_PYTHON" - <<'PY'
           import re
           log = open('unit-tests.log', encoding='utf-8', errors='replace').read()
           passed = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' passed", log)
@@ -173,8 +187,8 @@ workflows:
           export VERSION="$KARGO_VERSION"
           export BUILD="$KARGO_BUILD"
           export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27.3) : barre Liquid Glass du bas en bleu système natif Apple (interface sobre monochrome), animation fondue du trajet traversé sur le Hero Map, Live Activity corrigée avec double capture MapKit (Écran verrouillé + Dynamic Island calibrée iPhone 18 Pro Max / iOS 27.3.1), activation automatique le jour de livraison, extraction 100 % locale du vrai nom produit depuis Gmail, fiabilisation IMAP, détection presse-papiers silencieuse, synchro Gmail automatique et accès Guichet 1-tap."
-          python3 scripts/generate-source.py
-          python3 scripts/validate-source.py source.json Kargo.ipa
+          "$KARGO_PYTHON" scripts/generate-source.py
+          "$KARGO_PYTHON" scripts/validate-source.py source.json Kargo.ipa
           cat source.json
 
       - name: Publier Kargo.ipa et source.json sur la release GitHub latest (SideStore)
@@ -188,7 +202,7 @@ workflows:
             echo "ERREUR : GITHUB_TOKEN manquant dans le groupe kargo_release." >&2
             exit 1
           fi
-          python3 - <<'PY'
+          "$KARGO_PYTHON" - <<'PY'
           import json, os, urllib.parse, urllib.request
 
           token = os.environ["GITHUB_TOKEN"]
