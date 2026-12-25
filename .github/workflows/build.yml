@@ -161,7 +161,7 @@ jobs:
     name: Rendus visuels simulateur Xcode (non bloquant)
     if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -208,15 +208,19 @@ jobs:
           mkdir -p /tmp/kargo-previews
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
           xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           TEST_RUNNER_CAPTURES_DIR=/tmp/kargo-previews xcodebuild test \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoUITests \
             -destination "id=$UDID" \
             -resultBundlePath previews.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 90 \
+            -maximum-test-execution-time-allowance 120 \
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee uitests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+            2>&1 | tee uitests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|timed out" || true
           # Si les PNG n'ont pas été écrits dans /tmp/kargo-previews, les extraire du xcresult
           if [ -z "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)" ] && [ -d previews.xcresult ]; then
             xcrun xcresulttool export attachments --path previews.xcresult --output-path /tmp/kargo-previews-export || true

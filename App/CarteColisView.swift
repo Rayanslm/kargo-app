@@ -541,6 +541,7 @@ private struct HaloPulse: View {
             .opacity(anime ? 0.0 : 0.55)
             .allowsHitTesting(false)
             .onAppear {
+                guard !KargoRuntime.estModeUITest else { return }
                 withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { anime = true }
             }
     }

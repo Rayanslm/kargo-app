@@ -1142,21 +1142,21 @@ private struct KargoHeroMapPage: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
-    private var cameraPositionInitiale: MapCameraPosition {
+    private var regionCarteHero: MKCoordinateRegion {
         let route = colis.itineraire
         if let drvCoord = colis.suiviLivreur?.coordonnee {
             let span = 0.022
-            return .region(MKCoordinateRegion(
+            return MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: drvCoord.latitude - span * 0.22, longitude: drvCoord.longitude),
                 span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            ))
+            )
         }
         if let relais = colis.coordonneePointRelais, (colis.statut == .outForDelivery || colis.aUnCodeRetrait) {
             let span = 0.018
-            return .region(MKCoordinateRegion(
+            return MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: relais.latitude - span * 0.22, longitude: relais.longitude),
                 span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            ))
+            )
         }
         if route.count >= 2 {
             let lats = route.map(\.latitude)
@@ -1167,26 +1167,30 @@ private struct KargoHeroMapPage: View {
                 let rawLon = max(maxLon - minLon, 0.08)
                 let latDelta = min(rawLat * 2.1, 140)
                 let lonDelta = min(rawLon * 1.65, 280)
-                return .region(MKCoordinateRegion(
+                return MKCoordinateRegion(
                     center: CLLocationCoordinate2D(
                         latitude: (minLat + maxLat) / 2 - latDelta * 0.20,
                         longitude: (minLon + maxLon) / 2
                     ),
                     span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-                ))
+                )
             }
         }
         if let coord = colis.coordonneeActuelle {
             let span = 0.14
-            return .region(MKCoordinateRegion(
+            return MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: coord.latitude - span * 0.22, longitude: coord.longitude),
                 span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            ))
+            )
         }
-        return .region(MKCoordinateRegion(
+        return MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4),
             span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0)
-        ))
+        )
+    }
+
+    private var cameraPositionInitiale: MapCameraPosition {
+        .region(regionCarteHero)
     }
 
     private var aPositionReelle: Bool {
@@ -1225,7 +1229,16 @@ private struct KargoHeroMapPage: View {
         ZStack(alignment: .bottom) {
             // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
             if aPositionReelle {
-                Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
+                if KargoRuntime.estModeUITest {
+                    KargoHeroMapSnapshotView(
+                        colis: colis,
+                        region: regionCarteHero,
+                        hauteur: hauteur
+                    )
+                    .allowsHitTesting(false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
                     let route = colis.itineraire
                     if route.count >= 2 {
                         MapPolyline(coordinates: route)
@@ -1283,10 +1296,11 @@ private struct KargoHeroMapPage: View {
                         }
                     }
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-                .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
-                .allowsHitTesting(false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                    .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
+                    .allowsHitTesting(false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
                 // Repli architectural sobre quand aucune coordonnée GPS n'est encore connue
                 ZStack {
@@ -1446,6 +1460,128 @@ private struct KargoHeroMapPage: View {
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)
         .clipped()
+    }
+}
+
+/// Retour tactile léger au toucher des cartes (respecte Réduire les animations).
+/// Rendu Apple Plans natif via MKMapSnapshotter utilisé uniquement en mode UI-test sur simulateur headless
+/// afin d'éviter la saturation Metal logiciel de 3 instances Map live simultanées tout en conservant le rendu exact.
+private struct KargoHeroMapSnapshotView: View {
+    let colis: Colis
+    let region: MKCoordinateRegion
+    let hauteur: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var imageRendue: UIImage?
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                KargoPalette.fond
+                if let imageRendue {
+                    Image(uiImage: imageRendue)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+            }
+            .task(id: "\(colis.id.uuidString)-\(colorScheme == .dark ? "dark" : "light")-\(Int(geo.size.width))") {
+                let largeur = max(geo.size.width, 390)
+                let haut = max(geo.size.height, hauteur)
+                let opts = MKMapSnapshotter.Options()
+                opts.region = region
+                opts.size = CGSize(width: largeur, height: haut)
+                opts.scale = 2.0
+                opts.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+                opts.traitCollection = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+                let snapshotter = MKMapSnapshotter(options: opts)
+                if let snap = try? await snapshotter.start() {
+                    let estSombre = (colorScheme == .dark)
+                    imageRendue = dessinerAnnotations(sur: snap, estSombre: estSombre)
+                }
+            }
+        }
+    }
+
+    private func dessinerAnnotations(sur snapshot: MKMapSnapshotter.Snapshot, estSombre: Bool) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = snapshot.image.scale
+        let renderer = UIGraphicsImageRenderer(size: snapshot.image.size, format: format)
+        let encre: UIColor = estSombre ? UIColor(white: 0.96, alpha: 1) : UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 1)
+        let inverse: UIColor = estSombre ? UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1) : .white
+        let emeraude = UIColor(red: 0.09, green: 0.62, blue: 0.42, alpha: 1)
+        let carmin = UIColor(red: 0.78, green: 0.18, blue: 0.22, alpha: 1)
+
+        return renderer.image { ctx in
+            snapshot.image.draw(at: .zero)
+            let cg = ctx.cgContext
+            let route = colis.itineraire
+            if route.count >= 2 {
+                let points = route.map { snapshot.point(for: $0) }
+                cg.saveGState()
+                cg.setStrokeColor((colis.statut == .exception ? carmin : encre).withAlphaComponent(0.82).cgColor)
+                cg.setLineWidth(2.8)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.setLineDash(phase: 0, lengths: [6, 5])
+                cg.move(to: points[0])
+                for pt in points.dropFirst() { cg.addLine(to: pt) }
+                cg.strokePath()
+                cg.restoreGState()
+
+                for pt in points.dropLast() {
+                    let r = CGRect(x: pt.x - 4, y: pt.y - 4, width: 8, height: 8)
+                    cg.setFillColor(encre.withAlphaComponent(0.75).cgColor)
+                    cg.fillEllipse(in: r)
+                    cg.setStrokeColor(inverse.cgColor)
+                    cg.setLineWidth(1.5)
+                    cg.strokeEllipse(in: r)
+                }
+            }
+
+            if let coord = colis.coordonneeActuelle {
+                let pt = snapshot.point(for: coord)
+                let halo = CGRect(x: pt.x - 27, y: pt.y - 27, width: 54, height: 54)
+                cg.setFillColor(encre.withAlphaComponent(0.16).cgColor)
+                cg.fillEllipse(in: halo)
+
+                let pin = CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+                cg.setFillColor(encre.cgColor)
+                cg.fillEllipse(in: pin)
+                cg.setStrokeColor(inverse.cgColor)
+                cg.setLineWidth(2.4)
+                cg.strokeEllipse(in: pin)
+
+                let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
+                let symName = estRelais ? "lock.open.fill" : colis.transporteur.symbole
+                let cfg = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
+                if let sym = UIImage(systemName: symName, withConfiguration: cfg)?.withTintColor(inverse, renderingMode: .alwaysOriginal) {
+                    let s = sym.size
+                    sym.draw(in: CGRect(x: pt.x - s.width / 2, y: pt.y - s.height / 2, width: s.width, height: s.height))
+                }
+            }
+
+            if let drvCoord = colis.suiviLivreur?.coordonnee {
+                let pt = snapshot.point(for: drvCoord)
+                let halo = CGRect(x: pt.x - 24, y: pt.y - 24, width: 48, height: 48)
+                cg.setFillColor(emeraude.withAlphaComponent(0.22).cgColor)
+                cg.fillEllipse(in: halo)
+
+                let pin = CGRect(x: pt.x - 14, y: pt.y - 14, width: 28, height: 28)
+                cg.setFillColor(emeraude.cgColor)
+                cg.fillEllipse(in: pin)
+                cg.setStrokeColor(inverse.cgColor)
+                cg.setLineWidth(2.2)
+                cg.strokeEllipse(in: pin)
+
+                let cfg = UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
+                if let sym = UIImage(systemName: "box.truck.fill", withConfiguration: cfg)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                    let s = sym.size
+                    sym.draw(in: CGRect(x: pt.x - s.width / 2, y: pt.y - s.height / 2, width: s.width, height: s.height))
+                }
+            }
+        }
     }
 }
 

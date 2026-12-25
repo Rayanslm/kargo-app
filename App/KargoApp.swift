@@ -7,6 +7,14 @@ extension Notification.Name {
     static let kargoOpenParcel = Notification.Name("kargoOpenParcel")
 }
 
+enum KargoRuntime {
+    /// Vrai uniquement lors des tests UI automatisés sur simulateur CI (jamais sur un vrai iPhone).
+    static var estModeUITest: Bool {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("--uitest") || args.contains("--ui-testing") || args.contains("-UITesting")
+    }
+}
+
 final class KargoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     static var pendingParcelId: UUID?
 
@@ -14,6 +22,9 @@ final class KargoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        if KargoRuntime.estModeUITest {
+            UIView.setAnimationsEnabled(false)
+        }
         UNUserNotificationCenter.current().delegate = self
         enregistrerTacheArrierePlan()
         return true
