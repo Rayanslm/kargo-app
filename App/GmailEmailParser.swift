@@ -456,7 +456,12 @@ enum GmailEmailParser {
         let isoDate = isoFmt.string(from: emailDate)
 
         let merchant = inferMerchant(sender: sender, subject: subject)
-        let title = cleanTitle(subject: subject, merchant: merchant)
+        let title = extractProductName(
+            subject: subject,
+            bodyText: combinedBody,
+            htmlBody: htmlBody,
+            merchant: merchant
+        )
         let pickup = extractPickupMetadata(text: haystack, emailDate: emailDate)
         let liveLink = extractLiveTrackingLink(links)
         let podMeta = extractDeliveryPhoto(htmlBody: htmlBody, plainText: haystack, links: links)
@@ -873,6 +878,388 @@ enum GmailEmailParser {
             s = String(s.prefix(61)).trimmingCharacters(in: .whitespaces) + "…"
         }
         return s.isEmpty ? "Colis \(merchant)" : s
+    }
+
+    // MARK: - Extraction automatique du vrai nom de produit / colis
+
+    private static let jsonLdScriptRx = try? NSRegularExpression(
+        pattern: #"(?is)<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>(.*?)</script>"#
+    )
+
+    private static let subjectQuotedProductRxs: [NSRegularExpression] = [
+        // Amazon / Leboncoin / Vinted / Fnac : guillemets français ou anglais
+        try? NSRegularExpression(pattern: #"[«“"']([^»”"'\n\r]{3,78})[»”"']"#, options: []),
+        // "Votre commande Amazon.fr concernant AirPods Pro 3 a été expédiée"
+        try? NSRegularExpression(
+            pattern: #"(?i)(?:concernant|contenant|pour\s+l['’]article|article\s*:|produit\s*:|objet\s*:|order\s+of|shipped\s*:|delivered\s*:|exp[eé]di[eé]\s*:|livr[eé]\s*:)\s*[«“"']?([^»”"'\n\r|;]{3,78})"#,
+            options: []
+        ),
+    ].compactMap { $0 }
+
+    private static let bodyProductRxs: [NSRegularExpression] = [
+        // Labels explicites FR/EN dans le corps de l'e-mail
+        try? NSRegularExpression(
+            pattern: #"(?im)(?:^|[\n\r•|])\s*(?:article(?:s)?|produit(?:s)?|d[eé]signation|contenu(?:\s+du\s+colis)?|votre\s+achat|votre\s+article|ordered\s+item|item\s+shipped|product\s+name|item\s+name|you\s+ordered)\s*[:\-–]\s*[«“"']?([^\n\r|;•<»”"']{3,82})"#,
+            options: []
+        ),
+        // Ligne de récapitulatif quantité : "1 x AirPods Pro 3 (USB-C)" ou "Qté : 1 - Clavier Keychron K3"
+        try? NSRegularExpression(
+            pattern: #"(?m)(?:^|[\n\r•|])\s*(?:[1-9]\s*[x×]|qt[eé]\s*:?\s*[1-9]\s*[-–·:])\s*([A-ZÀ-Ý0-9][^\n\r|;•<€$£]{3,78})"#,
+            options: []
+        ),
+        // Formulation narrative : "Votre colis contenant ... a été expédié"
+        try? NSRegularExpression(
+            pattern: #"(?i)(?:colis\s+contenant|commande\s+contenant|achat\s+de|vous\s+avez\s+achet[eé]|you\s+bought|shipment\s+contains)\s*[«“"']?([^\n\r.!?;•<»”"']{3,78})"#,
+            options: []
+        ),
+    ].compactMap { $0 }
+
+    private static let htmlProductElementRx = try? NSRegularExpression(
+        pattern: #"(?is)<(?:a|span|div|td|p|h[1-6]|strong)\b[^>]*(?:class|id|data-testid)\s*=\s*["'][^"']*(?:product[-_]?name|product[-_]?title|item[-_]?name|item[-_]?title|order[-_]?item[-_]?title|article[-_]?title|article[-_]?name)[^"']*["'][^>]*>(.*?)</(?:a|span|div|td|p|h[1-6]|strong)>"#
+    )
+
+    private static let genericSubjectNoisePatterns: [String] = [
+        #"^(?i)(?:re|fwd|tr)\s*:\s*"#,
+        #"(?i)\b(?:votre|your|ton|ta)\s+(?:commande|colis|envoi|livraison|achat|exp[eé]dition|order|parcel|package|shipment|delivery)\b"#,
+        #"(?i)\b(?:n[°o]\.?|num[eé]ro|#)\s*[A-Z0-9\-]{4,28}\b"#,
+        #"(?i)\b(?:a\s+[eé]t[eé]\s+(?:exp[eé]di[eé]e?|livr[eé]e?|envoy[eé]e?|pris(?:e)?\s+en\s+charge|d[eé]pos[eé]e?))\b"#,
+        #"(?i)\b(?:est\s+(?:en\s+cours\s+de\s+livraison|en\s+route|arriv[eé]e?|disponible|pr[eê]te?)(?:\s+(?:en\s+point\s+relais|au\s+point\s+relais|dans\s+votre\s+locker|au\s+locker))?)\b"#,
+        #"(?i)\b(?:has\s+(?:been\s+)?(?:shipped|dispatched|delivered)|is\s+(?:on\s+its\s+way|out\s+for\s+delivery|ready\s+for\s+pickup))\b"#,
+        #"(?i)\b(?:confirmation\s+d['’](?:exp[eé]dition|envoi|commande|achat)|suivi\s+de\s+(?:livraison|commande|colis)|notification\s+de\s+livraison|avis\s+d['’]exp[eé]dition|mise\s+[àa]\s+jour\s+de\s+livraison|shipping\s+confirmation|delivery\s+update|tracking\s+update)\b"#,
+    ]
+
+    /// Indique si un nom de colis est générique/bruit (ex: "Colis Colissimo", "Votre colis est en route", "Commande #12345")
+    /// afin d'autoriser son enrichissement automatique sans jamais écraser un vrai nom produit ou un nom saisi par l'utilisateur.
+    static func estNomGenerique(_ nom: String, transporteur: String = "", marchand: String = "") -> Bool {
+        let trimmed = nom.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count < 3 { return true }
+        let low = trimmed.lowercased()
+
+        if low == "e-mail collé" || low == "e-mail importé" || low == "colis" || low == "marchand" {
+            return true
+        }
+        if low.hasPrefix("colis ") && trimmed.count <= 34 {
+            let reste = low.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)
+            if reste.isEmpty || reste == transporteur.lowercased() || reste == marchand.lowercased() || reste == "marchand" {
+                return true
+            }
+            if matchMerchantDomain(String(reste)) != nil {
+                return true
+            }
+        }
+        if !transporteur.isEmpty && low == transporteur.lowercased() { return true }
+        if !marchand.isEmpty && low == marchand.lowercased() { return true }
+
+        // Pur numéro de commande ou numéro de suivi
+        if trimmed.range(of: #"^(?i)(?:commande|order|ref|r[eé]f[eé]rence|suivi|colis|n[°o]\.?|#|\s|[0-9\-_A-Z]{6,26})+$"#, options: .regularExpression) != nil,
+           !trimmed.contains(where: { $0.isLowercase && $0.isLetter }) || low.hasPrefix("commande ") || low.hasPrefix("order ") {
+            return true
+        }
+
+        // Phrases purement logistiques sans nom d'article
+        let stripped = stripShippingNoise(trimmed, merchant: marchand)
+        if stripped.count < 3 {
+            return true
+        }
+        let genericPhrases = [
+            "votre colis", "your package", "your parcel", "your order", "votre commande",
+            "suivi de votre", "en cours de livraison", "disponible en point relais",
+            "confirmation d'expédition", "confirmation d’expédition", "avis de passage",
+            "livraison prévue", "livraison programmée", "colis expédié", "colis livré",
+            "order shipped", "order delivered", "out for delivery", "shipping confirmation",
+            "delivery notification", "tracking number", "numéro de suivi",
+        ]
+        if genericPhrases.contains(where: { low == $0 || (low.contains($0) && stripped.count < 5) }) {
+            return true
+        }
+        return false
+    }
+
+    /// Extrait le meilleur nom de produit / colis depuis JSON-LD Schema.org, l'objet, le corps texte et le HTML.
+    static func extractProductName(
+        subject: String,
+        bodyText: String,
+        htmlBody: String = "",
+        merchant: String
+    ) -> String {
+        // 1. JSON-LD Schema.org (Order / ParcelDelivery) — source la plus fiable (Amazon, Apple, Fnac, Shopify, Zalando…)
+        let jsonLdNames = extractProductNamesFromJSONLD(htmlBody)
+        if let formatted = formatProductList(jsonLdNames, merchant: merchant) {
+            return formatted
+        }
+
+        // 2. Motifs explicites dans l'objet (guillemets, "concernant ...", "Expédié : ...")
+        for rx in subjectQuotedProductRxs {
+            let ns = NSRange(subject.startIndex..., in: subject)
+            for m in rx.matches(in: subject, range: ns) {
+                if let r = Range(m.range(at: 1), in: subject),
+                   let cand = sanitizeProductCandidate(String(subject[r]), merchant: merchant) {
+                    return cand
+                }
+            }
+        }
+
+        // 3. Motifs structurés dans le corps texte (Article :, Produit :, 1 x ..., contenant ...)
+        if !bodyText.isEmpty {
+            let limitedBody = String(bodyText.prefix(12_000))
+            let ns = NSRange(limitedBody.startIndex..., in: limitedBody)
+            for rx in bodyProductRxs {
+                for m in rx.matches(in: limitedBody, range: ns).prefix(5) {
+                    if let r = Range(m.range(at: 1), in: limitedBody),
+                       let cand = sanitizeProductCandidate(String(limitedBody[r]), merchant: merchant) {
+                        return cand
+                    }
+                }
+            }
+        }
+
+        // 4. Balises HTML portant explicitement une classe product-name / item-title
+        if !htmlBody.isEmpty, let rx = htmlProductElementRx {
+            let limitedHTML = String(htmlBody.prefix(40_000))
+            let ns = NSRange(limitedHTML.startIndex..., in: limitedHTML)
+            var htmlNames: [String] = []
+            for m in rx.matches(in: limitedHTML, range: ns).prefix(6) {
+                if let r = Range(m.range(at: 1), in: limitedHTML) {
+                    let rawInner = cleanHTMLPreservingLinks(String(limitedHTML[r])).text
+                    if let cand = sanitizeProductCandidate(rawInner, merchant: merchant) {
+                        htmlNames.append(cand)
+                    }
+                }
+            }
+            if let formatted = formatProductList(htmlNames, merchant: merchant) {
+                return formatted
+            }
+        }
+
+        // 5. Nettoyage intelligent de l'objet si celui-ci contient un vrai nom hors bruit logistique
+        let cleanedSubject = stripShippingNoise(subject, merchant: merchant)
+        if let cand = sanitizeProductCandidate(cleanedSubject, merchant: merchant) {
+            return cand
+        }
+
+        // 6. Repli propre (jamais une phrase de 64 caractères incompréhensible si purement générique)
+        let fallback = cleanTitle(subject: subject, merchant: merchant)
+        if estNomGenerique(fallback, marchand: merchant) && merchant != "Marchand" {
+            return "Colis \(merchant)"
+        }
+        return fallback
+    }
+
+    /// Repli optionnel ultra-léger via Gemini (uniquement si l'utilisateur possède déjà sa clé Gemini dans le Trousseau
+    /// et qu'un ou plusieurs e-mails n'ont pas révélé de nom produit clair localement). Borné à 4 colis max, timeout 7 s.
+    static func affinerNomsAvecGeminiSiNecessaire(_ parcels: [GmailParcelDTO]) async -> [GmailParcelDTO] {
+        guard !KargoRuntime.estModeUITest else { return parcels }
+        guard let apiKey = KeychainHelper.charger(compte: .geminiApiKey), !apiKey.isEmpty else {
+            return parcels
+        }
+        let indicesGeneriques = parcels.indices.filter { idx in
+            let p = parcels[idx]
+            return estNomGenerique(p.title, transporteur: p.carrier_name, marchand: p.merchant)
+                && !p.email_subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !indicesGeneriques.isEmpty else { return parcels }
+
+        let cibles = Array(indicesGeneriques.prefix(4))
+        let lignes = cibles.enumerated().map { pos, idx in
+            let p = parcels[idx]
+            return "\(pos): marchand=\(p.merchant) | transporteur=\(p.carrier_name) | objet=\(p.email_subject)"
+        }.joined(separator: "\n")
+
+        let prompt = """
+        Pour chaque ligne d'e-mail de livraison ci-dessous, extrais uniquement le nom court du produit/colis (max 45 caractères, sans mention d'expédition ni numéro de commande).
+        Si aucun nom de produit réel n'apparaît dans la ligne, renvoie null pour cet index.
+        Réponds STRICTEMENT en JSON valide de la forme {"names":{"0":"AirPods Pro 3","1":null}}.
+        \(lignes)
+        """
+
+        let payload: [String: Any] = [
+            "contents": [["parts": [["text": prompt]]]],
+            "generationConfig": [
+                "temperature": 0.1,
+                "maxOutputTokens": 180,
+                "responseMimeType": "application/json",
+            ],
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload),
+              let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent") else {
+            return parcels
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = bodyData
+
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 7
+        let session = URLSession(configuration: cfg)
+
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let candidates = root["candidates"] as? [[String: Any]],
+              let content = candidates.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]],
+              let rawJSON = parts.first?["text"] as? String,
+              let parsedData = rawJSON.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: parsedData) as? [String: Any],
+              let namesMap = parsed["names"] as? [String: Any] else {
+            return parcels
+        }
+
+        var result = parcels
+        for (pos, idx) in cibles.enumerated() {
+            guard let rawName = namesMap["\(pos)"] as? String,
+                  let clean = sanitizeProductCandidate(rawName, merchant: result[idx].merchant) else {
+                continue
+            }
+            let p = result[idx]
+            result[idx] = GmailParcelDTO(
+                tracking_number: p.tracking_number,
+                carrier: p.carrier,
+                carrier_name: p.carrier_name,
+                merchant: p.merchant,
+                title: clean,
+                email_subject: p.email_subject,
+                email_date: p.email_date,
+                tracking_url: p.tracking_url,
+                pickup_code: p.pickup_code,
+                pickup_deadline: p.pickup_deadline,
+                pickup_location: p.pickup_location,
+                pickup_lat: p.pickup_lat,
+                pickup_lon: p.pickup_lon,
+                delivery_window: p.delivery_window,
+                stops_remaining: p.stops_remaining,
+                live_tracking_url: p.live_tracking_url,
+                pod_photo_url: p.pod_photo_url,
+                pod_portal_url: p.pod_portal_url,
+                pod_photo_data_base64: p.pod_photo_data_base64,
+                pod_caption: p.pod_caption
+            )
+        }
+        return result
+    }
+
+    private static func extractProductNamesFromJSONLD(_ htmlBody: String) -> [String] {
+        guard !htmlBody.isEmpty, let rx = jsonLdScriptRx else { return [] }
+        let ns = NSRange(htmlBody.startIndex..., in: htmlBody)
+        var collected: [String] = []
+        for m in rx.matches(in: htmlBody, range: ns).prefix(8) {
+            guard let r = Range(m.range(at: 1), in: htmlBody) else { continue }
+            let raw = unescapeHTML(String(htmlBody[r])).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let data = raw.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) else { continue }
+            collectJSONLDNames(from: obj, into: &collected, insideProductNode: false)
+        }
+        return collected
+    }
+
+    private static func collectJSONLDNames(from node: Any, into out: inout [String], insideProductNode: Bool) {
+        if let arr = node as? [Any] {
+            for item in arr {
+                collectJSONLDNames(from: item, into: &out, insideProductNode: insideProductNode)
+            }
+            return
+        }
+        guard let dict = node as? [String: Any] else { return }
+        let typeStr = (dict["@type"] as? String)?.lowercased() ?? ""
+        let isProductType = typeStr == "product" || typeStr == "offer" || insideProductNode
+        let isExcludedType = typeStr == "organization" || typeStr == "person" || typeStr == "postaladdress" || typeStr == "deliverymethod"
+
+        if isProductType && !isExcludedType, let name = dict["name"] as? String {
+            out.append(name)
+        }
+
+        for key in ["itemShipped", "orderedItem", "itemOffered", "acceptedOffer", "product"] {
+            if let child = dict[key] {
+                collectJSONLDNames(from: child, into: &out, insideProductNode: true)
+            }
+        }
+        for key in ["partOfOrder", "@graph"] {
+            if let child = dict[key] {
+                collectJSONLDNames(from: child, into: &out, insideProductNode: false)
+            }
+        }
+    }
+
+    private static func formatProductList(_ rawNames: [String], merchant: String) -> String? {
+        var uniques: [String] = []
+        var seen = Set<String>()
+        for raw in rawNames {
+            guard let clean = sanitizeProductCandidate(raw, merchant: merchant) else { continue }
+            let key = clean.lowercased()
+            if !seen.contains(key) {
+                seen.insert(key)
+                uniques.append(clean)
+            }
+        }
+        guard let first = uniques.first else { return nil }
+        if uniques.count == 1 {
+            return first
+        }
+        let suffix = " (+\(uniques.count - 1))"
+        let maxBase = max(12, 62 - suffix.count)
+        let base = first.count > maxBase ? String(first.prefix(maxBase - 1)).trimmingCharacters(in: .whitespaces) + "…" : first
+        return base + suffix
+    }
+
+    private static func stripShippingNoise(_ raw: String, merchant: String) -> String {
+        var s = raw
+        for pat in genericSubjectNoisePatterns {
+            if let rx = try? NSRegularExpression(pattern: pat) {
+                s = rx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ")
+            }
+        }
+        if !merchant.isEmpty && merchant != "Marchand" {
+            let esc = NSRegularExpression.escapedPattern(for: merchant)
+            if let rx = try? NSRegularExpression(pattern: "(?i)\\b\(esc)(?:\\.fr|\\.com)?\\b") {
+                s = rx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ")
+            }
+        }
+        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -–—:;,.!?|•()[]«»\"'"))
+        return s
+    }
+
+    private static func sanitizeProductCandidate(_ raw: String, merchant: String) -> String? {
+        var s = unescapeHTML(raw)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -–—:;,.!?|•«»\"'“”"))
+
+        // Coupe proprement avant un prix ou une fin de phrase logistique
+        let stopPatterns = [
+            #"(?i)\s+(?:a\s+[eé]t[eé]\s+(?:exp[eé]di[eé]|livr[eé]|envoy[eé])|est\s+(?:en\s+cours|arriv[eé]|disponible)|has\s+(?:been\s+)?(?:shipped|delivered)|is\s+on\s+its\s+way)\b.*$"#,
+            #"(?i)\s*[-–|]\s*(?:quantit[eé]|qt[eé]|qty|prix|price|total|statut|status|suivi|tracking)\b.*$"#,
+            #"\s+\d{1,5}[,.]\d{2}\s*(?:€|EUR|\$|£).*$"#,
+        ]
+        for pat in stopPatterns {
+            if let rx = try? NSRegularExpression(pattern: pat) {
+                s = rx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " -–—:;,.!?|•«»\"'“”"))
+            }
+        }
+
+        guard s.count >= 3 else { return nil }
+        guard s.contains(where: \.isLetter) else { return nil }
+
+        let low = s.lowercased()
+        let bannedStarts = [
+            "http://", "https://", "www.", "bonjour", "hello", "merci", "thank you",
+            "cliquez", "click here", "suivre mon", "track your", "voir ma commande",
+            "view your order", "code de retrait", "code pin", "point relais",
+        ]
+        if bannedStarts.contains(where: { low.hasPrefix($0) }) { return nil }
+        if low.contains("@") && !low.contains(" ") { return nil }
+
+        // Rejette si le candidat n'est qu'un nom de transporteur/marchand ou une phrase générique
+        if !merchant.isEmpty && low == merchant.lowercased() { return nil }
+        if estNomGenerique(s, marchand: merchant) { return nil }
+
+        if s.count > 62 {
+            s = String(s.prefix(59)).trimmingCharacters(in: .whitespaces) + "…"
+        }
+        return s
     }
 
     private static func unescapeHTML(_ s: String) -> String {

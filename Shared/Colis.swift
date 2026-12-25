@@ -576,6 +576,36 @@ struct Colis: Identifiable, Codable, Hashable {
         return nil
     }
 
+    /// Indique si ce colis actif est prévu en livraison pour la journée (Live Activity automatique).
+    func estLivraisonAujourdhui(maintenant: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard estActif else { return false }
+        if statut == .outForDelivery {
+            return true
+        }
+        if let est = dateLivraisonEstimee, calendar.isDate(est, inSameDayAs: maintenant) {
+            return true
+        }
+        if let rawEta = etaTexte?.trimmingCharacters(in: .whitespacesAndNewlines), !rawEta.isEmpty {
+            let low = rawEta.lowercased()
+            let marqueursJour = [
+                "aujourd", "today", "ce soir", "ce matin", "cet après-midi", "cet apres-midi",
+                "dans la journée", "dans la journee", "en cours de livraison", "avant 18", "avant 19",
+                "avant 20", "avant 21", "avant 13", "entre 8h", "entre 9h", "entre 10h", "entre 14h"
+            ]
+            if marqueursJour.contains(where: { low.contains($0) }) {
+                return true
+            }
+            if let d = dateLivraisonPourCalendrier, calendar.isDate(d, inSameDayAs: maintenant) {
+                return true
+            }
+        }
+        return false
+    }
+
+    var estLivraisonAujourdhui: Bool {
+        estLivraisonAujourdhui(maintenant: Date(), calendar: .current)
+    }
+
     /// Durée écoulée depuis la première étape d'expédition.
     var dureeDepuisExpedition: String? {
         guard let premiere = etapes.min(by: { $0.date < $1.date })?.date else { return nil }

@@ -4,9 +4,21 @@ import UIKit
 struct RacineView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
+
+    /// Garde l'intérieur des vues ultra-sobre (monochrome par défaut, ou accent choisi si différent de l'ancien cobalt).
+    private var teinteContenu: Color {
+        guard let acc = KargoAccent(rawValue: accentRaw) else { return KargoPalette.encre }
+        switch acc {
+        case .monochrome, .cobalt:
+            return KargoPalette.encre
+        case .indigo, .emeraude, .ocean:
+            return acc.couleur
+        }
+    }
 
     private func iconeBandeau(_ msg: String) -> (String, Color) {
         let low = msg.lowercased()
@@ -23,17 +35,22 @@ struct RacineView: View {
         TabView(selection: $onglet) {
             Tab("Colis", systemImage: "shippingbox.fill", value: 0) {
                 ColisListView()
+                    .tint(teinteContenu)
             }
             Tab("Carte", systemImage: "map.fill", value: 1) {
                 CarteColisView()
+                    .tint(teinteContenu)
             }
             Tab("Archives", systemImage: "archivebox.fill", value: 2) {
                 ArchivesView()
+                    .tint(teinteContenu)
             }
             Tab("Réglages", systemImage: "gearshape.fill", value: 3) {
                 ReglagesView()
+                    .tint(teinteContenu)
             }
         }
+        .tint(KargoPalette.bleuApple)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
@@ -74,6 +91,17 @@ struct RacineView: View {
         }
         .onChange(of: store.colisSelectionnePourDetail, initial: true) { _, newValue in
             if newValue != nil { onglet = 0 }
+        }
+        .sheet(item: Binding<Colis?>(
+            get: {
+                guard let id = store.colisSelectionnePourGuichet else { return nil }
+                return store.colis.first(where: { $0.id == id })
+            },
+            set: { newVal in
+                if newVal == nil { store.colisSelectionnePourGuichet = nil }
+            }
+        )) { colis in
+            GuichetPassView(colis: colis)
         }
         .sheet(isPresented: Binding(get: { captureFeuille != nil }, set: { if !$0 { captureFeuille = nil } })) {
             if captureFeuille == "transporteurs" {

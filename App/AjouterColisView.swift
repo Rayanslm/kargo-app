@@ -8,7 +8,7 @@ struct AjouterColisView: View {
 
     @FocusState private var champNumeroActif: Bool
 
-    @State private var numero = ""
+    @State private var numero: String
     @State private var nom: String
     @State private var marchand: String
     @State private var transporteurId = "auto"
@@ -21,11 +21,13 @@ struct AjouterColisView: View {
     @State private var messageSucces: String?
 
     init(
+        numeroInitial: String = "",
         nomInitial: String = "",
         marchandInitial: String = "",
         estRetourInitial: Bool = false,
         colisOrigineIdInitial: UUID? = nil
     ) {
+        _numero = State(initialValue: numeroInitial)
         _nom = State(initialValue: nomInitial)
         _marchand = State(initialValue: marchandInitial)
         _estRetour = State(initialValue: estRetourInitial)
@@ -277,6 +279,9 @@ struct AjouterColisView: View {
                 }
             }
             .task {
+                if !numero.isEmpty {
+                    appliquerEntreeIntelligente(numero)
+                }
                 guard !estEnModeCaptureOuTest else { return }
                 try? await Task.sleep(for: .milliseconds(350))
                 champNumeroActif = true

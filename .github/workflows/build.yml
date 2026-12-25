@@ -109,7 +109,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27.3) : Hero Carte MapKit plein écran glissable façon Apple TV avec fondu dégradé, Liquid Glass natif iOS 27 (GlassEffectContainer, Tab Bar rétractable), palette monochrome ultra-sobre (Clair & Sombre), correctifs graphiques complets, connexion Gmail directe IMAPS, photos de preuve transporteur (POD) et 73 transporteurs en local (tous les tokens Trousseau et colis locaux préservés)."
+          export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27.3) : barre Liquid Glass du bas en bleu système natif Apple (interface sobre monochrome), animation fondue du trajet traversé sur le Hero Map, Live Activity corrigée avec vraie carte MapKit, activation automatique le jour de livraison et Dynamic Island calibrée iPhone 18 Pro Max / iOS 27.3.1, extraction automatique du vrai nom produit depuis Gmail, détection presse-papiers silencieuse, synchro Gmail automatique et accès Guichet 1-tap."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa

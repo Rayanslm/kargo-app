@@ -6,9 +6,12 @@ struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
     @AppStorage(NotificationsManager.enabledKey) private var notifsActives = true
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
+    @AppStorage(KargoReglagesPartages.liveActivityAutoJourLivraisonKey) private var liveActivityAutoJour = true
+    @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
 
+    @State private var liveManager = LiveActivityManager.shared
     @State private var testNotifMessage: String?
 
     private var versionComplete: String {
@@ -41,6 +44,20 @@ struct ReglagesView: View {
                             }
                         }
                     }
+
+                    if store.gmailConnecteLocal {
+                        Toggle(isOn: $syncGmailAuto) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Synchro Gmail automatique")
+                                Text("Détecte nouveaux colis, noms produits, codes PIN et photos")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .onChange(of: syncGmailAuto) { _, newValue in
+                            KargoReglagesPartages.syncGmailAuto = newValue
+                        }
+                    }
                 }
 
                 Section("Apparence") {
@@ -63,6 +80,33 @@ struct ReglagesView: View {
                 }
 
                 Section {
+                    Toggle(isOn: $liveActivityAutoJour) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Live Activity auto le jour de livraison")
+                            Text("Affiche la carte du colis et la Dynamic Island automatiquement")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: liveActivityAutoJour) { _, newValue in
+                        KargoReglagesPartages.liveActivityAutoJourLivraison = newValue
+                        if newValue {
+                            Task { await liveManager.synchroniserAutoActivation(colis: store.colis) }
+                        }
+                    }
+
+                    if let diag = liveManager.messageStatutDiagnostic {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(KargoPalette.ambre)
+                                .padding(.top, 2)
+                            Text(diag)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
                         .onChange(of: notifsActives) { _, actif in
                             if actif {
@@ -104,7 +148,7 @@ struct ReglagesView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Notifications & confidentialité")
+                    Text("Live Activity & notifications")
                 }
 
                 Section("Statistiques") {

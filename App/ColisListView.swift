@@ -36,12 +36,16 @@ struct ColisListView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tri: TriColis = .intelligent
     @State private var recherche = ""
     @State private var afficherRecherche = false
     @FocusState private var champRechercheActif: Bool
     @State private var afficherAjout = false
+    @State private var numeroPreRempliAjout = ""
+    @State private var lienPressePapiersDetecte = false
+    @State private var dernierChangeCountPressePapiers = -1
     @State private var colisGuichet: Colis?
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
@@ -213,7 +217,18 @@ struct ColisListView: View {
             }
         }
         .sheet(isPresented: $afficherAjout) {
-            AjouterColisView()
+            AjouterColisView(numeroInitial: numeroPreRempliAjout)
+        }
+        .onChange(of: afficherAjout) { _, ouvert in
+            if !ouvert { numeroPreRempliAjout = "" }
+        }
+        .task {
+            await detecterPressePapiersSilencieusement()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await detecterPressePapiersSilencieusement() }
+            }
         }
         .sheet(isPresented: $afficherApercuGmail) {
             GmailImportPreviewSheet(candidats: gmailCandidats, scannedCount: gmailScanned)
@@ -330,6 +345,7 @@ struct ColisListView: View {
             .refreshable {
                 KargoHaptics.impact(.light)
                 await store.rafraichirTout()
+                await store.synchroniserGmailSilencieusementSiConnecte(forcer: true)
             }
 
             // Barre supérieure flottante façon Apple TV (transparente sur le Hero)
@@ -418,6 +434,7 @@ struct ColisListView: View {
 
                 Button {
                     KargoHaptics.impact(.light)
+                    numeroPreRempliAjout = ""
                     afficherAjout = true
                 } label: {
                     Image(systemName: "plus")
@@ -429,6 +446,21 @@ struct ColisListView: View {
                 .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("Ajouter un colis")
+                    .contextMenu {
+                        Button {
+                            numeroPreRempliAjout = ""
+                            afficherAjout = true
+                        } label: {
+                            Label("Ajouter un numéro", systemImage: "plus")
+                        }
+                        if store.gmailConnecte {
+                            Button {
+                                Task { await lancerApercuGmail() }
+                            } label: {
+                                Label("Scanner Gmail", systemImage: "envelope")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -475,11 +507,13 @@ struct ColisListView: View {
                 ZStack(alignment: .bottom) {
                     TabView(selection: $heroSelectedId) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { idx, c in
+                            let estPageActive = (heroSelectedId ?? items.first?.id) == c.id
                             KargoHeroMapPage(
                                 colis: c,
                                 index: idx,
                                 total: total,
                                 hauteur: hauteurHero,
+                                estSelectionnee: estPageActive,
                                 onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
                                 onGuichet: {
                                     KargoHaptics.impact(.light)
@@ -548,6 +582,47 @@ struct ColisListView: View {
 
     @ViewBuilder
     private func bannieresPrioritaires(estSplit: Bool) -> some View {
+        if lienPressePapiersDetecte {
+            HStack(spacing: 10) {
+                Image(systemName: "link.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(KargoPalette.bleuApple)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Lien de suivi dans le presse-papiers")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("Colle-le en 1 tap sans quitter l'accueil")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                PasteButton(payloadType: String.self) { items in
+                    guard let texte = items.first?.trimmingCharacters(in: .whitespacesAndNewlines), !texte.isEmpty else { return }
+                    traiterContenuPressePapiers(texte)
+                }
+                .labelStyle(.titleOnly)
+                .buttonBorderShape(.capsule)
+                .tint(KargoPalette.bleuApple)
+
+                Button {
+                    withAnimation(KargoAnim.interaction(reduceMotion)) {
+                        lienPressePapiersDetecte = false
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ignorer le lien détecté")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+
         if store.authErreur {
             HStack(spacing: 12) {
                 Image(systemName: "lock.shield.fill")
@@ -657,11 +732,13 @@ struct ColisListView: View {
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(KargoPalette.graphite)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(KargoPalette.surfaceSubtile, in: .capsule)
+                    .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.5))
                 }
+                .tint(KargoPalette.encre)
                 .accessibilityLabel("Trier")
             }
         }
@@ -946,6 +1023,43 @@ struct ColisListView: View {
         }
     }
 
+    /// Détecte sans jamais déclencher la bannière système iOS (« Collé depuis… ») si un lien web est copié.
+    private func detecterPressePapiersSilencieusement() async {
+        guard !KargoRuntime.estModeUITest else { return }
+        let currentCount = UIPasteboard.general.changeCount
+        guard currentCount != dernierChangeCountPressePapiers else { return }
+        dernierChangeCountPressePapiers = currentCount
+        do {
+            let patterns = try await UIPasteboard.general.detectPatterns(for: [.probableWebURL])
+            let hasURL = patterns.contains(.probableWebURL)
+            withAnimation(KargoAnim.interaction(reduceMotion)) {
+                lienPressePapiersDetecte = hasURL
+            }
+        } catch {
+            lienPressePapiersDetecte = false
+        }
+    }
+
+    private func traiterContenuPressePapiers(_ texte: String) {
+        lienPressePapiersDetecte = false
+        let extrait = Transporteur.extraireDepuisTexteOuURL(texte)
+        let code = Transporteur.normaliser(extrait.numero)
+        if code.count >= 8 && !GmailEmailParser.looksLikeFalsePositive(code) && !store.estDejaSuivi(code) {
+            numeroPreRempliAjout = texte
+            afficherAjout = true
+            return
+        }
+        let depuisEmail = GmailEmailParser.parsePastedText(texte)
+        if !depuisEmail.isEmpty {
+            gmailCandidats = depuisEmail
+            gmailScanned = 1
+            afficherApercuGmail = true
+            return
+        }
+        numeroPreRempliAjout = texte
+        afficherAjout = true
+    }
+
     private var couleurPastille: Color {
         if !store.serveurPersonnelActive { return KargoPalette.emeraude }
         if store.authErreur { return KargoPalette.ambre }
@@ -1131,19 +1245,219 @@ struct ColisListView: View {
 
 // MARK: - Page individuelle du Hero Carte MapKit façon Apple TV
 
+struct KargoHeroAnimationState: Equatable {
+    let progression: Double
+    let opaciteGlobale: Double
+    let pulseArrivee: Double
+    let phaseHaloSeul: Double
+}
+
+/// Géométrie et courbe temporelle fondue du trajet traversé par un colis sur le Hero Map.
+enum KargoHeroRouteGeometry {
+    static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
+        guard edge1 > edge0 else { return x >= edge1 ? 1.0 : 0.0 }
+        let t = min(max((x - edge0) / (edge1 - edge0), 0.0), 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    /// Liste chronologique des coordonnées traversées (origine → étapes → point relais / livreur live).
+    static func pointsParcours(pour colis: Colis) -> [CLLocationCoordinate2D] {
+        var pts = colis.itineraire
+        if let drv = colis.suiviLivreur?.coordonnee {
+            if let last = pts.last {
+                if abs(last.latitude - drv.latitude) >= 0.0005 || abs(last.longitude - drv.longitude) >= 0.0005 {
+                    pts.append(drv)
+                }
+            } else {
+                pts.append(drv)
+            }
+        }
+        return pts
+    }
+
+    /// Génère une courbe douce (légèrement arquée sur les longs trajets) reliant toutes les étapes traversées.
+    static func interpolerCourbe(
+        points: [CLLocationCoordinate2D],
+        echantillonsParSegment: Int = 24
+    ) -> [CLLocationCoordinate2D] {
+        guard points.count >= 2 else { return points }
+        let steps = max(4, echantillonsParSegment)
+        var resultat: [CLLocationCoordinate2D] = []
+        resultat.reserveCapacity((points.count - 1) * steps + 1)
+
+        for i in 0..<(points.count - 1) {
+            let a = points[i]
+            let b = points[i + 1]
+            let dLat = b.latitude - a.latitude
+            let dLon = b.longitude - a.longitude
+            let dist = hypot(dLat, dLon)
+
+            // Courbure aérienne subtile sur les trajets régionaux/internationaux (> 0,4°),
+            // quasiment linéaire sur les trajets urbains courts pour rester fidèle aux rues.
+            let facteurArc: Double = dist > 0.4 ? min(0.14, 0.05 + dist * 0.0012) : 0.0
+            let perpLat = dist > 0.0001 ? abs(dLon) / dist : 0.0
+            let midLat = (a.latitude + b.latitude) * 0.5 + dist * facteurArc * max(0.35, perpLat)
+            let midLon = (a.longitude + b.longitude) * 0.5
+            let ctrl = CLLocationCoordinate2D(
+                latitude: min(max(midLat, -82.0), 82.0),
+                longitude: midLon
+            )
+
+            let startIdx = (i == 0) ? 0 : 1
+            for s in startIdx...steps {
+                let t = Double(s) / Double(steps)
+                let inv = 1.0 - t
+                let lat = inv * inv * a.latitude + 2.0 * inv * t * ctrl.latitude + t * t * b.latitude
+                let lon = inv * inv * a.longitude + 2.0 * inv * t * ctrl.longitude + t * t * b.longitude
+                resultat.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+            }
+        }
+        return resultat
+    }
+
+    static func longueursCumulees(_ points: [CLLocationCoordinate2D]) -> [Double] {
+        guard points.count >= 2 else { return points.isEmpty ? [] : [0.0] }
+        var cum: [Double] = [0.0]
+        cum.reserveCapacity(points.count)
+        var total = 0.0
+        for i in 1..<points.count {
+            total += hypot(points[i].latitude - points[i - 1].latitude, points[i].longitude - points[i - 1].longitude)
+            cum.append(total)
+        }
+        guard total > 1e-9 else {
+            return points.indices.map { Double($0) / Double(points.count - 1) }
+        }
+        return cum.map { $0 / total }
+    }
+
+    static func point(sur courbe: [CLLocationCoordinate2D], a t: Double) -> CLLocationCoordinate2D? {
+        guard !courbe.isEmpty else { return nil }
+        if courbe.count == 1 { return courbe[0] }
+        let clamped = min(max(t, 0.0), 1.0)
+        if clamped <= 0.0 { return courbe.first }
+        if clamped >= 1.0 { return courbe.last }
+
+        let cum = longueursCumulees(courbe)
+        for i in 1..<cum.count {
+            if cum[i] >= clamped {
+                let segLen = cum[i] - cum[i - 1]
+                let local = segLen > 1e-9 ? (clamped - cum[i - 1]) / segLen : 0.0
+                let a = courbe[i - 1]
+                let b = courbe[i]
+                return CLLocationCoordinate2D(
+                    latitude: a.latitude + (b.latitude - a.latitude) * local,
+                    longitude: a.longitude + (b.longitude - a.longitude) * local
+                )
+            }
+        }
+        return courbe.last
+    }
+
+    /// Extrait la sous-courbe continue entre tDebut et tFin (0...1) avec extrémités interpolées au sous-pixel.
+    static func tranche(
+        courbe: [CLLocationCoordinate2D],
+        de tDebut: Double,
+        a tFin: Double
+    ) -> [CLLocationCoordinate2D] {
+        guard courbe.count >= 2 else { return [] }
+        let start = min(max(tDebut, 0.0), 1.0)
+        let end = min(max(tFin, 0.0), 1.0)
+        guard end - start > 0.002 else { return [] }
+
+        let cum = longueursCumulees(courbe)
+        var out: [CLLocationCoordinate2D] = []
+        out.reserveCapacity(courbe.count)
+
+        if let pStart = point(sur: courbe, a: start) {
+            out.append(pStart)
+        }
+        for i in 1..<(courbe.count - 1) {
+            if cum[i] > start + 0.0005 && cum[i] < end - 0.0005 {
+                out.append(courbe[i])
+            }
+        }
+        if let pEnd = point(sur: courbe, a: end) {
+            out.append(pEnd)
+        }
+        return out.count >= 2 ? out : []
+    }
+
+    /// Calcule un cycle continu soyeux et fondu (apparition douce → trajet traversé → halo d'arrivée → fondu de sortie).
+    static func etatAnimationFondue(temps: TimeInterval, dureeCycle: TimeInterval = 5.2) -> KargoHeroAnimationState {
+        let d = max(dureeCycle, 1.0)
+        let brut = temps.truncatingRemainder(dividingBy: d)
+        let u = (brut < 0 ? brut + d : brut) / d
+
+        // Progression du trajet de 0 → 1 avec accélération/décélération organique (0.04 → 0.76)
+        let tLineaire = min(max((u - 0.04) / 0.72, 0.0), 1.0)
+        let progression = smoothstep(0.0, 1.0, tLineaire)
+
+        // Enveloppe de fondu d'entrée et de sortie pour zéro coupure ni flash brutal
+        let fonduEntree = smoothstep(0.0, 0.14, u)
+        let fonduSortie = 1.0 - smoothstep(0.80, 0.98, u)
+        let opaciteGlobale = fonduEntree * fonduSortie
+
+        // Respiration douce du marqueur d'arrivée quand l'onde atteint la position actuelle
+        let pulseArrivee = smoothstep(0.66, 0.80, u) * (1.0 - smoothstep(0.82, 0.98, u))
+
+        // Pour les colis n'ayant qu'un seul point GPS, onde concentrique lente et fondue
+        let phaseHaloSeul = u
+
+        return KargoHeroAnimationState(
+            progression: progression,
+            opaciteGlobale: opaciteGlobale,
+            pulseArrivee: pulseArrivee,
+            phaseHaloSeul: phaseHaloSeul
+        )
+    }
+}
+
 private struct KargoHeroMapPage: View {
     let colis: Colis
     let index: Int
     let total: Int
     let hauteur: CGFloat
+    let estSelectionnee: Bool
     let onOuvrir: () -> Void
     let onGuichet: () -> Void
     let onCopier: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var pointsParcours: [CLLocationCoordinate2D] {
+        KargoHeroRouteGeometry.pointsParcours(pour: colis)
+    }
+
+    private var courbeParcours: [CLLocationCoordinate2D] {
+        KargoHeroRouteGeometry.interpolerCourbe(points: pointsParcours, echantillonsParSegment: 24)
+    }
+
+    private var animerParcours: Bool {
+        estSelectionnee && !reduceMotion && !KargoRuntime.estModeUITest && aPositionReelle
+    }
 
     private var regionCarteHero: MKCoordinateRegion {
-        let route = colis.itineraire
+        let route = pointsParcours
+        // Priorité à la vue d'ensemble du trajet traversé dès qu'au moins 2 coordonnées existent
+        if route.count >= 2 {
+            let lats = route.map(\.latitude)
+            let lons = route.map(\.longitude)
+            if let minLat = lats.min(), let maxLat = lats.max(),
+               let minLon = lons.min(), let maxLon = lons.max() {
+                let rawLat = max(maxLat - minLat, 0.045)
+                let rawLon = max(maxLon - minLon, 0.045)
+                let latDelta = min(rawLat * 2.25, 138)
+                let lonDelta = min(rawLon * 1.65, 270)
+                return MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(
+                        latitude: (minLat + maxLat) / 2 - latDelta * 0.19,
+                        longitude: (minLon + maxLon) / 2
+                    ),
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                )
+            }
+        }
         if let drvCoord = colis.suiviLivreur?.coordonnee {
             let span = 0.022
             return MKCoordinateRegion(
@@ -1157,24 +1471,6 @@ private struct KargoHeroMapPage: View {
                 center: CLLocationCoordinate2D(latitude: relais.latitude - span * 0.22, longitude: relais.longitude),
                 span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
             )
-        }
-        if route.count >= 2 {
-            let lats = route.map(\.latitude)
-            let lons = route.map(\.longitude)
-            if let minLat = lats.min(), let maxLat = lats.max(),
-               let minLon = lons.min(), let maxLon = lons.max() {
-                let rawLat = max(maxLat - minLat, 0.08)
-                let rawLon = max(maxLon - minLon, 0.08)
-                let latDelta = min(rawLat * 2.1, 140)
-                let lonDelta = min(rawLon * 1.65, 280)
-                return MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(
-                        latitude: (minLat + maxLat) / 2 - latDelta * 0.20,
-                        longitude: (minLon + maxLon) / 2
-                    ),
-                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-                )
-            }
         }
         if let coord = colis.coordonneeActuelle {
             let span = 0.14
@@ -1225,6 +1521,207 @@ private struct KargoHeroMapPage: View {
         return parts.joined(separator: " · ")
     }
 
+    private var couleurTrajetHero: Color {
+        colis.statut == .exception ? KargoPalette.carmin : KargoPalette.encre
+    }
+
+    @ViewBuilder
+    private func carteLiveHero(etat: KargoHeroAnimationState) -> some View {
+        let route = pointsParcours
+        let courbe = courbeParcours
+        let couleurTrace = couleurTrajetHero
+        let t = animerParcours ? etat.progression : 1.0
+        let fondu = animerParcours ? etat.opaciteGlobale : 1.0
+        let pulse = animerParcours ? etat.pulseArrivee : 0.0
+        let soloOpacite = animerParcours
+            ? KargoHeroRouteGeometry.smoothstep(0.0, 0.22, etat.phaseHaloSeul) * (1.0 - KargoHeroRouteGeometry.smoothstep(0.45, 0.96, etat.phaseHaloSeul))
+            : 0.0
+        let soloEchelle = 0.85 + 0.95 * KargoHeroRouteGeometry.smoothstep(0.0, 0.96, etat.phaseHaloSeul)
+        let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
+        let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.0, a: t) : []
+        let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.44), a: t) : []
+        let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.24), a: t) : []
+        let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.16), a: t) : []
+        let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, de: max(0.0, t - 0.09), a: t) : []
+        let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, a: t) : nil
+        let opacitePointe = fondu * (1.0 - KargoHeroRouteGeometry.smoothstep(0.90, 1.0, t))
+
+        Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
+            if courbe.count >= 2 {
+                // 1. Trace de fond permanente ultra-discrète (ancrage de tout le chemin traversé)
+                MapPolyline(coordinates: courbe)
+                    .stroke(
+                        couleurTrace.opacity(colorScheme == .dark ? 0.20 : 0.16),
+                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+                    )
+
+                // 2. Traînée animée en fondu progressif (nappes superposées pour un vrai dégradé doux)
+                if sFond.count >= 2 {
+                    MapPolyline(coordinates: sFond)
+                        .stroke(
+                            couleurTrace.opacity(0.24 * fondu),
+                            style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+                        )
+                }
+                if sQueueLarge.count >= 2 {
+                    MapPolyline(coordinates: sQueueLarge)
+                        .stroke(
+                            couleurTrace.opacity(0.36 * fondu),
+                            style: StrokeStyle(lineWidth: 3.1, lineCap: .round, lineJoin: .round)
+                        )
+                }
+                if sQueueDouce.count >= 2 {
+                    MapPolyline(coordinates: sQueueDouce)
+                        .stroke(
+                            couleurTrace.opacity(0.60 * fondu),
+                            style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round)
+                        )
+                }
+                if sHaloTete.count >= 2 {
+                    MapPolyline(coordinates: sHaloTete)
+                        .stroke(
+                            couleurTrace.opacity(0.16 * fondu),
+                            style: StrokeStyle(lineWidth: 9.5, lineCap: .round, lineJoin: .round)
+                        )
+                }
+                if sCoeurTete.count >= 2 {
+                    MapPolyline(coordinates: sCoeurTete)
+                        .stroke(
+                            couleurTrace.opacity(0.92 * fondu),
+                            style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round)
+                        )
+                }
+
+                // 3. Étapes traversées (origine + checkpoints) illuminées en fondu au passage de l'onde
+                ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
+                    if idx < route.count - 1 {
+                        let tEtape = Double(idx) / Double(max(route.count - 1, 1))
+                        let passage = KargoHeroRouteGeometry.smoothstep(tEtape - 0.07, tEtape + 0.05, t) * fondu
+                        let estOrigine = idx == 0
+                        Annotation("", coordinate: pt, anchor: .center) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [couleurTrace.opacity(0.28 * passage), .clear],
+                                            center: .center,
+                                            startRadius: 1,
+                                            endRadius: estOrigine ? 13 : 10
+                                        )
+                                    )
+                                    .frame(width: estOrigine ? 26 : 20, height: estOrigine ? 26 : 20)
+                                Circle()
+                                    .fill(couleurTrace.opacity(0.36 + 0.56 * passage))
+                                    .frame(width: estOrigine ? 9 : 7.5, height: estOrigine ? 9 : 7.5)
+                                    .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(0.9), lineWidth: 1.5))
+                            }
+                        }
+                    }
+                }
+
+                // 4. Pointe voyageuse fondue qui se dissout doucement en atteignant la position actuelle
+                if let ptActuel = ptVoyageur, opacitePointe > 0.02 {
+                    Annotation("", coordinate: ptActuel, anchor: .center) {
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            couleurTrace.opacity(0.42 * opacitePointe),
+                                            couleurTrace.opacity(0.14 * opacitePointe),
+                                            .clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 2,
+                                        endRadius: 15
+                                    )
+                                )
+                                .frame(width: 30, height: 30)
+                            Circle()
+                                .fill(couleurTrace.opacity(0.95 * opacitePointe))
+                                .frame(width: 8, height: 8)
+                                .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(opacitePointe), lineWidth: 1.6))
+                        }
+                    }
+                }
+            }
+
+            if let coord = colis.coordonneeActuelle {
+                let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
+                Annotation("", coordinate: coord, anchor: .center) {
+                    ZStack {
+                        if route.count < 2 && soloOpacite > 0.01 {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [couleurTrace.opacity(0.24 * soloOpacite), .clear],
+                                        center: .center,
+                                        startRadius: 8,
+                                        endRadius: 34
+                                    )
+                                )
+                                .frame(width: 68, height: 68)
+                                .scaleEffect(soloEchelle)
+                        }
+                        if pulse > 0.01 {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [couleurTrace.opacity(0.32 * pulse), .clear],
+                                        center: .center,
+                                        startRadius: 10,
+                                        endRadius: 36
+                                    )
+                                )
+                                .frame(width: 72, height: 72)
+                                .scaleEffect(0.95 + 0.35 * pulse)
+                        }
+                        Circle()
+                            .fill(KargoPalette.encre.opacity(0.15 + 0.07 * pulse))
+                            .frame(width: 52, height: 52)
+                        Circle()
+                            .fill(KargoPalette.encre)
+                            .frame(width: 32, height: 32)
+                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.4))
+                            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+                        Image(systemName: estRelais ? "lock.open.fill" : colis.transporteur.symbole)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(KargoPalette.encreInverse)
+                    }
+                }
+            }
+
+            if let drvCoord = colis.suiviLivreur?.coordonnee {
+                Annotation("", coordinate: drvCoord, anchor: .center) {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [KargoPalette.emeraude.opacity(0.28 + 0.16 * pulse), .clear],
+                                    center: .center,
+                                    startRadius: 8,
+                                    endRadius: 28
+                                )
+                            )
+                            .frame(width: 56, height: 56)
+                        Circle()
+                            .fill(KargoPalette.emeraude)
+                            .frame(width: 28, height: 28)
+                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
+                            .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
+                        Image(systemName: "box.truck.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+        .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
+        .allowsHitTesting(false)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
@@ -1238,68 +1735,13 @@ private struct KargoHeroMapPage: View {
                     .allowsHitTesting(false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
-                    let route = colis.itineraire
-                    if route.count >= 2 {
-                        MapPolyline(coordinates: route)
-                            .stroke(
-                                (colis.statut == .exception ? KargoPalette.carmin : KargoPalette.encre).opacity(0.82),
-                                style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round, dash: [6, 5])
-                            )
-
-                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                            if idx < route.count - 1 {
-                                Annotation("", coordinate: pt) {
-                                    Circle()
-                                        .fill(KargoPalette.encre.opacity(0.75))
-                                        .frame(width: 8, height: 8)
-                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.5))
-                                }
-                            }
-                        }
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animerParcours)) { context in
+                        let etat = KargoHeroRouteGeometry.etatAnimationFondue(
+                            temps: context.date.timeIntervalSinceReferenceDate,
+                            dureeCycle: 5.2
+                        )
+                        carteLiveHero(etat: etat)
                     }
-
-                    if let coord = colis.coordonneeActuelle {
-                        let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
-                        Annotation("", coordinate: coord, anchor: .center) {
-                            ZStack {
-                                Circle()
-                                    .fill(KargoPalette.encre.opacity(0.16))
-                                    .frame(width: 54, height: 54)
-                                Circle()
-                                    .fill(KargoPalette.encre)
-                                    .frame(width: 32, height: 32)
-                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.4))
-                                    .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-                                Image(systemName: estRelais ? "lock.open.fill" : colis.transporteur.symbole)
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(KargoPalette.encreInverse)
-                            }
-                        }
-                    }
-
-                    if let drvCoord = colis.suiviLivreur?.coordonnee {
-                        Annotation("", coordinate: drvCoord, anchor: .center) {
-                            ZStack {
-                                Circle()
-                                    .fill(KargoPalette.emeraude.opacity(0.22))
-                                    .frame(width: 48, height: 48)
-                                Circle()
-                                    .fill(KargoPalette.emeraude)
-                                    .frame(width: 28, height: 28)
-                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
-                                    .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
-                                Image(systemName: "box.truck.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
-                            }
-                        }
-                    }
-                }
-                    .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-                    .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
-                    .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 // Repli architectural sobre quand aucune coordonnée GPS n'est encore connue

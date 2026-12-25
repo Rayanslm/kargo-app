@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import CoreLocation
 @testable import Kargo
 
 final class KargoTests: XCTestCase {
@@ -495,5 +496,243 @@ final class KargoTests: XCTestCase {
         // URL d'un autre host ignorée
         let otherURL = URL(string: "kargo://colis/11111111-1111-1111-1111-111111111111")!
         XCTAssertTrue(GmailEmailParser.parseImportEmailURL(otherURL, fallbackText: clipboard).isEmpty)
+    }
+
+    func testGeometrieEtAnimationFondueTrajetHero() throws {
+        let shanghai = CLLocationCoordinate2D(latitude: 31.2304, longitude: 121.4737)
+        let liege = CLLocationCoordinate2D(latitude: 50.6326, longitude: 5.5797)
+        let roissy = CLLocationCoordinate2D(latitude: 49.0097, longitude: 2.5479)
+
+        let courbe = KargoHeroRouteGeometry.interpolerCourbe(points: [shanghai, liege, roissy], echantillonsParSegment: 16)
+        XCTAssertEqual(courbe.count, 33)
+        XCTAssertEqual(try XCTUnwrap(courbe.first).latitude, shanghai.latitude, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(courbe.last).longitude, roissy.longitude, accuracy: 0.0001)
+
+        let miTrajet = KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.0, a: 0.5)
+        XCTAssertGreaterThanOrEqual(miTrajet.count, 2)
+        let queue = KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.25, a: 0.65)
+        XCTAssertGreaterThanOrEqual(queue.count, 2)
+        XCTAssertTrue(KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.5, a: 0.5).isEmpty)
+
+        let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: 5.2)
+        XCTAssertEqual(debut.opaciteGlobale, 0.0, accuracy: 0.001)
+        XCTAssertEqual(debut.progression, 0.0, accuracy: 0.001)
+
+        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 2.2, dureeCycle: 5.2)
+        XCTAssertGreaterThan(milieu.opaciteGlobale, 0.95)
+        XCTAssertGreaterThan(milieu.progression, 0.4)
+        XCTAssertLessThan(milieu.progression, 0.85)
+
+        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 4.05, dureeCycle: 5.2)
+        XCTAssertEqual(arrivee.progression, 1.0, accuracy: 0.001)
+        XCTAssertGreaterThan(arrivee.pulseArrivee, 0.5)
+
+        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 5.15, dureeCycle: 5.2)
+        XCTAssertEqual(fin.opaciteGlobale, 0.0, accuracy: 0.001)
+    }
+
+    // MARK: - 10. Livraison du jour, Live Activity carte & extraction auto du nom produit
+
+    func testDetectionLivraisonPourLaJournee() {
+        let now = Date()
+        let demain = Calendar.current.date(byAdding: .day, value: 1, to: now)!
+
+        let enLivraison = Colis(
+            numeroSuivi: "6A11111111111",
+            nom: "Écouteurs",
+            marchand: "Amazon",
+            transporteurId: "colissimo",
+            statut: .outForDelivery,
+            progression: 0.85,
+            lieuActuel: "Paris",
+            etapes: []
+        )
+        XCTAssertTrue(enLivraison.estLivraisonAujourdhui(maintenant: now))
+
+        let prevuAujourdhui = Colis(
+            numeroSuivi: "6A22222222222",
+            nom: "Veste",
+            marchand: "Nike",
+            transporteurId: "colissimo",
+            statut: .inTransit,
+            progression: 0.72,
+            lieuActuel: "Hub Paris",
+            dateEstimee: now,
+            etapes: []
+        )
+        XCTAssertTrue(prevuAujourdhui.estLivraisonAujourdhui(maintenant: now))
+
+        let prevuDemain = Colis(
+            numeroSuivi: "6A33333333333",
+            nom: "Livre",
+            marchand: "Fnac",
+            transporteurId: "colissimo",
+            statut: .inTransit,
+            progression: 0.50,
+            lieuActuel: "Lyon",
+            dateEstimee: demain,
+            etapes: []
+        )
+        XCTAssertFalse(prevuDemain.estLivraisonAujourdhui(maintenant: now))
+
+        let dejaLivre = Colis(
+            numeroSuivi: "6A44444444444",
+            nom: "Montre",
+            marchand: "Apple",
+            transporteurId: "chronopost",
+            statut: .delivered,
+            progression: 1.0,
+            lieuActuel: "Paris",
+            dateEstimee: now,
+            etapes: []
+        )
+        XCTAssertFalse(dejaLivre.estLivraisonAujourdhui(maintenant: now))
+    }
+
+    func testExtractionNomProduitDepuisEmails() {
+        // 1. JSON-LD schema.org Order
+        let htmlJsonLD = """
+        <html><head>
+        <script type="application/ld+json">
+        {"@context":"http://schema.org","@type":"Order","acceptedOffer":{"@type":"Offer","itemOffered":{"@type":"Product","name":"Apple AirPods Pro 3 USB-C"}}}
+        </script>
+        </head><body><p>Votre colis Chronopost XY987654321FR est en route.</p></body></html>
+        """
+        let resJsonLD = GmailEmailParser.parseEmail(
+            subject: "Votre commande est en route",
+            sender: "Apple Store <orders@apple.com>",
+            plainText: "Votre colis Chronopost XY987654321FR est en route.",
+            htmlBody: htmlJsonLD,
+            links: []
+        )
+        XCTAssertEqual(resJsonLD.count, 1)
+        XCTAssertEqual(resJsonLD[0].title, "Apple AirPods Pro 3 USB-C")
+
+        // 2. Motif marchand dans le corps (Article : ...)
+        let resFnac = GmailEmailParser.parseEmail(
+            subject: "Confirmation d'expédition de votre commande Fnac",
+            sender: "Fnac <commandes@fnac.com>",
+            plainText: "Bonjour,\nArticle : Clavier mécanique Keychron K2 Pro\nNuméro de suivi : 6A55566677788\nBonne réception.",
+            htmlBody: "",
+            links: []
+        )
+        XCTAssertEqual(resFnac.count, 1)
+        XCTAssertEqual(resFnac[0].title, "Clavier mécanique Keychron K2 Pro")
+
+        // 3. Détection stricte des noms génériques vs vrais noms produits
+        XCTAssertTrue(GmailEmailParser.estNomGenerique("Colis Colissimo", transporteur: "Colissimo", marchand: "Colissimo"))
+        XCTAssertTrue(GmailEmailParser.estNomGenerique("Votre commande a été expédiée", transporteur: "DHL", marchand: "Amazon"))
+        XCTAssertFalse(GmailEmailParser.estNomGenerique("Casque Sony WH-1000XM6", transporteur: "Colissimo", marchand: "Fnac"))
+    }
+
+    @MainActor
+    func testEnrichissementGmailNeRemplaceJamaisNomPersonnalise() async {
+        let store = KargoStore()
+        let codeGenerique = "6A70000000001"
+        let codePerso = "6A70000000002"
+
+        let cGenerique = Colis(
+            numeroSuivi: codeGenerique,
+            nom: "Colis Colissimo",
+            marchand: "Colissimo",
+            transporteurId: "colissimo",
+            statut: .inTransit,
+            progression: 0.4,
+            lieuActuel: "Paris",
+            etapes: []
+        )
+        let cPerso = Colis(
+            numeroSuivi: codePerso,
+            nom: "Cadeau Anniversaire",
+            marchand: "Fnac",
+            transporteurId: "colissimo",
+            statut: .inTransit,
+            progression: 0.4,
+            lieuActuel: "Lyon",
+            etapes: []
+        )
+        store.colis.append(contentsOf: [cGenerique, cPerso])
+        defer {
+            store.colis.removeAll { $0.id == cGenerique.id || $0.id == cPerso.id }
+        }
+
+        let dto1 = GmailParcelDTO(
+            tracking_number: codeGenerique,
+            carrier: "colissimo",
+            carrier_name: "Colissimo",
+            title: "Casque Sony WH-1000XM6",
+            merchant: "Fnac",
+            email_subject: "Votre commande Fnac",
+            email_from: "Fnac <commandes@fnac.com>",
+            email_date: nil,
+            message_id: "test-1"
+        )
+        let dto2 = GmailParcelDTO(
+            tracking_number: codePerso,
+            carrier: "colissimo",
+            carrier_name: "Colissimo",
+            title: "Enceinte Bluetooth",
+            merchant: "Fnac",
+            email_subject: "Votre commande Fnac",
+            email_from: "Fnac <commandes@fnac.com>",
+            email_date: nil,
+            message_id: "test-2"
+        )
+
+        let enrichis = await store.enrichirExistantsDepuisGmail([dto1, dto2])
+        XCTAssertEqual(enrichis, 1, "Seul le colis au nom générique doit être renommé")
+        XCTAssertEqual(store.colis.first(where: { $0.id == cGenerique.id })?.nom, "Casque Sony WH-1000XM6")
+        XCTAssertEqual(store.colis.first(where: { $0.id == cPerso.id })?.nom, "Cadeau Anniversaire")
+    }
+
+    func testLiveActivityContentStateRetrocompatibiliteEtTaillePayload() throws {
+        let legacyJSON = """
+        {
+          "statutLibelle": "En cours de livraison",
+          "statutRaw": "out_for_delivery",
+          "lieu": "Paris 11e",
+          "eta": "Aujourd'hui 14h-16h",
+          "progression": 0.85,
+          "codeRetrait": "482910",
+          "misAJour": 760000000
+        }
+        """.data(using: .utf8)!
+
+        let decoded = try JSONDecoder().decode(KargoActivityAttributes.ContentState.self, from: legacyJSON)
+        XCTAssertEqual(decoded.statutRaw, "out_for_delivery")
+        XCTAssertNil(decoded.carteFichier)
+        XCTAssertFalse(decoded.estLivraisonAujourdhui)
+        XCTAssertNil(decoded.arretsRestants)
+
+        let enriched = KargoActivityAttributes.ContentState(
+            statutLibelle: "En cours de livraison",
+            statutRaw: "out_for_delivery",
+            lieu: "Paris 11e",
+            eta: "Aujourd'hui 14h-16h",
+            progression: 0.85,
+            codeRetrait: "482910",
+            misAJour: Date(),
+            carteFichier: "la_map_11111111-1111-1111-1111-111111111111.jpg",
+            carteVersion: 1766680000,
+            estLivraisonAujourdhui: true,
+            arretsRestants: 3
+        )
+        let encoded = try JSONEncoder().encode(enriched)
+        XCTAssertLessThan(encoded.count, 1024, "Le payload ActivityKit doit rester très largement sous la limite de 4 Ko")
+    }
+
+    func testReglagesPartagesLiveActivityEtSyncGmailParDefaut() {
+        let kLA = KargoReglagesPartages.liveActivityAutoJourLivraisonKey
+        let kGmail = KargoReglagesPartages.syncGmailAutoKey
+        let prevLA = UserDefaults.standard.object(forKey: kLA)
+        let prevGmail = UserDefaults.standard.object(forKey: kGmail)
+        UserDefaults.standard.removeObject(forKey: kLA)
+        UserDefaults.standard.removeObject(forKey: kGmail)
+        defer {
+            if let prevLA { UserDefaults.standard.set(prevLA, forKey: kLA) } else { UserDefaults.standard.removeObject(forKey: kLA) }
+            if let prevGmail { UserDefaults.standard.set(prevGmail, forKey: kGmail) } else { UserDefaults.standard.removeObject(forKey: kGmail) }
+        }
+        XCTAssertTrue(KargoReglagesPartages.liveActivityAutoJourLivraison)
+        XCTAssertTrue(KargoReglagesPartages.syncGmailAuto)
     }
 }

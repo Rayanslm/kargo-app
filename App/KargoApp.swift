@@ -157,11 +157,10 @@ struct KargoApp: App {
         WindowGroup {
             RacineView()
                 .environment(store)
-                .tint(accent.couleur)
                 .preferredColorScheme(colorSchemeEffectif)
                 .fullScreenCover(isPresented: $afficherOnboarding) {
                     OnboardingView()
-                        .tint(accent.couleur)
+                        .tint(KargoPalette.bleuApple)
                         .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {
@@ -175,6 +174,8 @@ struct KargoApp: App {
                         store.colisSelectionnePourDetail = pending
                         KargoAppDelegate.pendingParcelId = nil
                     }
+                    await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)
+                    await store.synchroniserGmailSilencieusementSiConnecte()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .kargoOpenParcel)) { note in
                     if let uuid = note.object as? UUID {
@@ -190,6 +191,11 @@ struct KargoApp: App {
                         if let uuid = UUID(uuidString: idStr) {
                             store.colisSelectionnePourDetail = uuid
                         }
+                    case "guichet":
+                        let idStr = url.lastPathComponent
+                        if let uuid = UUID(uuidString: idStr) {
+                            store.colisSelectionnePourGuichet = uuid
+                        }
                     case "import-email":
                         _ = store.traiterDeepLinkImportEmail(url, pressePapiers: UIPasteboard.general.string)
                     default:
@@ -202,7 +208,10 @@ struct KargoApp: App {
                         Self.planifierRefreshArrierePlan()
                     } else if phase == .active {
                         LiveActivityManager.shared.rafraichirEtat()
-                        // Pas de synchronisation serveur automatique : mode local par défaut.
+                        Task {
+                            await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)
+                            await store.synchroniserGmailSilencieusementSiConnecte()
+                        }
                     }
                 }
         }

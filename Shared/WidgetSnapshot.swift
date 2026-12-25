@@ -93,6 +93,8 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
 enum KargoReglagesPartages {
     static let masquerPinVerrouilleKey = "kargo_masquer_pin_verrouille"
     static let apparenceKey = "kargo_apparence"
+    static let liveActivityAutoJourKey = "kargo_live_activity_auto_jour_v1"
+    static let syncGmailAutoKey = "kargo_sync_gmail_auto_v1"
 
     static func defaultsAppGroup() -> UserDefaults? {
         guard let gid = WidgetSnapshot.appGroupActif() else { return nil }
@@ -112,6 +114,36 @@ enum KargoReglagesPartages {
         set {
             UserDefaults.standard.set(newValue, forKey: masquerPinVerrouilleKey)
             defaultsAppGroup()?.set(newValue, forKey: masquerPinVerrouilleKey)
+        }
+    }
+
+    /// Active automatiquement la Live Activity (carte + Dynamic Island) quand un colis arrive aujourd'hui.
+    static var liveActivityAutoJourLivraison: Bool {
+        get {
+            if let d = defaultsAppGroup(), d.object(forKey: liveActivityAutoJourKey) != nil {
+                return d.bool(forKey: liveActivityAutoJourKey)
+            }
+            if UserDefaults.standard.object(forKey: liveActivityAutoJourKey) != nil {
+                return UserDefaults.standard.bool(forKey: liveActivityAutoJourKey)
+            }
+            return true
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: liveActivityAutoJourKey)
+            defaultsAppGroup()?.set(newValue, forKey: liveActivityAutoJourKey)
+        }
+    }
+
+    /// Synchronise discrètement Gmail à l'ouverture (espacé) et sur pull-to-refresh quand un compte est connecté.
+    static var syncGmailAuto: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: syncGmailAutoKey) != nil {
+                return UserDefaults.standard.bool(forKey: syncGmailAutoKey)
+            }
+            return true
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: syncGmailAutoKey)
         }
     }
 }

@@ -42,6 +42,7 @@ final class KargoStore {
     var derniereSynchroMultiAppareils: Date?
     var bandeau: String?
     var colisSelectionnePourDetail: UUID?
+    var colisSelectionnePourGuichet: UUID?
     var dernierScanGmailCount = 0
     var emailImportCandidats: [GmailParcelDTO] = []
     var emailImportScannedCount = 0
@@ -65,6 +66,7 @@ final class KargoStore {
     private let tombstonesURL: URL
     private var tombstones: [String: String] = [:]
     private var lastAutoSyncAt: Date?
+    private var lastAutoGmailSyncAt: Date?
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -808,6 +810,7 @@ final class KargoStore {
             }
 
             await synchroniserCloudKitSiActive(silencieux: true)
+            await LiveActivityManager.shared.synchroniserAutoActivation(colis: colis)
 
             if !silencieux {
                 if majOk > 0 && horsDirect == 0 {
@@ -909,6 +912,7 @@ final class KargoStore {
         }
 
         await synchroniserMultiAppareils(silencieux: true)
+        await LiveActivityManager.shared.synchroniserAutoActivation(colis: colis)
 
         if !silencieux {
             if majOk > 0 && echecs == 0 {
@@ -1008,6 +1012,9 @@ final class KargoStore {
         sauvegarder()
         NotificationsManager.shared.notifierChangementStatut(colis: finalUpdated, ancienStatut: ancien)
         await LiveActivityManager.shared.mettreAJour(colis: finalUpdated)
+        if finalUpdated.estLivraisonAujourdhui {
+            await LiveActivityManager.shared.synchroniserAutoActivation(colis: colis)
+        }
         if doitMettreEnCachePOD {
             Task { await self.assurerPhotoTransporteurLocale(colisId: colisId) }
         }
@@ -1171,24 +1178,26 @@ final class KargoStore {
 
         if GmailIMAPService.shared.estConnecte {
             let res = try await GmailIMAPService.shared.analyserMessages(days: days)
+            let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.parcels)
             dernierScanGmailCount = res.scanned
             gmailStatus = GmailIMAPService.shared.statutLocal()
-            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
+            let enrichis = await enrichirExistantsDepuisGmail(affines)
             if enrichis > 0 {
                 afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
             }
-            return res
+            return (affines, res.scanned)
         }
 
         if GmailOAuthService.shared.estConnecte {
             let res = try await GmailOAuthService.shared.analyserMessages(days: days)
+            let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.parcels)
             dernierScanGmailCount = res.scanned
             gmailStatus = GmailOAuthService.shared.statutLocal()
-            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
+            let enrichis = await enrichirExistantsDepuisGmail(affines)
             if enrichis > 0 {
                 afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
             }
-            return res
+            return (affines, res.scanned)
         }
 
         guard serveurPersonnelActive else {
@@ -1203,11 +1212,36 @@ final class KargoStore {
             gmailStatus = st.status
         }
         // Enrichit automatiquement les colis déjà suivis avec les codes de retrait / dates limites / lieux point relais détectés
-        let enrichis = await enrichirExistantsDepuisGmail(res.sync.parcels)
+        let affines = await GmailEmailParser.affinerNomsAvecGeminiSiNecessaire(res.sync.parcels)
+        let enrichis = await enrichirExistantsDepuisGmail(affines)
         if enrichis > 0 {
             afficherBandeau("\(enrichis) colis enrichi(s) avec code/point relais !")
         }
-        return (res.sync.parcels, res.sync.scanned)
+        return (affines, res.sync.scanned)
+    }
+
+    /// Synchro Gmail silencieuse (au lancement/foreground espacée de 30 min ou au pull-to-refresh)
+    /// pour remonter automatiquement les nouveaux colis, vrais noms produits, codes PIN et photos livreur.
+    func synchroniserGmailSilencieusementSiConnecte(forcer: Bool = false) async {
+        guard !KargoRuntime.estModeUITest else { return }
+        guard KargoReglagesPartages.syncGmailAuto else { return }
+        guard gmailConnecteLocal, !enSyncGmail else { return }
+        if !forcer, let last = lastAutoGmailSyncAt, Date().timeIntervalSince(last) < 30 * 60 {
+            return
+        }
+        lastAutoGmailSyncAt = Date()
+        do {
+            let scan = try await analyserGmail(days: 14)
+            let nouveaux = scan.parcels.filter { !estDejaSuivi($0.tracking_number) }
+            if !nouveaux.isEmpty {
+                let imported = await importerColisGmail(nouveaux)
+                if imported > 0 {
+                    afficherBandeau("\(imported) colis trouvé\(imported > 1 ? "s" : "") dans Gmail.")
+                }
+            }
+        } catch {
+            // Silencieux : ne dérange jamais l'utilisateur hors ligne ou si le mot de passe d'application expire
+        }
     }
 
     func estDejaSuivi(_ trackingNumber: String) -> Bool {
@@ -1218,6 +1252,9 @@ final class KargoStore {
     func peutEnrichir(_ dto: GmailParcelDTO) -> Bool {
         let code = Transporteur.normaliser(dto.tracking_number)
         guard let existing = colis.first(where: { $0.numeroSuivi == code }) else { return false }
+        let hasBetterName = !dto.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !GmailEmailParser.estNomGenerique(dto.title, transporteur: dto.carrier_name, marchand: dto.merchant)
+            && GmailEmailParser.estNomGenerique(existing.nom, transporteur: existing.transporteur.nom, marchand: existing.marchand)
         let hasNewPin = !(dto.pickup_code?.isEmpty ?? true) && existing.codeRetrait != dto.pickup_code
         let hasNewDeadline = !(dto.pickup_deadline?.isEmpty ?? true) && existing.dateLimiteRetrait == nil
         let hasNewLoc = !(dto.pickup_location?.isEmpty ?? true) && (existing.noteRelais?.isEmpty ?? true || existing.pickupLat == nil)
@@ -1227,7 +1264,7 @@ final class KargoStore {
         let hasNewPOD = (!(dto.pod_photo_data_base64?.isEmpty ?? true) && !(existing.photoTransporteur?.aFichierLocal ?? false))
             || (!(dto.pod_photo_url?.isEmpty ?? true) && existing.photoTransporteur?.urlDistante == nil)
             || (!(dto.pod_portal_url?.isEmpty ?? true) && existing.photoTransporteur?.urlPortailOfficiel == nil)
-        return hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver || hasNewPOD
+        return hasBetterName || hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver || hasNewPOD
     }
 
     @discardableResult
@@ -1237,6 +1274,19 @@ final class KargoStore {
             let code = Transporteur.normaliser(dto.tracking_number)
             guard let i = colis.firstIndex(where: { $0.numeroSuivi == code }) else { continue }
             var changed = false
+
+            let nouveauNom = dto.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !nouveauNom.isEmpty,
+               !GmailEmailParser.estNomGenerique(nouveauNom, transporteur: dto.carrier_name, marchand: dto.merchant),
+               GmailEmailParser.estNomGenerique(colis[i].nom, transporteur: colis[i].transporteur.nom, marchand: colis[i].marchand) {
+                colis[i].nom = nouveauNom
+                if colis[i].marchand.isEmpty || colis[i].marchand == colis[i].transporteur.nom {
+                    if !dto.merchant.isEmpty && dto.merchant != "Marchand" {
+                        colis[i].marchand = dto.merchant
+                    }
+                }
+                changed = true
+            }
 
             if let pin = dto.pickup_code?.trimmingCharacters(in: .whitespacesAndNewlines), !pin.isEmpty,
                colis[i].codeRetrait != pin {
@@ -1423,6 +1473,7 @@ final class KargoStore {
                 }
             }
             await synchroniserMultiAppareils(silencieux: true)
+            await LiveActivityManager.shared.synchroniserAutoActivation(colis: colis)
         }
         return nouveauxIds.count
     }

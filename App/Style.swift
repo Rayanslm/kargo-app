@@ -32,11 +32,10 @@ enum KargoPalette {
     })
 
     // Accents sobres désaturés (uniquement sur micro-indicateurs ou choix explicite)
-    static let cobalt = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.44, green: 0.60, blue: 0.92, alpha: 1)
-            : UIColor(red: 0.16, green: 0.32, blue: 0.66, alpha: 1)
-    })
+    /// Bleu système natif Apple (identique à Apple TV / Apple Music pour la barre Liquid Glass).
+    static let bleuApple = Color(uiColor: .systemBlue)
+
+    static let cobalt = Color(uiColor: .systemBlue)
 
     static let indigo = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
