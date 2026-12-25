@@ -444,10 +444,12 @@ struct ColisListView: View {
                         Circle()
                             .fill(c.statut.couleur)
                             .frame(width: 7, height: 7)
-                        Text(idxCourant == 0 ? "PROCHAINE LIVRAISON" : "COLIS EN COURS")
+                        Text(idxCourant == 0 ? "PRIORITAIRE" : "EN COURS")
                             .font(.caption2.weight(.bold))
                             .tracking(0.6)
                             .foregroundStyle(c.statut.couleur)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
 
                     Spacer(minLength: 8)
@@ -514,13 +516,15 @@ struct ColisListView: View {
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(c.nom)
-                                    .font(.title3.weight(.bold))
+                                    .font(.headline.weight(.bold))
                                     .foregroundStyle(.primary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 HStack(spacing: 5) {
                                     Text(c.transporteur.nom)
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                     if !c.marchand.isEmpty && c.marchand.lowercased() != c.transporteur.nom.lowercased() {
                                         Text("· \(c.marchand)")
                                             .font(.subheadline)
@@ -528,25 +532,31 @@ struct ColisListView: View {
                                             .lineLimit(1)
                                     }
                                 }
+                                .minimumScaleFactor(0.85)
                             }
+                            .layoutPriority(1)
 
                             Spacer(minLength: 8)
 
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(c.compteAReboursETA ?? c.statut.libelleCourt)
-                                    .font(.system(.title3, design: .rounded, weight: .bold).monospacedDigit())
+                                    .font(.system(.headline, design: .rounded, weight: .bold).monospacedDigit())
                                     .foregroundStyle(c.statut.couleur)
                                     .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .contentTransition(.numericText())
                                 if let creneau = c.suiviLivreur?.creneau, !creneau.isEmpty {
                                     Text(creneau)
                                         .font(.caption2.weight(.medium).monospacedDigit())
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 } else {
                                     Text("\(Int((c.progression * 100).rounded())) %")
                                         .font(.caption2.weight(.semibold).monospacedDigit())
                                         .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
                             }
                         }
@@ -569,9 +579,10 @@ struct ColisListView: View {
                             KargoHaptics.impact(.light)
                             colisGuichet = c
                         } label: {
-                            Label(c.codeRetrait.map { "Guichet · \($0)" } ?? "Pass Guichet", systemImage: "qrcode")
+                            Label("Pass Guichet", systemImage: "qrcode")
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
@@ -582,8 +593,10 @@ struct ColisListView: View {
                         Button {
                             ouvrirColis(c.id, estSplit: estSplit)
                         } label: {
-                            Label("Photo livreur", systemImage: "camera.fill")
+                            Label("Photo", systemImage: "camera.fill")
                                 .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(KargoPalette.emeraude)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
@@ -896,16 +909,13 @@ struct ColisListView: View {
 
                 HStack(spacing: 6) {
                     if c.photoTransporteur?.aContenu == true {
-                        HStack(spacing: 3) {
-                            Image(systemName: "camera.fill")
-                            Text("Photo")
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.emeraude)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
-                        .lineLimit(1)
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(KargoPalette.emeraude)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                            .accessibilityLabel("Photo de livraison disponible")
                     }
 
                     if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
@@ -919,6 +929,7 @@ struct ColisListView: View {
                         .padding(.vertical, 3)
                         .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     } else if c.statut == .outForDelivery, c.urlSuiviLivreurOfficiel != nil {
                         HStack(spacing: 3) {
                             Image(systemName: "location.fill")
@@ -929,6 +940,8 @@ struct ColisListView: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     if let pin = c.codeRetrait, !pin.isEmpty {
@@ -936,11 +949,13 @@ struct ColisListView: View {
                             Image(systemName: "lock.open.fill")
                             Text(pin)
                         }
-                        .font(.caption2.monospaced().weight(.semibold))
+                        .font(.caption2.monospacedDigit().weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(Color.accentColor.opacity(0.12), in: .capsule)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     if let eta = c.compteAReboursETA {
@@ -949,6 +964,7 @@ struct ColisListView: View {
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(c.statut.couleur)
                             .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
             }

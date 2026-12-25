@@ -129,7 +129,7 @@ jobs:
   preview-screenshots:
     name: Rendus visuels simulateur Xcode (non bloquant)
     runs-on: macos-26-intel
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 

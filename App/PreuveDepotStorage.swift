@@ -210,27 +210,29 @@ enum PreuveDepotStorage {
             }
 
             // Bandeau d'horodatage POD en bas (style photo livreur)
-            let footerRect = CGRect(x: 22, y: taille.height - 82, width: taille.width - 44, height: 58)
-            let footerPath = UIBezierPath(roundedRect: footerRect, cornerRadius: 16)
-            UIColor.black.withAlphaComponent(0.62).setFill()
-            footerPath.fill()
-
+            // Tampon discret d'horodatage POD en haut à droite (laisse le bas dégagé pour l'overlay UI)
             let df = DateFormatter()
             df.locale = Locale(identifier: "fr_FR")
             df.dateFormat = "dd MMM yyyy · HH:mm"
             let horodatage = df.string(from: date)
 
+            let stampRect = CGRect(x: taille.width - 320, y: 20, width: 298, height: 48)
+            let stampPath = UIBezierPath(roundedRect: stampRect, cornerRadius: 14)
+            UIColor.black.withAlphaComponent(0.55).setFill()
+            stampPath.fill()
+
             let badgeAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 14, weight: .bold),
+                .font: UIFont.systemFont(ofSize: 12, weight: .bold),
                 .foregroundColor: UIColor(red: 0.25, green: 0.88, blue: 0.64, alpha: 1),
             ]
-            NSString(string: "PREUVE PHOTO \(transporteur.uppercased())").draw(at: CGPoint(x: 42, y: taille.height - 72), withAttributes: badgeAttrs)
+            NSString(string: "POD \(transporteur.uppercased())").draw(at: CGPoint(x: stampRect.minX + 14, y: stampRect.minY + 7), withAttributes: badgeAttrs)
 
             let subAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium),
+                .font: UIFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .medium),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.92),
             ]
-            NSString(string: "\(lieu) · \(horodatage)").draw(at: CGPoint(x: 42, y: taille.height - 48), withAttributes: subAttrs)
+            NSString(string: horodatage).draw(at: CGPoint(x: stampRect.minX + 14, y: stampRect.minY + 25), withAttributes: subAttrs)
+            _ = lieu
             _ = rect
         }
         guard let jpeg = image.jpegData(compressionQuality: 0.82) else { return nil }

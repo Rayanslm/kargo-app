@@ -15,11 +15,11 @@ final class KargoUITests: XCTestCase {
         app.launchArguments += ["--uitest", "--ui-testing"] + argumentsSupplementaires
         app.launch()
         _ = app.tabBars.firstMatch.waitForExistence(timeout: 20)
-        sleep(2)
+        usleep(700_000)
     }
 
     private func capture(_ nom: String) {
-        sleep(1)
+        usleep(500_000)
         let shot = XCUIScreen.main.screenshot()
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
@@ -34,7 +34,7 @@ final class KargoUITests: XCTestCase {
         let b = app.tabBars.buttons[nom]
         XCTAssertTrue(b.waitForExistence(timeout: 10), "Onglet \(nom) absent")
         b.tap()
-        sleep(1)
+        usleep(500_000)
     }
 
     private func assertTabBarStable(_ contexte: String) {

@@ -518,6 +518,7 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var typePreuveAffiche: TypePreuveColis {
         if let preuveType { return preuveType }
+        if photoTransporteur?.aContenu == true { return .photoTransporteur }
         if preuveDepotFichier != nil { return .photoPersonnelle }
         return .evenementTransporteur
     }

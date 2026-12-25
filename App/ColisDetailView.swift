@@ -845,7 +845,7 @@ struct ColisDetailView: View {
                             KargoHaptics.impact(.light)
                             afficherPortailPODSafari = true
                         } label: {
-                            Label("Preuve \(c.transporteur.nom)", systemImage: "safari.fill")
+                            Label("Portail officiel", systemImage: "safari.fill")
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity)
