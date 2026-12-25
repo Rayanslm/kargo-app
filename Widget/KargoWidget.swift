@@ -251,7 +251,7 @@ struct KargoWidgetView: View {
                     Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.7) : .secondary)
                         .widgetAccentable()
-                    Text("Tous tes colis sont livrés ou aucun suivi actif.")
+                    Text(entry.snapshot.nbLivres > 0 ? "Tous tes colis sont livrés." : "Aucun colis suivi pour l'instant.")
                         .font(.subheadline)
                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.82) : .secondary)
                 }
@@ -341,7 +341,7 @@ struct KargoWidgetView: View {
                         .font(.largeTitle)
                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.75) : .secondary)
                         .widgetAccentable()
-                    Text("Tous tes colis sont livrés")
+                    Text(entry.snapshot.nbLivres > 0 ? "Tous tes colis sont livrés" : "Aucun colis suivi")
                         .font(.headline)
                         .foregroundStyle(estPleineCouleur ? .white : .primary)
                     Text("Ouvre Kargo pour ajouter un suivi ou synchroniser Gmail.")
@@ -371,7 +371,7 @@ struct KargoWidgetView: View {
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(estPleineCouleur ? .white : .primary)
                                         .lineLimit(1)
-                                    Text("\(item.transporteur) · \(item.statutLibelle)")
+                                    Text("\(item.transporteur) · \(item.dernierEvenement ?? item.statutLibelle)")
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(estPleineCouleur ? .white.opacity(0.78) : .secondary)
                                         .lineLimit(1)
@@ -440,8 +440,8 @@ struct KargoWidgetView: View {
                 }
                 ProgressView(value: safeProgress(first.progression))
                     .widgetAccentable()
-                if let lim = entry.snapshot.retractationLimite, lim > Date(), lim.timeIntervalSinceNow < 3 * 86_400 {
-                    Label("Retour avant le \(lim.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))", systemImage: "arrow.uturn.backward")
+                if let dl = first.dateLimiteRetrait, dl > Date(), dl.timeIntervalSinceNow < 3 * 86_400 {
+                    Label("Retrait avant le \(dl.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))", systemImage: "calendar.badge.clock")
                         .font(.caption2.weight(.semibold))
                         .lineLimit(1)
                         .widgetAccentable()

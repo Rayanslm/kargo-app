@@ -154,7 +154,7 @@ struct KargoLiveActivity: Widget {
                 Image(systemName: icone)
                     .foregroundStyle(s.statut.couleur)
             } compactTrailing: {
-                Text("\(pct)%")
+                Text(s.statut == .outForDelivery ? "Livr." : (s.statut == .exception ? "Alerte" : "\(pct)%"))
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(s.statut.couleur)
             } minimal: {

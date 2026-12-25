@@ -3,6 +3,8 @@ import SwiftUI
 struct GmailConnectView: View {
     @Environment(KargoStore.self) private var store
 
+    @State private var oauthClientId: String = GmailOAuthService.shared.clientIdActuel ?? ""
+    @State private var texteColle = ""
     @State private var email = ""
     @State private var appPassword = ""
     @State private var enCours = false
@@ -16,18 +18,18 @@ struct GmailConnectView: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    Image(systemName: store.gmailStatus.connected ? "checkmark.shield.fill" : "envelope.badge.shield.half.filled")
+                    Image(systemName: store.gmailConnecte ? "checkmark.shield.fill" : "envelope.badge.shield.half.filled")
                         .font(.title2)
-                        .foregroundStyle(store.gmailStatus.connected ? KargoPalette.emeraude : Color.accentColor)
+                        .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.gmailStatus.connected ? "Gmail connecté" : "Non connecté")
+                        Text(store.gmailConnecte ? (store.gmailConnecteLocal ? "Gmail OAuth connecté" : "Gmail connecté (serveur)") : "Non connecté")
                             .font(.headline)
                         if let masked = store.gmailStatus.email_masked {
                             Text(masked)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("Import automatique des e-mails de livraison")
+                            Text("Import direct OAuth 2.0 PKCE sans mini-PC ou collage d'e-mail")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -35,7 +37,7 @@ struct GmailConnectView: View {
                 }
                 .padding(.vertical, 4)
 
-                if store.gmailStatus.connected {
+                if store.gmailConnecte {
                     if let last = store.gmailStatus.last_sync {
                         LabeledContent("Dernière synchro", value: String(last.prefix(16)).replacingOccurrences(of: "T", with: " "))
                     }
@@ -65,19 +67,70 @@ struct GmailConnectView: View {
                 Text("Statut")
             }
 
-            if !store.gmailStatus.connected && !store.serveurPersonnelActive {
+            if !store.gmailConnecteLocal {
                 Section {
-                    Label("La connexion Gmail OAuth directe sera ajoutée dans une prochaine étape de Kargo 2.0.", systemImage: "info.circle")
-                        .font(.subheadline)
-                    Text("Le mode local n'envoie aucune donnée au mini-PC. Pour réutiliser temporairement l'import IMAP de Kargo 1.x, active le serveur personnel dans Réglages.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    TextField("ID client OAuth iOS Google (…apps.googleusercontent.com)", text: $oauthClientId)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.footnote.monospaced())
+
+                    Button {
+                        Task { await connecterOAuth() }
+                    } label: {
+                        HStack {
+                            Label("Se connecter avec Google (OAuth)", systemImage: "person.badge.key.fill")
+                                .fontWeight(.semibold)
+                            Spacer()
+                            if enCours { ProgressView() }
+                        }
+                    }
+                    .disabled(enCours || oauthClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
-                    Text("Gmail en mode local")
+                    Text("Connexion Gmail directe (OAuth 2.0 PKCE)")
+                } footer: {
+                    Text("Lecture seule (scope gmail.readonly). Aucun secret client embarqué : les jetons sont stockés uniquement dans le Trousseau iOS de cet appareil.")
+                }
+
+                Section("Configurer ton ID client iOS (2 min)") {
+                    etapeRow(1, "Ouvre console.cloud.google.com › APIs & Services › Identifiants")
+                    etapeRow(2, "Active l'API Gmail puis crée un ID client OAuth de type « iOS »")
+                    etapeRow(3, "Renseigne l'identifiant de bundle : com.rayanslm.kargo")
+                    etapeRow(4, "Colle l'ID client obtenu ci-dessus et touche Se connecter")
                 }
             }
 
-            if !store.gmailStatus.connected && store.serveurPersonnelActive {
+            Section {
+                TextEditor(text: $texteColle)
+                    .frame(minHeight: 100, maxHeight: 180)
+                    .font(.footnote)
+                    .overlay(alignment: .topLeading) {
+                        if texteColle.isEmpty {
+                            Text("Colle ici le texte d'un e-mail de confirmation, d'un SMS livreur ou d'un avis de point relais…")
+                                .font(.footnote)
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 4)
+                                .allowsHitTesting(false)
+                        }
+                    }
+
+                Button {
+                    analyserTexteColle()
+                } label: {
+                    HStack {
+                        Label("Extraire les colis du texte collé", systemImage: "doc.text.magnifyingglass")
+                            .fontWeight(.semibold)
+                        Spacer()
+                    }
+                }
+                .disabled(texteColle.trimmingCharacters(in: .whitespacesAndNewlines).count < 6)
+            } header: {
+                Text("Import rapide sans OAuth (collage manuel)")
+            } footer: {
+                Text("Analyse 100 % locale : détecte automatiquement les numéros de suivi, transporteurs, codes PIN, points relais et liens livreur en direct.")
+            }
+
+            if !store.gmailConnecte && store.serveurPersonnelActive {
                 Section {
                     TextField("Adresse Gmail (ex. prenom@gmail.com)", text: $email)
                         .keyboardType(.emailAddress)
@@ -130,7 +183,11 @@ struct GmailConnectView: View {
         .navigationTitle("Gmail")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await store.verifierServeur()
+            oauthClientId = GmailOAuthService.shared.clientIdActuel ?? ""
+            store.rafraichirEtatLocal()
+            if store.serveurPersonnelActive {
+                await store.verifierServeur()
+            }
         }
         .sheet(isPresented: $afficherApercu) {
             GmailImportPreviewSheet(candidats: candidats, scannedCount: scannedCount) { importedCount in
@@ -150,6 +207,33 @@ struct GmailConnectView: View {
                 .font(.subheadline)
         }
         .padding(.vertical, 2)
+    }
+
+    private func connecterOAuth() async {
+        enCours = true
+        messageErreur = nil
+        messageSucces = nil
+        defer { enCours = false }
+        do {
+            try await store.connecterGmailOAuth(clientId: oauthClientId)
+            messageSucces = "Gmail OAuth connecté ! Lance une synchronisation pour détecter tes colis."
+        } catch {
+            messageErreur = error.localizedDescription
+        }
+    }
+
+    private func analyserTexteColle() {
+        messageErreur = nil
+        messageSucces = nil
+        let found = store.analyserTexteEmailColle(texteColle)
+        if found.isEmpty {
+            KargoHaptics.warning()
+            messageErreur = "Aucun numéro de suivi reconnu dans ce texte."
+            return
+        }
+        candidats = found
+        scannedCount = 1
+        afficherApercu = true
     }
 
     private func connecter() async {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Génère source.json (SideStore / AltStore) pour Kargo."""
+"""Génère source.json (SideStore / AltStore) pour Kargo 2.0."""
 import json
 import os
 from datetime import datetime, timezone
@@ -9,12 +9,16 @@ tag = os.environ.get("TAG", "latest")
 ipa = os.environ.get("IPA", "Kargo.ipa")
 icon = f"https://raw.githubusercontent.com/{repo}/main/App/Assets.xcassets/AppIcon.appiconset/icon.png"
 tint = "#1D4ED8"
-description = "Suivi de colis multi-transporteurs (33+), synchronisation Gmail, carte MapKit, widgets et Live Activities en Liquid Glass."
+description = (
+    "Kargo 2.0 — Suivi de colis 100 % autonome sans mini-PC : 73 transporteurs en local, "
+    "suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, "
+    "moteur IA local, carte MapKit, preuves photo, widgets et Live Activities en Liquid Glass."
+)
 
 source = {
     "name": "Kargo",
     "identifier": "com.rayanslm.kargo.source",
-    "subtitle": "Mises à jour de l'app Kargo",
+    "subtitle": "Mises à jour de Kargo 2.0 (autonome)",
     "description": description,
     "iconURL": icon,
     "website": f"https://github.com/{repo}",
@@ -23,7 +27,7 @@ source = {
         "name": "Kargo",
         "bundleIdentifier": "com.rayanslm.kargo",
         "developerName": "Rayanslm",
-        "subtitle": "Suivi de colis & Gmail en Liquid Glass",
+        "subtitle": "Suivi autonome 73 transporteurs, livreur live & Gmail OAuth",
         "localizedDescription": description,
         "iconURL": icon,
         "tintColor": tint,
@@ -31,7 +35,7 @@ source = {
             "version": os.environ["VERSION"],
             "buildVersion": os.environ["BUILD"],
             "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "localizedDescription": os.environ.get("COMMIT_MSG", "").strip() or "Nouvelle version",
+            "localizedDescription": os.environ.get("COMMIT_MSG", "").strip() or "Kargo 2.0 autonome.",
             "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Kargo.ipa",
             "size": os.path.getsize(ipa),
             "minOSVersion": "26.0",

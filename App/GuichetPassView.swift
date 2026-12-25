@@ -128,7 +128,7 @@ struct GuichetPassView: View {
                                 VStack(spacing: 4) {
                                     Text(estPin ? "CODE DE RETRAIT" : "NUMÉRO DE SUIVI")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.black.opacity(0.62))
                                         .tracking(0.6)
                                     HStack(spacing: 8) {
                                         Text(valeurCode)
@@ -139,18 +139,19 @@ struct GuichetPassView: View {
                                             .lineLimit(1)
                                         Image(systemName: codeCopie ? "checkmark.circle.fill" : "doc.on.doc")
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(codeCopie ? KargoPalette.emeraude : .secondary)
+                                            .foregroundStyle(codeCopie ? KargoPalette.emeraude : Color.black.opacity(0.55))
                                             .contentTransition(.symbolEffect(.replace))
                                     }
                                     Text(codeCopie ? "Copié dans le presse-papiers" : "Touche pour copier")
                                         .font(.caption2)
-                                        .foregroundStyle(codeCopie ? KargoPalette.emeraude : .secondary)
+                                        .foregroundStyle(codeCopie ? KargoPalette.emeraude : Color.black.opacity(0.6))
                                 }
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain)
                         }
                         .padding(20)
+                        .environment(\.colorScheme, .light)
                         .background(Color.white, in: .rect(cornerRadius: KargoRayon.primaire, style: .continuous))
                         .shadow(color: .black.opacity(0.08), radius: 14, y: 6)
 

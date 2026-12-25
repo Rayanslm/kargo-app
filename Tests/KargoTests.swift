@@ -1,0 +1,184 @@
+import XCTest
+@testable import Kargo
+
+final class KargoTests: XCTestCase {
+
+    // MARK: - 1. Couverture locale des 73 transporteurs
+
+    func testCouvertureCompleteCatalogue73Transporteurs() {
+        let tous = Transporteur.tous
+        XCTAssertGreaterThanOrEqual(tous.count, 73, "Le catalogue doit contenir au moins 73 transporteurs")
+
+        let couv = DirectTrackingEngine.couvertureCatalogue()
+        XCTAssertEqual(couv.total, tous.count)
+        XCTAssertEqual(couv.universel17Track, tous.count, "Tous les transporteurs doivent être mappés pour le relais 17TRACK")
+        XCTAssertGreaterThanOrEqual(couv.directsPublics, 30, "Au moins 30 transporteurs doivent avoir un suivi direct public")
+        XCTAssertGreaterThanOrEqual(couv.apiOfficielle, 5, "La Poste / Colissimo / Chronopost doivent supporter l'API officielle")
+
+        for tr in tous {
+            let mode = DirectTrackingEngine.modeSuiviLocal(pour: tr.id)
+            XCTAssertFalse(mode.libelleCourt.isEmpty, "Mode local manquant pour \(tr.id)")
+            let url = tr.urlSuivi(pour: "TEST123456789")
+            XCTAssertNotNil(url, "URL officielle manquante pour \(tr.id)")
+        }
+    }
+
+    func testDetectionAutomatiqueTransporteurs() {
+        XCTAssertEqual(Transporteur.detecter("6A12345678901").id, "colissimo")
+        XCTAssertEqual(Transporteur.detecter("1Z999AA10123456784").id, "ups")
+        XCTAssertEqual(Transporteur.detecter("DOFR9011039786805HD").id, "cainiao")
+        XCTAssertEqual(Transporteur.detecter("XY123456789FR").id, "chronopost")
+        XCTAssertEqual(Transporteur.detecter("3SABCD123456789").id, "postnl")
+    }
+
+    // MARK: - 2. Rétrocompatibilité Kargo 1.x & confidentialité PIN
+
+    func testDecodageRetrocompatibleColisV1() throws {
+        let jsonV1 = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "nom": "Casque Audio",
+          "numeroSuivi": "6A12345678901",
+          "transporteurId": "colissimo",
+          "marchand": "Fnac",
+          "statut": "in_transit",
+          "progression": 0.55,
+          "etapes": [],
+          "dateAjout": 750000000,
+          "derniereMaj": 750000000,
+          "archive": false,
+          "estDemo": false
+        }
+        """.data(using: .utf8)!
+
+        let colis = try JSONDecoder().decode(Colis.self, from: jsonV1)
+        XCTAssertEqual(colis.nom, "Casque Audio")
+        XCTAssertNil(colis.suiviLivreur)
+        XCTAssertNil(colis.preuveType)
+        XCTAssertEqual(colis.typePreuveAffiche, .photoPersonnelle)
+        XCTAssertFalse(colis.donneesAnciennes)
+    }
+
+    func testMasquagePinParDefautActive() {
+        let key = KargoReglagesPartages.masquerPinVerrouilleKey
+        let prev = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer {
+            if let prev { UserDefaults.standard.set(prev, forKey: key) }
+        }
+        XCTAssertTrue(KargoReglagesPartages.masquerPinVerrouille, "Le PIN doit être masqué par défaut sur l'écran verrouillé")
+        let snap = WidgetSnapshot(misAJour: Date(), nbActifs: 1, nbEnLivraison: 0, nbLivres: 0, items: [])
+        XCTAssertTrue(snap.masquerPinVerrouille)
+    }
+
+    // MARK: - 3. Géocodeur local & suivi livreur honnête
+
+    func testGeocodeurLocalHubsFrancaisEtInternationaux() {
+        XCTAssertNotNil(LocalGeocoder.matchKnownHub("Plateforme Roissy CDG"))
+        XCTAssertNotNil(LocalGeocoder.matchKnownHub("Centre de tri Lyon"))
+        XCTAssertNotNil(LocalGeocoder.matchKnownHub("Shenzhen Sorting Center"))
+        XCTAssertNotNil(LocalGeocoder.matchKnownHub("Liege Airport"))
+        XCTAssertNil(LocalGeocoder.matchKnownHub(""))
+    }
+
+    func testSuiviLivreurSansGPSInvente() {
+        let drvSansGPS = SuiviLivreur(
+            latitude: nil,
+            longitude: nil,
+            arretsRestants: 3,
+            creneau: "14h00 - 16h00",
+            urlSuiviEnDirect: "https://www.chronopost.fr/tracking",
+            source: "Chronopost",
+            dernierePositionDate: nil
+        )
+        XCTAssertNil(drvSansGPS.coordonnee, "Aucune coordonnée GPS ne doit être inventée")
+        XCTAssertTrue(drvSansGPS.aInfosUtiles)
+        XCTAssertNotNil(drvSansGPS.urlEnDirect)
+    }
+
+    // MARK: - 4. Moteur IA local
+
+    func testPredictionIALocaleValide() {
+        let colis = Colis(
+            nom: "Clavier mécanique",
+            numeroSuivi: "DOFR9011039786805HD",
+            transporteurId: "cainiao",
+            marchand: "AliExpress",
+            statut: .inTransit,
+            progression: 0.62,
+            etapes: [
+                EtapeColis(titre: "Arrivé en France", detail: "Dédouanement terminé", lieu: "Roissy CDG", date: Date().addingTimeInterval(-3600 * 6), statut: .inTransit, latitude: 49.0097, longitude: 2.5479)
+            ]
+        )
+        let pred = LocalAIPredictionEngine.predireLocalement(colis: colis)
+        XCTAssertFalse(pred.estGemini)
+        XCTAssertFalse(pred.dateEstimeeIA.isEmpty)
+        XCTAssertGreaterThanOrEqual(pred.confiance, 35)
+        XCTAssertLessThanOrEqual(pred.confiance, 95)
+        XCTAssertFalse(pred.etapes.isEmpty)
+    }
+
+    // MARK: - 5. Parseur Gmail & collage manuel
+
+    func testExtractionEmailColleAvecPinEtLivreur() {
+        let texte = """
+        Objet : Votre colis Chronopost est en cours de livraison
+        Numéro de suivi : XY123456789FR
+        Créneau prévu entre 14h00 et 16h00. Plus que 4 arrêts avant votre adresse.
+        Code de retrait : 482910
+        Suivez votre livreur : https://www.chronopost.fr/tracking-no-cms/suivi-page?listeNumerosLT=XY123456789FR
+        """
+        let resultats = GmailEmailParser.parsePastedText(texte)
+        XCTAssertEqual(resultats.count, 1)
+        let item = resultats[0]
+        XCTAssertEqual(item.tracking_number, "XY123456789FR")
+        XCTAssertEqual(item.carrier, "chronopost")
+        XCTAssertEqual(item.pickup_code, "482910")
+        XCTAssertEqual(item.driver_stops, 4)
+        XCTAssertNotNil(item.live_tracking_url)
+    }
+
+    // MARK: - 6. Sauvegarde portable v2 & diagnostic CloudKit SideStore
+
+    func testSauvegardePortableV2AllerRetour() throws {
+        let c = Colis(
+            nom: "Chaussures Running",
+            numeroSuivi: "6A98765432100",
+            transporteurId: "colissimo",
+            marchand: "Nike",
+            statut: .outForDelivery,
+            progression: 0.88,
+            preuveType: .documentOfficiel
+        )
+        let data = try CloudSyncService.creerSauvegardePortable(colis: [c], tombstones: [:], inclurePreuves: false)
+        let decoded = try CloudSyncService.decoderSauvegardePortable(data)
+        XCTAssertEqual(decoded.version, 2)
+        XCTAssertEqual(decoded.parcels.count, 1)
+        XCTAssertEqual(decoded.parcels.first?.numeroSuivi, "6A98765432100")
+        XCTAssertEqual(decoded.parcels.first?.preuveType, .documentOfficiel)
+        XCTAssertFalse(CloudSyncService.cloudKitDisponibleDansBuild, "CloudKit doit être désactivé sur build SideStore par défaut")
+    }
+
+    // MARK: - 7. Cohérence chargement/suppression démos
+
+    @MainActor
+    func testChargementEtSuppressionDemosCoherent() {
+        let store = KargoStore()
+        store.supprimerDemos(silencieux: true)
+        let avant = store.colis.count
+
+        store.chargerDemos()
+        XCTAssertEqual(store.colis.count, avant + 3)
+        XCTAssertEqual(store.colisNonArchives.filter(\.estDemo).count, 3)
+        XCTAssertTrue(store.aDesDemos)
+
+        // Relance idempotente sans duplication
+        store.chargerDemos()
+        XCTAssertEqual(store.colis.filter(\.estDemo).count, 3)
+
+        // Suppression propre
+        store.supprimerDemos(silencieux: true)
+        XCTAssertEqual(store.colis.count, avant)
+        XCTAssertFalse(store.aDesDemos)
+    }
+}

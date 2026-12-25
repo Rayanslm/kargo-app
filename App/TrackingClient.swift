@@ -75,6 +75,47 @@ struct ServerEvent: Decodable {
     let status: String
     let lat: Double?
     let lon: Double?
+    var source: String? = nil
+    var is_handoff: Bool? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case date, title, description, location, status, lat, lon, source, is_handoff
+    }
+
+    init(
+        date: String,
+        title: String,
+        description: String,
+        location: String,
+        status: String,
+        lat: Double?,
+        lon: Double?,
+        source: String? = nil,
+        is_handoff: Bool? = nil
+    ) {
+        self.date = date
+        self.title = title
+        self.description = description
+        self.location = location
+        self.status = status
+        self.lat = lat
+        self.lon = lon
+        self.source = source
+        self.is_handoff = is_handoff
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        title = try c.decode(String.self, forKey: .title)
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        location = try c.decodeIfPresent(String.self, forKey: .location) ?? ""
+        status = try c.decode(String.self, forKey: .status)
+        lat = try c.decodeIfPresent(Double.self, forKey: .lat)
+        lon = try c.decodeIfPresent(Double.self, forKey: .lon)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        is_handoff = try c.decodeIfPresent(Bool.self, forKey: .is_handoff)
+    }
 }
 
 struct ServerTrackResponse: Decodable {
@@ -92,6 +133,82 @@ struct ServerTrackResponse: Decodable {
     let source: String
     let live: Bool
     let note: String?
+    var driver_lat: Double? = nil
+    var driver_lon: Double? = nil
+    var driver_stops_remaining: Int? = nil
+    var driver_window: String? = nil
+    var driver_live_url: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case tracking_number, carrier, carrier_name, status, progress, eta
+        case current_location, latitude, longitude, events, tracking_url, source, live, note
+        case driver_lat, driver_lon, driver_stops_remaining, driver_window, driver_live_url
+    }
+
+    init(
+        tracking_number: String,
+        carrier: String,
+        carrier_name: String,
+        status: String,
+        progress: Double,
+        eta: String?,
+        current_location: String,
+        latitude: Double?,
+        longitude: Double?,
+        events: [ServerEvent],
+        tracking_url: String?,
+        source: String,
+        live: Bool,
+        note: String?,
+        driver_lat: Double? = nil,
+        driver_lon: Double? = nil,
+        driver_stops_remaining: Int? = nil,
+        driver_window: String? = nil,
+        driver_live_url: String? = nil
+    ) {
+        self.tracking_number = tracking_number
+        self.carrier = carrier
+        self.carrier_name = carrier_name
+        self.status = status
+        self.progress = progress
+        self.eta = eta
+        self.current_location = current_location
+        self.latitude = latitude
+        self.longitude = longitude
+        self.events = events
+        self.tracking_url = tracking_url
+        self.source = source
+        self.live = live
+        self.note = note
+        self.driver_lat = driver_lat
+        self.driver_lon = driver_lon
+        self.driver_stops_remaining = driver_stops_remaining
+        self.driver_window = driver_window
+        self.driver_live_url = driver_live_url
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tracking_number = try c.decode(String.self, forKey: .tracking_number)
+        carrier = try c.decode(String.self, forKey: .carrier)
+        carrier_name = try c.decode(String.self, forKey: .carrier_name)
+        status = try c.decode(String.self, forKey: .status)
+        progress = try c.decode(Double.self, forKey: .progress)
+        eta = try c.decodeIfPresent(String.self, forKey: .eta)
+        current_location = try c.decodeIfPresent(String.self, forKey: .current_location) ?? ""
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        events = try c.decodeIfPresent([ServerEvent].self, forKey: .events) ?? []
+        tracking_url = try c.decodeIfPresent(String.self, forKey: .tracking_url)
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "official_link"
+        live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? false
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        driver_lat = try c.decodeIfPresent(Double.self, forKey: .driver_lat)
+        driver_lon = try c.decodeIfPresent(Double.self, forKey: .driver_lon)
+        driver_stops_remaining = try c.decodeIfPresent(Int.self, forKey: .driver_stops_remaining)
+        driver_window = try c.decodeIfPresent(String.self, forKey: .driver_window)
+        driver_live_url = try c.decodeIfPresent(String.self, forKey: .driver_live_url)
+    }
 }
 
 struct ServerBatchResponse: Decodable {
@@ -120,8 +237,74 @@ struct GmailParcelDTO: Decodable, Identifiable, Hashable {
     let pickup_location: String?
     let pickup_lat: Double?
     let pickup_lon: Double?
+    var delivery_window: String? = nil
+    var stops_remaining: Int? = nil
+    var live_tracking_url: String? = nil
 
     var id: String { tracking_number }
+
+    enum CodingKeys: String, CodingKey {
+        case tracking_number, carrier, carrier_name, merchant, title
+        case email_subject, email_date, tracking_url
+        case pickup_code, pickup_deadline, pickup_location, pickup_lat, pickup_lon
+        case delivery_window, stops_remaining, live_tracking_url
+    }
+
+    init(
+        tracking_number: String,
+        carrier: String,
+        carrier_name: String,
+        merchant: String,
+        title: String,
+        email_subject: String,
+        email_date: String,
+        tracking_url: String?,
+        pickup_code: String?,
+        pickup_deadline: String?,
+        pickup_location: String?,
+        pickup_lat: Double?,
+        pickup_lon: Double?,
+        delivery_window: String? = nil,
+        stops_remaining: Int? = nil,
+        live_tracking_url: String? = nil
+    ) {
+        self.tracking_number = tracking_number
+        self.carrier = carrier
+        self.carrier_name = carrier_name
+        self.merchant = merchant
+        self.title = title
+        self.email_subject = email_subject
+        self.email_date = email_date
+        self.tracking_url = tracking_url
+        self.pickup_code = pickup_code
+        self.pickup_deadline = pickup_deadline
+        self.pickup_location = pickup_location
+        self.pickup_lat = pickup_lat
+        self.pickup_lon = pickup_lon
+        self.delivery_window = delivery_window
+        self.stops_remaining = stops_remaining
+        self.live_tracking_url = live_tracking_url
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tracking_number = try c.decode(String.self, forKey: .tracking_number)
+        carrier = try c.decode(String.self, forKey: .carrier)
+        carrier_name = try c.decode(String.self, forKey: .carrier_name)
+        merchant = try c.decode(String.self, forKey: .merchant)
+        title = try c.decode(String.self, forKey: .title)
+        email_subject = try c.decode(String.self, forKey: .email_subject)
+        email_date = try c.decode(String.self, forKey: .email_date)
+        tracking_url = try c.decodeIfPresent(String.self, forKey: .tracking_url)
+        pickup_code = try c.decodeIfPresent(String.self, forKey: .pickup_code)
+        pickup_deadline = try c.decodeIfPresent(String.self, forKey: .pickup_deadline)
+        pickup_location = try c.decodeIfPresent(String.self, forKey: .pickup_location)
+        pickup_lat = try c.decodeIfPresent(Double.self, forKey: .pickup_lat)
+        pickup_lon = try c.decodeIfPresent(Double.self, forKey: .pickup_lon)
+        delivery_window = try c.decodeIfPresent(String.self, forKey: .delivery_window)
+        stops_remaining = try c.decodeIfPresent(Int.self, forKey: .stops_remaining)
+        live_tracking_url = try c.decodeIfPresent(String.self, forKey: .live_tracking_url)
+    }
 }
 
 struct GmailSyncResponse: Decodable {
@@ -275,44 +458,7 @@ actor TrackingClient {
     }
 
     static func classifyCainiaoText(_ desc: String) -> StatutColis {
-        let lower = desc.lowercased()
-        if lower.contains("undelivered") || lower.contains("not delivered")
-            || lower.contains("exception") || lower.contains("failed")
-            || lower.contains("unable to deliver") || lower.contains("attempt")
-            || lower.contains("return to sender") || lower.contains("returned")
-            || lower.contains("delayed") || lower.contains("refused")
-            || lower.contains("échec") || lower.contains("echec")
-            || lower.contains("reporté") || lower.contains("held") {
-            return .exception
-        }
-        if lower.contains("non livr") || lower.contains("non-livr")
-            || lower.contains("pas livr") || lower.contains("pas encore livr")
-            || lower.contains("non distribu") || lower.contains("impossible de livrer") {
-            return .exception
-        }
-        if lower.contains("successfully delivered") || lower.contains("delivered to recipient")
-            || lower.range(of: "\\bdelivered\\b", options: .regularExpression) != nil
-            || lower.range(of: "\\blivr[eé]e?s?\\b", options: .regularExpression) != nil {
-            return .delivered
-        }
-        if lower.contains("out for delivery") || lower.contains("with courier")
-            || lower.contains("ready for pickup") || lower.contains("awaiting pickup")
-            || lower.contains("available for pickup") || lower.contains("locker")
-            || lower.contains("consigne") || lower.contains("point relais")
-            || lower.contains("en cours de livraison") {
-            return .outForDelivery
-        }
-        if lower.contains("electronic information") || lower.contains("information received")
-            || lower.contains("pre-advice") || lower.contains("données reçues")
-            || lower.contains("label created") {
-            return .ordered
-        }
-        if lower.contains("shipped") || lower.contains("picked up")
-            || lower.contains("accepted") || lower.contains("dispatched")
-            || lower.contains("pris en charge") {
-            return .shipped
-        }
-        return .inTransit
+        DirectTrackingEngine.classifyStatus(desc).status
     }
 
     // --- Santé & Auth ---
@@ -687,7 +833,16 @@ actor TrackingClient {
                 date = .distantPast
             }
             let st = Self.classifyCainiaoText(desc)
-            return EtapeColis(date: date, titre: String(desc.prefix(80)), detail: desc, lieu: (item["city"] as? String) ?? "", statut: st)
+            let handoff = DirectTrackingEngine.estTransfertTransporteur(desc)
+            return EtapeColis(
+                date: date,
+                titre: String(desc.prefix(80)),
+                detail: desc,
+                lieu: (item["city"] as? String) ?? "",
+                statut: st,
+                source: "Cainiao",
+                estTransfert: handoff ? true : nil
+            )
         }
     }
 

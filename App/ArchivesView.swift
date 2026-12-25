@@ -10,6 +10,7 @@ private struct MoisArchiveSection: Identifiable {
 struct ArchivesView: View {
     @Environment(KargoStore.self) private var store
     @State private var recherche = ""
+    @State private var colisASupprimer: Colis?
 
     private var rechercheActive: Bool {
         !recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -117,9 +118,9 @@ struct ArchivesView: View {
                                         }
                                         .tint(Color.accentColor)
                                     }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button(role: .destructive) {
-                                            store.supprimer(item.id)
+                                            colisASupprimer = item
                                         } label: {
                                             Label("Supprimer", systemImage: "trash")
                                         }
@@ -131,7 +132,7 @@ struct ArchivesView: View {
                                             Label("Restaurer", systemImage: "arrow.uturn.backward")
                                         }
                                         Button(role: .destructive) {
-                                            store.supprimer(item.id)
+                                            colisASupprimer = item
                                         } label: {
                                             Label("Supprimer", systemImage: "trash")
                                         }
@@ -153,6 +154,23 @@ struct ArchivesView: View {
             }
             .navigationTitle("Archives")
             .searchable(text: $recherche, prompt: "Rechercher un colis archivé")
+            .confirmationDialog(
+                "Supprimer cette archive ?",
+                isPresented: Binding(get: { colisASupprimer != nil }, set: { if !$0 { colisASupprimer = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let cible = colisASupprimer {
+                    Button("Supprimer définitivement", role: .destructive) {
+                        store.supprimer(cible.id)
+                        colisASupprimer = nil
+                    }
+                }
+                Button("Annuler", role: .cancel) { colisASupprimer = nil }
+            } message: {
+                if let cible = colisASupprimer {
+                    Text("« \(cible.nom) » sera supprimé définitivement.")
+                }
+            }
         }
     }
 }

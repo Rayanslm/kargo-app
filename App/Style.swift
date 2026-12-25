@@ -127,20 +127,56 @@ enum KargoRayon {
     static let tuile: CGFloat = 10
 }
 
+private struct KargoSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if interactive && !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius, style: .continuous))
+        } else if reduceTransparency {
+            content
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), lineWidth: 0.8))
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06), lineWidth: 0.6))
+        }
+    }
+}
+
+private struct KargoGlassCapsuleModifier: ViewModifier {
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: .capsule)
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8))
+        } else {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+        }
+    }
+}
+
 extension View {
-    /// Carte Liquid Glass iOS 26 native avec arrondi continu harmonieux.
+    /// Surface conforme HIG iOS 26 : matériau système sobre pour le contenu statique, Liquid Glass pour les contrôles interactifs.
     func kargoGlassCard(cornerRadius: CGFloat = KargoRayon.primaire, interactive: Bool = false) -> some View {
-        self.glassEffect(
-            interactive ? .regular.interactive() : .regular,
-            in: .rect(cornerRadius: cornerRadius, style: .continuous)
-        )
+        self.modifier(KargoSurfaceModifier(cornerRadius: cornerRadius, interactive: interactive))
+    }
+
+    /// Carte de contenu statique explicite (matériau système + contraste clair/sombre + Reduce Transparency).
+    func kargoContentCard(cornerRadius: CGFloat = KargoRayon.primaire) -> some View {
+        self.modifier(KargoSurfaceModifier(cornerRadius: cornerRadius, interactive: false))
     }
 
     func kargoGlassCapsule(interactive: Bool = false) -> some View {
-        self.glassEffect(
-            interactive ? .regular.interactive() : .regular,
-            in: .capsule
-        )
+        self.modifier(KargoGlassCapsuleModifier(interactive: interactive))
     }
 }
 
@@ -178,14 +214,26 @@ struct ApparitionCascade: ViewModifier {
     var pas: Double = 0.035
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
+
     func body(content: Content) -> some View {
+        let animer = index < 6 && !reduceMotion && !KargoAnim.estEnTestUI
         content
-            .opacity(visible ? 1 : 0)
-            .offset(y: visible || reduceMotion ? 0 : decalage)
+            .opacity(!animer || visible ? 1 : 0.01)
+            .offset(y: (!animer || visible) ? 0 : decalage)
             .onAppear {
-                guard !visible else { return }
-                if reduceMotion { withAnimation(.easeInOut(duration: 0.15)) { visible = true }; return }
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.86).delay(Double(min(index, 5)) * pas)) { visible = true }
+                guard animer, !visible else { return }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86).delay(Double(index) * pas)) {
+                    visible = true
+                }
+            }
+            .task {
+                guard animer, !visible else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                if !visible {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        visible = true
+                    }
+                }
             }
     }
 }

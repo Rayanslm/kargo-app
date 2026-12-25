@@ -97,10 +97,118 @@ struct EtapeColis: Identifiable, Codable, Hashable {
     var statut: StatutColis
     var latitude: Double?
     var longitude: Double?
+    var source: String? = nil
+    var estTransfert: Bool? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, titre, detail, lieu, statut, latitude, longitude, source, estTransfert
+    }
+
+    init(
+        id: UUID = UUID(),
+        date: Date,
+        titre: String,
+        detail: String,
+        lieu: String,
+        statut: StatutColis,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        source: String? = nil,
+        estTransfert: Bool? = nil
+    ) {
+        self.id = id
+        self.date = date
+        self.titre = titre
+        self.detail = detail
+        self.lieu = lieu
+        self.statut = statut
+        self.latitude = latitude
+        self.longitude = longitude
+        self.source = source
+        self.estTransfert = estTransfert
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        date = try c.decode(Date.self, forKey: .date)
+        titre = try c.decode(String.self, forKey: .titre)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        lieu = try c.decodeIfPresent(String.self, forKey: .lieu) ?? ""
+        statut = try c.decode(StatutColis.self, forKey: .statut)
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        estTransfert = try c.decodeIfPresent(Bool.self, forKey: .estTransfert)
+    }
 
     var coordonnee: CLLocationCoordinate2D? {
         guard let lat = latitude, let lon = longitude else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+}
+
+enum TypePreuveColis: String, Codable, CaseIterable, Hashable, Identifiable {
+    case photoPersonnelle = "photo_personnelle"
+    case evenementTransporteur = "evenement_transporteur"
+    case documentOfficiel = "document_officiel"
+
+    var id: String { rawValue }
+
+    var libelle: String {
+        switch self {
+        case .photoPersonnelle: return "Photo personnelle"
+        case .evenementTransporteur: return "Événement transporteur"
+        case .documentOfficiel: return "Document officiel"
+        }
+    }
+
+    var symbole: String {
+        switch self {
+        case .photoPersonnelle: return "camera.fill"
+        case .evenementTransporteur: return "checkmark.seal.fill"
+        case .documentOfficiel: return "doc.text.fill"
+        }
+    }
+}
+
+/// Métadonnées de suivi en direct du livreur (GPS réel uniquement s'il est fourni par le transporteur,
+/// créneau de passage, nombre d'arrêts restants et lien officiel de suivi en direct).
+struct SuiviLivreur: Codable, Hashable {
+    var latitude: Double?
+    var longitude: Double?
+    var arretsRestants: Int?
+    var creneau: String?
+    var urlSuiviEnDirect: String?
+    var source: String?
+    var dernierePositionDate: Date?
+
+    var coordonnee: CLLocationCoordinate2D? {
+        guard let lat = latitude, let lon = longitude,
+              (-90.0...90.0).contains(lat), (-180.0...180.0).contains(lon),
+              !(abs(lat) < 0.0001 && abs(lon) < 0.0001) else {
+            return nil
+        }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    var urlEnDirect: URL? {
+        guard let raw = urlSuiviEnDirect?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let parsed = URL(string: raw),
+              let scheme = parsed.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = parsed.host, !host.isEmpty else {
+            return nil
+        }
+        return parsed
+    }
+
+    var aInfosUtiles: Bool {
+        coordonnee != nil
+            || arretsRestants != nil
+            || !(creneau?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            || urlEnDirect != nil
     }
 }
 
@@ -134,15 +242,17 @@ struct Colis: Identifiable, Codable, Hashable {
     var estRetour: Bool = false
     var colisOrigineId: UUID? = nil
     var preuveDepotFichier: String? = nil
+    var preuveType: TypePreuveColis? = nil
     var dateLivraison: Date? = nil
     var rappelRetractationActif: Bool = false
+    var suiviLivreur: SuiviLivreur? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
         case etaTexte, lieuActuel, latitude, longitude, etapes, urlSuivi
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
         case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
-        case estRetour, colisOrigineId, preuveDepotFichier, dateLivraison, rappelRetractationActif
+        case estRetour, colisOrigineId, preuveDepotFichier, preuveType, dateLivraison, rappelRetractationActif, suiviLivreur
     }
 
     init(
@@ -175,8 +285,10 @@ struct Colis: Identifiable, Codable, Hashable {
         estRetour: Bool = false,
         colisOrigineId: UUID? = nil,
         preuveDepotFichier: String? = nil,
+        preuveType: TypePreuveColis? = nil,
         dateLivraison: Date? = nil,
-        rappelRetractationActif: Bool = false
+        rappelRetractationActif: Bool = false,
+        suiviLivreur: SuiviLivreur? = nil
     ) {
         self.id = id
         self.numeroSuivi = numeroSuivi
@@ -207,8 +319,10 @@ struct Colis: Identifiable, Codable, Hashable {
         self.estRetour = estRetour
         self.colisOrigineId = colisOrigineId
         self.preuveDepotFichier = preuveDepotFichier
+        self.preuveType = preuveType
         self.dateLivraison = dateLivraison
         self.rappelRetractationActif = rappelRetractationActif
+        self.suiviLivreur = suiviLivreur
     }
 
     init(from decoder: Decoder) throws {
@@ -242,8 +356,10 @@ struct Colis: Identifiable, Codable, Hashable {
         estRetour = try c.decodeIfPresent(Bool.self, forKey: .estRetour) ?? false
         colisOrigineId = try c.decodeIfPresent(UUID.self, forKey: .colisOrigineId)
         preuveDepotFichier = try c.decodeIfPresent(String.self, forKey: .preuveDepotFichier)
+        preuveType = try c.decodeIfPresent(TypePreuveColis.self, forKey: .preuveType)
         dateLivraison = try c.decodeIfPresent(Date.self, forKey: .dateLivraison)
         rappelRetractationActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetractationActif) ?? false
+        suiviLivreur = try c.decodeIfPresent(SuiviLivreur.self, forKey: .suiviLivreur)
     }
 
     var transporteur: Transporteur {
@@ -264,6 +380,14 @@ struct Colis: Identifiable, Codable, Hashable {
             return nil
         }
         return url
+    }
+
+    /// Lien de suivi livreur en direct (Predict / Live Tracking officiel si fourni ou connu pour le transporteur).
+    var urlSuiviLivreurOfficiel: URL? {
+        if let direct = suiviLivreur?.urlEnDirect {
+            return direct
+        }
+        return urlOfficielle
     }
 
     var coordonneePointRelais: CLLocationCoordinate2D? {
@@ -331,6 +455,16 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var estActif: Bool {
         !archive && statut != .delivered
+    }
+
+    var donneesAnciennes: Bool {
+        estActif && !estDemo && Date().timeIntervalSince(derniereMaj) > 48 * 3600
+    }
+
+    var typePreuveAffiche: TypePreuveColis {
+        if let preuveType { return preuveType }
+        if preuveDepotFichier != nil { return .photoPersonnelle }
+        return .evenementTransporteur
     }
 
     var dateLivraisonPourCalendrier: Date? {

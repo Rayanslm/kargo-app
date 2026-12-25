@@ -8,6 +8,8 @@ final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
     var colisEpingleId: String?
+    private static let dureeMaxLiveActivity: TimeInterval = 8 * 3600
+    private static let debutActivitiesKey = "kargo_live_activity_started_v1"
 
     private init() {
         colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
@@ -51,6 +53,7 @@ final class LiveActivityManager {
                 content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600)),
                 pushType: nil
             )
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.debutActivitiesKey)
             colisEpingleId = colis.id.uuidString
             KargoHaptics.success()
             return "Colis épinglé sur l'écran verrouillé et la Dynamic Island !"
@@ -65,6 +68,9 @@ final class LiveActivityManager {
             await act.end(nil, dismissalPolicy: .immediate)
         }
         colisEpingleId = Activity<KargoActivityAttributes>.activities.first?.attributes.colisId
+        if colisEpingleId == nil {
+            UserDefaults.standard.removeObject(forKey: Self.debutActivitiesKey)
+        }
     }
 
     func desepinglerSiPresent(ids: Set<String>) async {
@@ -80,6 +86,11 @@ final class LiveActivityManager {
             await desepingler(colisId: colis.id.uuidString)
             return
         }
+        let debut = UserDefaults.standard.double(forKey: Self.debutActivitiesKey)
+        if debut > 0 && Date().timeIntervalSince1970 - debut > Self.dureeMaxLiveActivity {
+            await desepingler(colisId: colis.id.uuidString)
+            return
+        }
         let state = makeContentState(colis)
         for act in Activity<KargoActivityAttributes>.activities where act.attributes.colisId == colis.id.uuidString {
             await act.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(3600)))
@@ -88,9 +99,13 @@ final class LiveActivityManager {
 
     func rafraichirToutes(colis liste: [Colis]) async {
         for act in Activity<KargoActivityAttributes>.activities {
-            guard let c = liste.first(where: { $0.id.uuidString == act.attributes.colisId }) else { continue }
+            guard let c = liste.first(where: { $0.id.uuidString == act.attributes.colisId }) else {
+                await act.end(nil, dismissalPolicy: .immediate)
+                continue
+            }
             await mettreAJour(colis: c)
         }
+        rafraichirEtat()
     }
 
     private static func borner(_ s: String, max: Int) -> String {
@@ -107,6 +122,7 @@ final class LiveActivityManager {
 
     private func makeContentState(_ colis: Colis) -> KargoActivityAttributes.ContentState {
         let prog = colis.progression.isFinite ? min(max(colis.progression, 0.0), 1.0) : 0.0
+        let dernierTitre = colis.etapes.sorted { $0.date > $1.date }.first?.titre
         return KargoActivityAttributes.ContentState(
             nom: Self.borner(colis.nom, max: 80),
             transporteurNom: Self.borner(colis.transporteur.nom, max: 40),
@@ -118,7 +134,8 @@ final class LiveActivityManager {
             etaTexte: Self.borner(colis.etaTexte ?? "", max: 48),
             derniereMaj: colis.derniereMaj,
             codeRetrait: KargoReglagesPartages.masquerPinVerrouille ? nil : Self.bornerOpt(colis.codeRetrait, max: 24),
-            etaIA: Self.bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 48)
+            etaIA: Self.bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 48),
+            dernierEvenement: Self.bornerOpt(dernierTitre, max: 96)
         )
     }
 }

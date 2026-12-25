@@ -3,19 +3,30 @@ import Security
 
 enum KeychainHelper {
     private static let service = "com.rayanslm.kargo"
-    private static let tokenAccount = "kargo_bearer_token_v1"
 
-    static func sauvegarderToken(_ token: String) {
-        let propre = token.trimmingCharacters(in: .whitespacesAndNewlines)
+    enum Compte: String {
+        case bearerToken = "kargo_bearer_token_v1"
+        case laposteApiKey = "kargo_laposte_api_key_v1"
+        case track17ApiKey = "kargo_track17_api_key_v1"
+        case geminiApiKey = "kargo_gemini_api_key_v1"
+        case gmailOAuthClientId = "kargo_gmail_oauth_client_id_v1"
+        case gmailAccessToken = "kargo_gmail_access_token_v1"
+        case gmailRefreshToken = "kargo_gmail_refresh_token_v1"
+        case gmailTokenExpiry = "kargo_gmail_token_expiry_v1"
+        case gmailEmail = "kargo_gmail_email_v1"
+    }
+
+    static func sauvegarder(_ valeur: String, compte: Compte) {
+        let propre = valeur.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !propre.isEmpty, let data = propre.data(using: .utf8) else {
-            supprimerToken()
+            supprimer(compte: compte)
             return
         }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: tokenAccount,
+            kSecAttrAccount as String: compte.rawValue,
         ]
         SecItemDelete(query as CFDictionary)
 
@@ -25,11 +36,11 @@ enum KeychainHelper {
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
-    static func chargerToken() -> String? {
+    static func charger(compte: Compte) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: tokenAccount,
+            kSecAttrAccount as String: compte.rawValue,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -37,20 +48,46 @@ enum KeychainHelper {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess,
               let data = result as? Data,
-              let token = String(data: data, encoding: .utf8),
-              !token.isEmpty else {
+              let valeur = String(data: data, encoding: .utf8),
+              !valeur.isEmpty else {
             return nil
         }
-        return token
+        return valeur
     }
 
-    static func supprimerToken() {
+    static func supprimer(compte: Compte) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: tokenAccount,
+            kSecAttrAccount as String: compte.rawValue,
         ]
         SecItemDelete(query as CFDictionary)
+    }
+
+    static func sauvegarder(_ valeur: String, pour compte: Compte) {
+        sauvegarder(valeur, compte: compte)
+    }
+
+    static func charger(_ compte: Compte) -> String? {
+        charger(compte: compte)
+    }
+
+    static func supprimer(_ compte: Compte) {
+        supprimer(compte: compte)
+    }
+
+    // --- Rétrocompatibilité Bearer serveur hérité ---
+
+    static func sauvegarderToken(_ token: String) {
+        sauvegarder(token, compte: .bearerToken)
+    }
+
+    static func chargerToken() -> String? {
+        charger(compte: .bearerToken)
+    }
+
+    static func supprimerToken() {
+        supprimer(compte: .bearerToken)
     }
 
     static func genererTokenAleatoire() -> String {
@@ -59,6 +96,7 @@ enum KeychainHelper {
         if status == errSecSuccess {
             return bytes.map { String(format: "%02x", $0) }.joined()
         }
-        return UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16)
+        return UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16)
     }
 }

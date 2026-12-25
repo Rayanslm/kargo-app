@@ -3,16 +3,17 @@ import UIKit
 
 struct RacineView: View {
     @Environment(KargoStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
 
     private func iconeBandeau(_ msg: String) -> (String, Color) {
         let low = msg.lowercased()
-        if low.contains("impossible") || low.contains("injoignable") || low.contains("erreur") || low.contains("échou") || low.contains("invalide") || low.contains("déjà suivi") || low.contains("corrompue") {
+        if low.contains("impossible") || low.contains("injoignable") || low.contains("erreur") || low.contains("échou") || low.contains("invalide") || low.contains("déjà suivi") || low.contains("corrompue") || low.contains("indisponible") {
             return ("exclamationmark.triangle.fill", KargoPalette.ambre)
         }
-        if low.contains("copié") || low.contains("ajouté") || low.contains("actualisé") || low.contains("épinglé") || low.contains("enregistr") || low.contains("succès") || low.contains("synchronis") || low.contains("restauré") {
+        if low.contains("copié") || low.contains("ajouté") || low.contains("actualisé") || low.contains("épinglé") || low.contains("enregistr") || low.contains("succès") || low.contains("synchronis") || low.contains("restauré") || low.contains("connecté") || low.contains("importé") || low.contains("livré") {
             return ("checkmark.circle.fill", KargoPalette.emeraude)
         }
         return ("info.circle.fill", Color.accentColor)
@@ -33,7 +34,7 @@ struct RacineView: View {
                 ReglagesView()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
                 let (icone, couleur) = iconeBandeau(bandeau)
                 HStack(spacing: 8) {
@@ -49,17 +50,19 @@ struct RacineView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .kargoGlassCapsule(interactive: true)
+                .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                // Ancré sous la zone sûre supérieure : aucun chevauchement avec la Tab Bar flottante Liquid Glass ni le clavier, quelle que soit la taille d'écran.
+                .padding(.top, 6)
                 .onTapGesture {
                     withAnimation(.snappy(duration: 0.24)) {
-                        store.bandeau = nil
+                        store.effacerBandeau()
                     }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(bandeau)
                 .accessibilityAddTraits(.isStaticText)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.28), value: store.bandeau)

@@ -22,6 +22,12 @@ final class KargoStore {
     var enChargement = false
     var enSyncGmail = false
     var enSyncMultiAppareils = false
+    var enSyncCloudKit = false
+    var cloudSyncActive: Bool = CloudSyncService.estActiveParUtilisateur {
+        didSet { CloudSyncService.estActiveParUtilisateur = cloudSyncActive }
+    }
+    var derniereSynchroCloudKit: Date? = UserDefaults.standard.object(forKey: CloudSyncService.lastSyncKey) as? Date
+    var clesRevision = 0
     var serveurEnLigne: Bool?
     var latenceServeurMs: Int?
     var routeServeurActive: String?
@@ -50,6 +56,7 @@ final class KargoStore {
     private var repriseFilePreuvesEnCours = false
     private var sauvegardeDebouncedTask: Task<Void, Never>?
     private var widgetReloadDebouncedTask: Task<Void, Never>?
+    private var bandeauTask: Task<Void, Never>?
     private var storeCorrompu = false
     private let fileURL: URL
     private let tombstonesURL: URL
@@ -62,12 +69,63 @@ final class KargoStore {
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
         chargerTombstones()
         charger()
+        rafraichirEtatLocal()
         if colis.isEmpty && !storeCorrompu {
             colis = Colis.exemplesDemo()
             flusherSauvegarde()
         } else {
             synchroniserWidget(reloadImmediat: true)
         }
+    }
+
+    func rafraichirEtatLocal() {
+        apiKeysStatus = ServerAPIKeysStatus(
+            laposte_configured: aCleLaPoste,
+            track17_configured: aCle17Track
+        )
+        if !serveurPersonnelActive || GmailOAuthService.shared.estConnecte {
+            gmailStatus = GmailOAuthService.shared.statutLocal()
+        }
+        clesRevision += 1
+    }
+
+    var modeAutonome: Bool { !serveurPersonnelActive }
+
+    var couvertureLocale: (total: Int, directsPublics: Int, apiOfficielle: Int, universel17Track: Int) {
+        DirectTrackingEngine.couvertureCatalogue()
+    }
+
+    var aCleLaPoste: Bool {
+        _ = clesRevision
+        return !(KeychainHelper.charger(.laposteApiKey)?.isEmpty ?? true)
+    }
+
+    var aCle17Track: Bool {
+        _ = clesRevision
+        return !(KeychainHelper.charger(.track17ApiKey)?.isEmpty ?? true)
+    }
+
+    var aCleGemini: Bool {
+        _ = clesRevision
+        return !(KeychainHelper.charger(.geminiApiKey)?.isEmpty ?? true)
+    }
+
+    var aClientIdGmailOAuth: Bool {
+        _ = clesRevision
+        return GmailOAuthService.shared.estConfigure
+    }
+
+    var gmailConnecteLocal: Bool {
+        _ = clesRevision
+        return GmailOAuthService.shared.estConnecte
+    }
+
+    var gmailConnecte: Bool {
+        gmailConnecteLocal || (serveurPersonnelActive && gmailStatus.connected)
+    }
+
+    var colisNonArchives: [Colis] {
+        colis.filter { !$0.archive }
     }
 
     var colisActifs: [Colis] {
@@ -110,13 +168,21 @@ final class KargoStore {
     }
 
     func afficherBandeau(_ msg: String) {
+        bandeauTask?.cancel()
         bandeau = msg
-        Task {
+        bandeauTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3.5))
+            guard let self, !Task.isCancelled else { return }
             if self.bandeau == msg {
                 self.bandeau = nil
             }
         }
+    }
+
+    func effacerBandeau() {
+        bandeauTask?.cancel()
+        bandeauTask = nil
+        bandeau = nil
     }
 
     func charger() {
@@ -205,7 +271,9 @@ final class KargoStore {
                 relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
                 etaIA: ia?.dernierLibelle,
                 etaIAISO: ia?.derniereISO,
-                confianceIA: ia?.confiance
+                confianceIA: ia?.confiance,
+                dateLimiteRetrait: c.dateLimiteRetrait,
+                dernierEvenement: c.etapes.first?.titre
             )
         }
         let urgentRetract = colis
@@ -338,6 +406,39 @@ final class KargoStore {
         afficherBandeau("Clés API enregistrées (chiffrées sur mini-PC).")
     }
 
+    func enregistrerClesLocales(
+        laposteKey: String? = nil,
+        track17Key: String? = nil,
+        geminiKey: String? = nil,
+        gmailClientId: String? = nil
+    ) {
+        var modifications = 0
+        if let k = laposteKey {
+            let p = k.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p.isEmpty { KeychainHelper.supprimer(.laposteApiKey) } else { KeychainHelper.sauvegarder(p, compte: .laposteApiKey) }
+            modifications += 1
+        }
+        if let k = track17Key {
+            let p = k.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p.isEmpty { KeychainHelper.supprimer(.track17ApiKey) } else { KeychainHelper.sauvegarder(p, compte: .track17ApiKey) }
+            modifications += 1
+        }
+        if let k = geminiKey {
+            let p = k.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p.isEmpty { KeychainHelper.supprimer(.geminiApiKey) } else { KeychainHelper.sauvegarder(p, compte: .geminiApiKey) }
+            modifications += 1
+        }
+        if let cid = gmailClientId {
+            GmailOAuthService.shared.sauvegarderClientId(cid)
+            modifications += 1
+        }
+        rafraichirEtatLocal()
+        if modifications > 0 {
+            KargoHaptics.success()
+            afficherBandeau("Clés locales enregistrées dans le Trousseau iOS.")
+        }
+    }
+
     func enregistrerConfigWatcher(enabled: Bool, ntfyURL: String, webhookURL: String, checkGmail: Bool, checkParcels: Bool) async throws {
         guard serveurPersonnelActive else { throw TrackingClientError.serverError("La surveillance du mini-PC est désactivée en mode local.") }
         let res = try await client.configureWatcher(
@@ -467,6 +568,11 @@ final class KargoStore {
     }
 
     func synchroSiNecessaire() async {
+        if cloudSyncActive && CloudSyncService.cloudKitDisponibleDansBuild {
+            if lastAutoSyncAt == nil || Date().timeIntervalSince(lastAutoSyncAt!) >= 45 {
+                await synchroniserCloudKit(silencieux: true)
+            }
+        }
         guard serveurPersonnelActive else { return }
         if let last = lastAutoSyncAt, Date().timeIntervalSince(last) < 20 {
             return
@@ -474,29 +580,87 @@ final class KargoStore {
         await synchroniserMultiAppareils(silencieux: true)
     }
 
+    func synchroniserCloudKit(silencieux: Bool = false) async {
+        guard !enSyncCloudKit else { return }
+        guard CloudSyncService.cloudKitDisponibleDansBuild else {
+            if !silencieux {
+                afficherBandeau("CloudKit nécessite un build signé avec identifiant développeur Apple — utilise l'export portable.")
+            }
+            return
+        }
+        enSyncCloudKit = true
+        defer { enSyncCloudKit = false }
+        do {
+            let result = try await CloudSyncService.shared.synchroniserAvecCloudKit(
+                colisLocaux: colis,
+                tombstonesLocaux: tombstones
+            )
+            tombstones = result.tombstones
+            sauvegarderTombstones()
+            colis = result.colis
+            flusherSauvegarde()
+            lastAutoSyncAt = Date()
+            derniereSynchroCloudKit = Date()
+            if !silencieux {
+                KargoHaptics.success()
+                afficherBandeau("iCloud synchronisé (\(result.importes) reçu(s), \(result.envoyes) envoyé(s)).")
+            }
+        } catch {
+            if !silencieux {
+                KargoHaptics.error()
+                afficherBandeau(error.localizedDescription)
+            }
+        }
+    }
+
+    func synchroniserCloudKitSiActive(silencieux: Bool = true) async {
+        guard cloudSyncActive, CloudSyncService.cloudKitDisponibleDansBuild else { return }
+        await synchroniserCloudKit(silencieux: silencieux)
+    }
+
     // --- Export / Import JSON ---
 
     func exporterColisJSON() throws -> Data {
-        try TrackingClient.isoEncoder().encode(colis.filter { !$0.estDemo })
+        try CloudSyncService.creerSauvegardePortable(colis: colis, tombstones: tombstones, inclurePreuves: true)
     }
 
     func importerColisJSON(_ data: Data) throws -> Int {
-        let imported = try TrackingClient.isoDecoder().decode([Colis].self, from: data)
+        let decoded = try CloudSyncService.decoderSauvegardePortable(data)
         var ajoutes = 0
-        for item in imported {
+        var maj = 0
+        for (k, v) in decoded.tombstones {
+            let uk = k.uppercased()
+            if let exist = tombstones[uk] {
+                if TrackingClient.parseDate(v) > TrackingClient.parseDate(exist) {
+                    tombstones[uk] = v
+                }
+            } else {
+                tombstones[uk] = v
+            }
+        }
+        sauvegarderTombstones()
+
+        for item in decoded.colis {
             if let idx = colis.firstIndex(where: { $0.id == item.id || $0.numeroSuivi == item.numeroSuivi }) {
                 if item.derniereMaj > colis[idx].derniereMaj {
                     colis[idx] = item
+                    maj += 1
                 }
             } else {
                 colis.insert(item, at: 0)
                 ajoutes += 1
             }
         }
-        sauvegarder()
+        if decoded.preuvesRestaurees > 0 {
+            preuvesRevision += 1
+        }
+        flusherSauvegarde()
         KargoHaptics.success()
-        Task { await synchroniserMultiAppareils(silencieux: true) }
-        return ajoutes
+        Task {
+            await synchroniserCloudKitSiActive(silencieux: true)
+            await synchroniserMultiAppareils(silencieux: true)
+        }
+        return ajoutes + maj
     }
 
     // --- Géocodage exact d'un point relais ---
@@ -505,20 +669,15 @@ final class KargoStore {
         let propre = place.trimmingCharacters(in: .whitespacesAndNewlines)
         guard propre.count >= 4 else { return nil }
 
-        // 1) Serveur personnel (facultatif, désactivé par défaut en Kargo 2.0).
+        // 1) Serveur personnel hérité si explicitement activé.
         if serveurPersonnelActive, let res = try? await client.geocode(baseURL: urlServeurActive ?? serveurURL, place: propre, exact: true) {
             urlServeurActive = res.usedBaseURL
             serveurEnLigne = true
             return (res.coords.lat, res.coords.lon)
         }
 
-        // 2) Fallback natif Apple MKGeocodingRequest (iOS 26, fonctionne même hors ligne du mini-PC)
-        if let request = MKGeocodingRequest(addressString: propre),
-           let mapItems = try? await request.mapItems,
-           let loc = mapItems.first?.location.coordinate {
-            return (loc.latitude, loc.longitude)
-        }
-        return nil
+        // 2) Géocodeur local autonome (62 hubs + Apple MapKit + Nominatim + cache).
+        return await LocalGeocoder.shared.geocode(propre, exact: true)
     }
 
     // --- Gestion colis ---
@@ -569,10 +728,11 @@ final class KargoStore {
             colisOrigineId: estRetour ? colisOrigineId : nil
         )
         colis.insert(nouveau, at: 0)
-        sauvegarder()
+        flusherSauvegarde()
         KargoHaptics.success()
-        afficherBandeau(serveurPersonnelActive ? "Colis ajouté · actualisation…" : "Colis ajouté · enregistré sur cet appareil.")
+        afficherBandeau("Colis ajouté · actualisation en direct…")
         await rafraichir(colisId: nouveau.id, force: true)
+        await synchroniserCloudKitSiActive(silencieux: true)
         await synchroniserMultiAppareils(silencieux: true)
         return .ajoute
     }
@@ -580,10 +740,58 @@ final class KargoStore {
     func rafraichirTout(silencieux: Bool = false) async {
         enChargement = true
         defer { enChargement = false }
-        guard serveurPersonnelActive else {
-            if !silencieux { afficherBandeau("Mode local — les colis restent disponibles sur cet appareil.") }
+
+        let cibles = colisActifs.filter { !$0.estDemo }
+
+        if !serveurPersonnelActive {
+            guard !cibles.isEmpty else {
+                await synchroniserCloudKitSiActive(silencieux: true)
+                if !silencieux {
+                    afficherBandeau(colis.isEmpty ? "Aucun colis à actualiser." : "Colis à jour en mode autonome.")
+                }
+                return
+            }
+
+            let ids = cibles.map(\.id)
+            let resultats = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
+                for id in ids {
+                    group.addTask { await self.rafraichir(colisId: id, force: true) }
+                }
+                var acc: [Bool] = []
+                for await ok in group { acc.append(ok) }
+                return acc
+            }
+            let majOk = resultats.filter { $0 }.count
+            let horsDirect = resultats.filter { !$0 }.count
+
+            // Géocodage des adresses point relais manquantes en local
+            for c in colisActifs where !c.estDemo {
+                if let note = c.noteRelais, !note.isEmpty, c.pickupLat == nil || c.pickupLon == nil {
+                    if let coords = await geocoderLieuExact(note),
+                       let idx = colis.firstIndex(where: { $0.id == c.id }) {
+                        colis[idx].pickupLat = coords.lat
+                        colis[idx].pickupLon = coords.lon
+                        sauvegarder()
+                    }
+                }
+            }
+
+            await synchroniserCloudKitSiActive(silencieux: true)
+
+            if !silencieux {
+                if majOk > 0 && horsDirect == 0 {
+                    KargoHaptics.success()
+                    afficherBandeau("\(majOk) colis actualisé\(majOk > 1 ? "s" : "") en direct.")
+                } else if majOk > 0 && horsDirect > 0 {
+                    KargoHaptics.success()
+                    afficherBandeau("\(majOk) actualisé\(majOk > 1 ? "s" : ""), \(horsDirect) via portail officiel.")
+                } else {
+                    afficherBandeau("Suivi direct indisponible — ouvre le portail ou ajoute une clé 17TRACK.")
+                }
+            }
             return
         }
+
         await verifierServeur()
 
         let cibles = colisActifs.filter { !$0.estDemo }
@@ -692,6 +900,25 @@ final class KargoStore {
         colis[i].urlSuivi = res.tracking_url
         colis[i].derniereMaj = Date()
         colis[i].noteServeur = res.note
+        colis[i].donneesAnciennes = !res.live && !colis[i].etapes.isEmpty
+
+        if let drv = res.live_driver {
+            let exist = colis[i].suiviLivreur
+            let merged = SuiviLivreur(
+                latitude: drv.latitude ?? exist?.latitude,
+                longitude: drv.longitude ?? exist?.longitude,
+                arretsRestants: drv.stops_remaining ?? exist?.arretsRestants,
+                creneau: drv.window ?? exist?.creneau,
+                urlSuiviEnDirect: drv.live_url ?? res.live_tracking_url ?? exist?.urlSuiviEnDirect,
+                source: drv.source ?? exist?.source,
+                dernierePositionDate: drv.updated_at.map { TrackingClient.parseDate($0) } ?? ((drv.latitude != nil && drv.longitude != nil) ? Date() : exist?.dernierePositionDate)
+            )
+            colis[i].suiviLivreur = merged.aInfosUtiles ? merged : nil
+        } else if let liveURL = res.live_tracking_url, !liveURL.isEmpty {
+            var exist = colis[i].suiviLivreur ?? SuiviLivreur()
+            exist.urlSuiviEnDirect = liveURL
+            colis[i].suiviLivreur = exist
+        }
 
         if res.live && !res.events.isEmpty {
             colis[i].statut = StatutColis(rawValue: res.status) ?? .inTransit
@@ -701,8 +928,10 @@ final class KargoStore {
                 colis[i].dateLivraisonEstimee = TrackingClient.parseDate(eta)
             }
             colis[i].lieuActuel = res.current_location
-            colis[i].latitude = res.latitude
-            colis[i].longitude = res.longitude
+            if let lat = res.latitude, let lon = res.longitude {
+                colis[i].latitude = lat
+                colis[i].longitude = lon
+            }
             colis[i].etapes = res.events.map { ev in
                 EtapeColis(
                     date: TrackingClient.parseDate(ev.date),
@@ -711,12 +940,17 @@ final class KargoStore {
                     lieu: ev.location,
                     statut: StatutColis(rawValue: ev.status) ?? .inTransit,
                     latitude: ev.lat,
-                    longitude: ev.lon
+                    longitude: ev.lon,
+                    estTransfert: ev.is_handover ?? false,
+                    source: ev.source
                 )
             }
         }
         if colis[i].statut == .delivered && colis[i].dateLivraison == nil {
             colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
+        }
+        if colis[i].statut == .delivered {
+            colis[i].suiviLivreur = nil
         }
         let finalUpdated = colis[i]
         if finalUpdated.statut == .delivered {
@@ -731,19 +965,14 @@ final class KargoStore {
     func rafraichir(colisId: UUID, force: Bool = false) async -> Bool {
         guard let idx = colis.firstIndex(where: { $0.id == colisId }) else { return false }
         if colis[idx].estDemo { return true }
-        let ancien = colis[idx].statut
         let numero = colis[idx].numeroSuivi
         let carrierId = colis[idx].transporteurId
-        let transporteursCainiao = ["cainiao", "yunexpress", "yanwen", "fourpx", "shein", "jtexpress"]
 
-        // En mode strictement local, seul le connecteur public Cainiao déjà présent
-        // est interrogé. Les autres transporteurs restent en lecture locale, sans faux statut.
+        // Mode autonome Kargo 2.0 : moteur direct intégré pour les 73 transporteurs du catalogue.
         if !serveurPersonnelActive {
-            guard transporteursCainiao.contains(carrierId) else { return false }
-            let events = await client.trackCainiaoDirect(number: numero)
-            guard !events.isEmpty, let i = colis.firstIndex(where: { $0.id == colisId }) else { return false }
-            appliquerEvenementsLocaux(events, index: i, ancienStatut: ancien)
-            return true
+            let res = await DirectTrackingEngine.shared.track(rawNumber: numero, carrierId: carrierId, force: force)
+            await appliquerReponseServeur(res, colisId: colisId)
+            return res.live && !res.events.isEmpty
         }
 
         do {
@@ -751,20 +980,16 @@ final class KargoStore {
             serveurEnLigne = true
             urlServeurActive = res.usedBaseURL
             await appliquerReponseServeur(res.response, colisId: colisId)
-            return true
+            return res.response.live && !res.response.events.isEmpty
         } catch TrackingClientError.unauthorized {
             authErreur = true
             return false
         } catch {
             serveurEnLigne = false
-            if transporteursCainiao.contains(carrierId) {
-                let events = await client.trackCainiaoDirect(number: numero)
-                if !events.isEmpty, let i = colis.firstIndex(where: { $0.id == colisId }) {
-                    appliquerEvenementsLocaux(events, index: i, ancienStatut: ancien)
-                    return true
-                }
-            }
-            return false
+            // Secours transparent par le moteur local intégré si le serveur personnel est injoignable.
+            let res = await DirectTrackingEngine.shared.track(rawNumber: numero, carrierId: carrierId, force: force)
+            await appliquerReponseServeur(res, colisId: colisId)
+            return res.live && !res.events.isEmpty
         }
     }
 
@@ -790,7 +1015,7 @@ final class KargoStore {
     // --- Gmail + enrichissement auto des codes de retrait & géocodage point relais ---
 
     func connecterGmail(email: String, appPassword: String) async throws {
-        guard serveurPersonnelActive else { throw TrackingClientError.serverError("La connexion Gmail directe arrive dans une prochaine étape de Kargo 2.0. Le relais mini-PC est désactivé.") }
+        guard serveurPersonnelActive else { throw TrackingClientError.serverError("Utilise la connexion Gmail OAuth directe ou active le serveur personnel dans Réglages.") }
         let res = try await client.gmailConnect(baseURL: urlServeurActive ?? serveurURL, email: email, appPassword: appPassword)
         gmailStatus = res.status
         urlServeurActive = res.usedBaseURL
@@ -800,6 +1025,10 @@ final class KargoStore {
     }
 
     func deconnecterGmail() async throws {
+        if GmailOAuthService.shared.estConnecte {
+            deconnecterGmailOAuth()
+            if !serveurPersonnelActive { return }
+        }
         guard serveurPersonnelActive else { throw TrackingClientError.serverError("La gestion Gmail via le mini-PC est désactivée en mode local.") }
         let res = try await client.gmailDisconnect(baseURL: urlServeurActive ?? serveurURL)
         gmailStatus = res.status
@@ -807,10 +1036,48 @@ final class KargoStore {
         afficherBandeau("Gmail déconnecté.")
     }
 
+    func connecterGmailOAuth(clientId: String? = nil) async throws {
+        if let clientId {
+            GmailOAuthService.shared.sauvegarderClientId(clientId)
+        }
+        let email = try await GmailOAuthService.shared.connecter()
+        gmailStatus = GmailOAuthService.shared.statutLocal()
+        clesRevision += 1
+        KargoHaptics.success()
+        afficherBandeau("Gmail connecté (\(email)) !")
+    }
+
+    func deconnecterGmailOAuth() {
+        GmailOAuthService.shared.deconnecter()
+        gmailStatus = GmailOAuthService.shared.statutLocal()
+        clesRevision += 1
+        KargoHaptics.impact(.light)
+        afficherBandeau("Compte Gmail déconnecté.")
+    }
+
+    func analyserTexteEmailColle(_ texte: String) -> [GmailParcelDTO] {
+        GmailEmailParser.parsePastedText(texte)
+    }
+
     func analyserGmail(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
-        guard serveurPersonnelActive else { throw TrackingClientError.serverError("L'import Gmail OAuth sera disponible dans une prochaine étape de Kargo 2.0.") }
         enSyncGmail = true
         defer { enSyncGmail = false }
+
+        if GmailOAuthService.shared.estConnecte {
+            let res = try await GmailOAuthService.shared.analyserMessages(days: days)
+            dernierScanGmailCount = res.scanned
+            gmailStatus = GmailOAuthService.shared.statutLocal()
+            let enrichis = await enrichirExistantsDepuisGmail(res.parcels)
+            if enrichis > 0 {
+                afficherBandeau("\(enrichis) colis enrichi(s) depuis Gmail !")
+            }
+            return res
+        }
+
+        guard serveurPersonnelActive else {
+            throw TrackingClientError.serverError("Connecte ton compte Gmail OAuth ou colle un e-mail de confirmation dans Réglages › Gmail.")
+        }
+
         let res = try await client.gmailSync(baseURL: urlServeurActive ?? serveurURL, days: days)
         urlServeurActive = res.usedBaseURL
         serveurEnLigne = true
@@ -837,7 +1104,10 @@ final class KargoStore {
         let hasNewPin = !(dto.pickup_code?.isEmpty ?? true) && existing.codeRetrait != dto.pickup_code
         let hasNewDeadline = !(dto.pickup_deadline?.isEmpty ?? true) && existing.dateLimiteRetrait == nil
         let hasNewLoc = !(dto.pickup_location?.isEmpty ?? true) && (existing.noteRelais?.isEmpty ?? true || existing.pickupLat == nil)
-        return hasNewPin || hasNewDeadline || hasNewLoc
+        let hasNewDriver = (!(dto.live_tracking_url?.isEmpty ?? true) && existing.suiviLivreur?.urlSuiviEnDirect == nil)
+            || (!(dto.driver_window?.isEmpty ?? true) && existing.suiviLivreur?.creneau == nil)
+            || (dto.driver_stops != nil && existing.suiviLivreur?.arretsRestants == nil)
+        return hasNewPin || hasNewDeadline || hasNewLoc || hasNewDriver
     }
 
     @discardableResult
@@ -877,6 +1147,25 @@ final class KargoStore {
                 colis[curIdx].dateLimiteRetrait = TrackingClient.parseDate(dl)
                 colis[curIdx].rappelRetraitActif = true
                 changed = true
+            }
+            if dto.live_tracking_url != nil || dto.driver_window != nil || dto.driver_stops != nil {
+                var drv = colis[curIdx].suiviLivreur ?? SuiviLivreur()
+                if let u = dto.live_tracking_url, !u.isEmpty, drv.urlSuiviEnDirect != u {
+                    drv.urlSuiviEnDirect = u
+                    changed = true
+                }
+                if let w = dto.driver_window, !w.isEmpty, drv.creneau != w {
+                    drv.creneau = w
+                    changed = true
+                }
+                if let stops = dto.driver_stops, drv.arretsRestants != stops {
+                    drv.arretsRestants = stops
+                    changed = true
+                }
+                if drv.source == nil { drv.source = "E-mail transporteur" }
+                if drv.aInfosUtiles {
+                    colis[curIdx].suiviLivreur = drv
+                }
             }
 
             if changed {
@@ -941,7 +1230,16 @@ final class KargoStore {
                 pickupLat: pLat,
                 pickupLon: pLon,
                 dateLimiteRetrait: deadlineDate,
-                rappelRetraitActif: deadlineDate != nil
+                rappelRetraitActif: deadlineDate != nil,
+                suiviLivreur: {
+                    let drv = SuiviLivreur(
+                        arretsRestants: dto.driver_stops,
+                        creneau: dto.driver_window,
+                        urlSuiviEnDirect: dto.live_tracking_url,
+                        source: "E-mail transporteur"
+                    )
+                    return drv.aInfosUtiles ? drv : nil
+                }()
             )
             colis.insert(c, at: 0)
             nouveauxIds.append(c.id)
@@ -1146,11 +1444,11 @@ final class KargoStore {
         }
     }
 
-    func enregistrerPreuveDepot(colisId: UUID, data: Data) {
-        Task { await enregistrerPreuveDepotAsync(colisId: colisId, data: data) }
+    func enregistrerPreuveDepot(colisId: UUID, data: Data, type: TypePreuveColis = .photoPersonnelle) {
+        Task { await enregistrerPreuveDepotAsync(colisId: colisId, data: data, type: type) }
     }
 
-    func enregistrerPreuveDepotAsync(colisId: UUID, data: Data) async {
+    func enregistrerPreuveDepotAsync(colisId: UUID, data: Data, type: TypePreuveColis = .photoPersonnelle) async {
         guard colis.contains(where: { $0.id == colisId }) else { return }
         guard let nouveauFichier = await PreuveDepotStorage.sauvegarderAsync(data: data, colisId: colisId) else {
             KargoHaptics.error()
@@ -1167,11 +1465,12 @@ final class KargoStore {
             PreuveDepotStorage.supprimer(nomFichier: ancienFichier)
         }
         colis[i].preuveDepotFichier = nouveauFichier
+        colis[i].preuveType = type
         colis[i].derniereMaj = Date()
         sauvegarder()
         preuvesRevision += 1
         KargoHaptics.success()
-        afficherBandeau("Preuve de dépôt enregistrée.")
+        afficherBandeau("\(type.libelle) enregistrée.")
 
         guard !estDemo, serveurPersonnelActive else { return }
         let jpegData = await Task.detached(priority: .utility) {
@@ -1213,19 +1512,30 @@ final class KargoStore {
             noterPrediction(cache, pour: c)
             return cache
         }
-        guard serveurPersonnelActive else { return nil }
-        do {
-            let res = try await client.predireArrivee(baseURL: urlServeurActive ?? serveurURL, colis: c, force: force)
-            urlServeurActive = res.usedBaseURL
-            PredictionIACache.enregistrer(res.prediction, pour: c)
-            noterPrediction(res.prediction, pour: c)
-            return res.prediction
-        } catch TrackingClientError.unauthorized {
-            authErreur = true
-            return nil
-        } catch {
-            return nil
+        if serveurPersonnelActive {
+            do {
+                let res = try await client.predireArrivee(baseURL: urlServeurActive ?? serveurURL, colis: c, force: force)
+                urlServeurActive = res.usedBaseURL
+                PredictionIACache.enregistrer(res.prediction, pour: c)
+                noterPrediction(res.prediction, pour: c)
+                return res.prediction
+            } catch TrackingClientError.unauthorized {
+                authErreur = true
+            } catch {
+                // Fallback sur le moteur IA local
+            }
         }
+        let locale = await LocalAIPredictionEngine.predire(colis: c, force: force)
+        PredictionIACache.enregistrer(locale, pour: c)
+        noterPrediction(locale, pour: c)
+        return locale
+    }
+
+    func modifierTypePreuve(colisId: UUID, type: TypePreuveColis) {
+        guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
+        colis[i].preuveType = type
+        colis[i].derniereMaj = Date()
+        sauvegarder()
     }
 
     /// Mémorise la prédiction, alerte si la date recule d'au moins 1 jour, et rafraîchit widget + Live Activity.
@@ -1417,19 +1727,28 @@ final class KargoStore {
     }
 
     func chargerDemos() {
-        supprimerDemos()
-        colis.append(contentsOf: Colis.exemplesDemo())
-        sauvegarder()
+        let demos = Colis.exemplesDemo()
+        let anciensDemoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
+        var misAJour = colis.filter { !$0.estDemo }
+        misAJour.insert(contentsOf: demos, at: 0)
+        colis = misAJour
+        flusherSauvegarde()
+        if !anciensDemoIds.isEmpty {
+            Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: anciensDemoIds) }
+        }
         KargoHaptics.success()
-        afficherBandeau("3 colis de démonstration ajoutés.")
+        afficherBandeau("\(demos.count) colis de démonstration ajoutés.")
     }
 
-    func supprimerDemos() {
+    func supprimerDemos(silencieux: Bool = false) {
         let demoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
-        colis.removeAll { $0.estDemo }
-        sauvegarder()
-        if !demoIds.isEmpty {
-            Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: demoIds) }
+        guard !demoIds.isEmpty else { return }
+        colis = colis.filter { !$0.estDemo }
+        flusherSauvegarde()
+        Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: demoIds) }
+        if !silencieux {
+            KargoHaptics.impact(.light)
+            afficherBandeau("Colis de démonstration retirés.")
         }
     }
 }

@@ -108,7 +108,7 @@ struct GmailImportPreviewSheet: View {
                                             }
                                         }
 
-                                        if item.pickup_code != nil || item.pickup_location != nil || item.pickup_deadline != nil {
+                                        if item.pickup_code != nil || item.pickup_location != nil || item.pickup_deadline != nil || item.driver_window != nil || item.driver_stops != nil || item.live_tracking_url != nil {
                                             HStack(spacing: 8) {
                                                 if let pin = item.pickup_code, !pin.isEmpty {
                                                     Label("PIN \(pin)", systemImage: "lock.open.fill")
@@ -117,6 +117,22 @@ struct GmailImportPreviewSheet: View {
                                                         .padding(.horizontal, 7)
                                                         .padding(.vertical, 3)
                                                         .background(Color.accentColor.opacity(0.12), in: .capsule)
+                                                }
+                                                if let stops = item.driver_stops {
+                                                    Label("\(stops) arrêt\(stops > 1 ? "s" : "")", systemImage: "box.truck.fill")
+                                                        .font(.caption2.weight(.semibold))
+                                                        .foregroundStyle(KargoPalette.emeraude)
+                                                        .padding(.horizontal, 7)
+                                                        .padding(.vertical, 3)
+                                                        .background(KargoPalette.emeraude.opacity(0.14), in: .capsule)
+                                                } else if let win = item.driver_window, !win.isEmpty {
+                                                    Label(win, systemImage: "clock.fill")
+                                                        .font(.caption2.weight(.semibold))
+                                                        .foregroundStyle(KargoPalette.emeraude)
+                                                } else if item.live_tracking_url != nil {
+                                                    Label("Lien live", systemImage: "location.fill")
+                                                        .font(.caption2.weight(.semibold))
+                                                        .foregroundStyle(KargoPalette.emeraude)
                                                 }
                                                 if let dl = item.pickup_deadline, !dl.isEmpty {
                                                     Label(TrackingClient.parseDate(dl).formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)), systemImage: "calendar")
@@ -174,9 +190,7 @@ struct GmailImportPreviewSheet: View {
                     }
                 }
             }
-            .onAppear {
-                selection = Set(nouveaux.map(\.id))
-            }
+            // Par respect de la confidentialité, aucun colis n'est présélectionné par défaut.
         }
     }
 }

@@ -12,6 +12,7 @@ struct ColisDetailView: View {
     let colisId: UUID
 
     @State private var afficherSafari = false
+    @State private var afficherSuiviLiveSafari = false
     @State private var afficherEdition = false
     @State private var positionCarte: MapCameraPosition = .automatic
     @State private var copieOk = false
@@ -25,6 +26,7 @@ struct ColisDetailView: View {
     @State private var afficherGuichet = false
     @State private var ouvrirColisLieId: UUID?
     @State private var preuveSelection: PhotosPickerItem?
+    @State private var typePreuveSelectionne: TypePreuveColis = .photoPersonnelle
     @State private var afficherPreuvePleinEcran = false
     @State private var predictionIA: PredictionIA?
     @State private var chargementIA = false
@@ -32,6 +34,7 @@ struct ColisDetailView: View {
     @State private var historiqueComplet = false
     @State private var preuveImage: UIImage?
     @State private var preuvePleinEcranImage: UIImage?
+    @State private var confirmerSuppression = false
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -162,9 +165,25 @@ struct ColisDetailView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
+
+                    if c.donneesAnciennes {
+                        HStack(spacing: 6) {
+                            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(KargoPalette.ambre)
+                            Text("Dernières données locales affichées — actualisation directe indisponible pour l'instant.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding(18)
                 .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+
+                // Bloc Suivi livreur en direct (honnête : jamais de GPS inventé)
+                if c.estActif && (c.statut == .outForDelivery || (c.suiviLivreur?.aInfosUtiles == true)) {
+                    carteSuiviLivreur(c)
+                }
 
                 // Bloc Point relais prioritaire : juste sous la carte statut
                 if estRelaisBanner {
@@ -270,9 +289,17 @@ struct ColisDetailView: View {
                                 Spacer()
                             }
                             if let err = locationManager.erreurMessage {
-                                Text(err)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 8) {
+                                    Text(err)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Réessayer") {
+                                        locationManager.demanderEtLocaliser()
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .buttonStyle(.borderless)
+                                }
                             }
 
                             Menu {
@@ -308,8 +335,9 @@ struct ColisDetailView: View {
                 }
 
                 // Mini-carte interactive haute précision
-                if let coord = c.coordonneeActuelle {
+                if let coord = c.suiviLivreur?.coordonnee ?? c.coordonneeActuelle {
                     let route = c.itineraire
+                    let coordLivreur = c.suiviLivreur?.coordonnee
                     let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
                     Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
                         if route.count >= 2 {
@@ -326,18 +354,36 @@ struct ColisDetailView: View {
                                 }
                             }
                         }
-                        Annotation("", coordinate: coord, anchor: .bottom) {
-                            VStack(spacing: 3) {
+                        if let colisCoord = c.coordonneeActuelle {
+                            Annotation("", coordinate: colisCoord, anchor: .bottom) {
+                                VStack(spacing: 3) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(c.statut.couleur.opacity(0.28))
+                                            .frame(width: 48, height: 48)
+                                        Circle()
+                                            .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                                            .frame(width: 32, height: 32)
+                                            .overlay(Circle().stroke(.white, lineWidth: 2.5))
+                                        Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                            }
+                        }
+                        if let drvCoord = coordLivreur {
+                            Annotation("Livreur", coordinate: drvCoord, anchor: .center) {
                                 ZStack {
                                     Circle()
-                                        .fill(c.statut.couleur.opacity(0.28))
-                                        .frame(width: 48, height: 48)
+                                        .fill(KargoPalette.emeraude.opacity(0.26))
+                                        .frame(width: 46, height: 46)
                                     Circle()
-                                        .fill(estRelaisPin ? Color.accentColor : c.statut.couleur)
-                                        .frame(width: 32, height: 32)
+                                        .fill(KargoPalette.emeraude)
+                                        .frame(width: 30, height: 30)
                                         .overlay(Circle().stroke(.white, lineWidth: 2.5))
-                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
-                                        .font(.caption.weight(.bold))
+                                    Image(systemName: "box.truck.fill")
+                                        .font(.caption2.weight(.bold))
                                         .foregroundStyle(.white)
                                 }
                             }
@@ -516,25 +562,24 @@ struct ColisDetailView: View {
                 // Carte Retour / Colis d'origine & preuve de dépôt
                 let retoursLies = c.estRetour ? [] : store.retoursLies(pour: c.id)
                 let origine = c.estRetour ? store.colisOrigine(pour: c) : nil
-                if c.estRetour || !retoursLies.isEmpty || preuveImage != nil || c.statut == .delivered {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Label(
-                                c.estRetour ? "Colis retour" : "Retours & preuve de dépôt",
-                                systemImage: "arrow.uturn.left"
-                            )
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(KargoPalette.indigo)
-                            Spacer()
-                            if c.estRetour {
-                                Text("Retour")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(KargoPalette.indigo)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
-                            }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label(
+                            c.estRetour ? "Colis retour & preuve" : "Preuves & retours",
+                            systemImage: c.estRetour ? "arrow.uturn.left" : "doc.badge.plus"
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(KargoPalette.indigo)
+                        Spacer()
+                        if c.estRetour {
+                            Text("Retour")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(KargoPalette.indigo)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
                         }
+                    }
 
                         if let origine {
                             Button {
@@ -592,66 +637,81 @@ struct ColisDetailView: View {
                             .buttonStyle(.plain)
                         }
 
-                        if !c.estRetour {
-                            Button {
-                                KargoHaptics.impact(.light)
-                                afficherCreerRetour = true
-                            } label: {
-                                Label("Créer un retour", systemImage: "arrow.uturn.left.circle")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                            }
-                            .buttonStyle(.glass)
-                        }
-
-                        if let img = preuveImage {
-                            HStack(spacing: 12) {
-                                Button {
-                                    afficherPreuvePleinEcran = true
-                                } label: {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 68, height: 68)
-                                        .clipShape(.rect(cornerRadius: KargoRayon.tuile, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Preuve de dépôt")
-                                        .font(.subheadline.weight(.semibold))
-                                    Text("Touche la photo pour l'agrandir")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button(role: .destructive) {
-                                    store.supprimerPreuveDepot(colisId: c.id)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .frame(width: 34, height: 34)
-                                }
-                                .kargoGlassCapsule(interactive: true)
-                                .accessibilityLabel("Supprimer la preuve de dépôt")
-                            }
-                        }
-
-                        if c.estRetour || preuveImage != nil {
-                            PhotosPicker(selection: $preuveSelection, matching: .images) {
-                                Label(
-                                    preuveImage == nil ? "Joindre une preuve de dépôt" : "Remplacer la preuve de dépôt",
-                                    systemImage: "photo.badge.plus"
-                                )
-                                .font(.subheadline.weight(.medium))
+                    if !c.estRetour && (c.statut == .delivered || c.estDansFenetreRetractation || !retoursLies.isEmpty) {
+                        Button {
+                            KargoHaptics.impact(.light)
+                            afficherCreerRetour = true
+                        } label: {
+                            Label("Créer un retour", systemImage: "arrow.uturn.left.circle")
+                                .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.glass)
+                    }
+
+                    if let img = preuveImage {
+                        HStack(spacing: 12) {
+                            Button {
+                                afficherPreuvePleinEcran = true
+                            } label: {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 68, height: 68)
+                                    .clipShape(.rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.plain)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label(c.typePreuveAffiche.libelle, systemImage: c.typePreuveAffiche.symbole)
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Touche la photo pour l'agrandir")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                store.supprimerPreuveDepot(colisId: c.id)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .frame(width: 34, height: 34)
+                            }
+                            .kargoGlassCapsule(interactive: true)
+                            .accessibilityLabel("Supprimer la preuve")
                         }
                     }
-                    .padding(16)
-                    .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+
+                    HStack(spacing: 8) {
+                        Text("Catégorie")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Type de preuve", selection: $typePreuveSelectionne) {
+                            ForEach(TypePreuveColis.allCases) { t in
+                                Text(t.libelle).tag(t)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .onChange(of: typePreuveSelectionne) { _, newType in
+                            if preuveImage != nil {
+                                store.modifierTypePreuve(colisId: c.id, type: newType)
+                            }
+                        }
+                    }
+
+                    PhotosPicker(selection: $preuveSelection, matching: .images) {
+                        Label(
+                            preuveImage == nil ? "Joindre une preuve (photo / reçu)" : "Remplacer la preuve",
+                            systemImage: "photo.badge.plus"
+                        )
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.glass)
                 }
+                .padding(16)
+                .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
 
                 // Timeline repliable : 3 dernières étapes par défaut
                 VStack(alignment: .leading, spacing: 12) {
@@ -706,6 +766,23 @@ struct ColisDetailView: View {
                                     Label(ev.lieu, systemImage: "mappin")
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(idx == 0 ? ev.statut.couleur : .secondary)
+                                }
+                                if ev.estTransfert || (ev.source != nil && !(ev.source?.isEmpty ?? true)) {
+                                    HStack(spacing: 6) {
+                                        if ev.estTransfert {
+                                            Text("Relais transporteur")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(KargoPalette.indigo)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(KargoPalette.indigo.opacity(0.14), in: .capsule)
+                                        }
+                                        if let src = ev.source, !src.isEmpty {
+                                            Text(DirectTrackingEngine.libelleSource(src))
+                                                .font(.caption2)
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -785,7 +862,7 @@ struct ColisDetailView: View {
                         Task {
                             let ok = await store.rafraichir(colisId: c.id, force: true)
                             if ok { KargoHaptics.success() } else { KargoHaptics.error() }
-                            store.afficherBandeau(ok ? "Colis actualisé." : "Serveur injoignable.")
+                            store.afficherBandeau(ok ? "Colis actualisé." : (store.serveurPersonnelActive ? "Serveur injoignable." : "Suivi direct indisponible — consulte le portail transporteur."))
                         }
                     } label: {
                         Label("Actualiser", systemImage: "arrow.clockwise")
@@ -797,8 +874,7 @@ struct ColisDetailView: View {
                     }
                     Divider()
                     Button(role: .destructive) {
-                        store.supprimer(c.id)
-                        dismiss()
+                        confirmerSuppression = true
                     } label: {
                         Label("Supprimer", systemImage: "trash")
                     }
@@ -810,6 +886,20 @@ struct ColisDetailView: View {
         .sheet(isPresented: $afficherSafari) {
             if let url = c.urlOfficielle {
                 SafariView(url: url).ignoresSafeArea()
+            }
+        }
+        .sheet(isPresented: $afficherSuiviLiveSafari) {
+            if let url = c.urlSuiviLivreurOfficiel ?? c.urlOfficielle {
+                SafariView(url: url).ignoresSafeArea()
+            }
+        }
+        .task(id: "\(c.id)-\(c.statut.rawValue)") {
+            typePreuveSelectionne = c.typePreuveAffiche
+            guard c.statut == .outForDelivery, !c.estDemo, !KargoAnim.estEnTestUI else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(90))
+                guard !Task.isCancelled else { break }
+                _ = await store.rafraichir(colisId: c.id, force: true)
             }
         }
         .sheet(isPresented: $afficherEdition) {
@@ -842,7 +932,7 @@ struct ColisDetailView: View {
                             .scaledToFit()
                             .padding()
                     }
-                    .navigationTitle("Preuve de dépôt")
+                    .navigationTitle(c.typePreuveAffiche.libelle)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -859,11 +949,123 @@ struct ColisDetailView: View {
             guard let newItem else { return }
             Task {
                 if let data = try? await newItem.loadTransferable(type: Data.self) {
-                    await store.enregistrerPreuveDepotAsync(colisId: c.id, data: data)
+                    await store.enregistrerPreuveDepotAsync(colisId: c.id, data: data, type: typePreuveSelectionne)
                 }
                 preuveSelection = nil
             }
         }
+        .confirmationDialog(
+            "Supprimer ce colis ?",
+            isPresented: $confirmerSuppression,
+            titleVisibility: .visible
+        ) {
+            Button("Supprimer définitivement", role: .destructive) {
+                store.supprimer(c.id)
+                dismiss()
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("« \(c.nom) » et sa preuve locale seront retirés de Kargo.")
+        }
+    }
+
+    @ViewBuilder
+    private func carteSuiviLivreur(_ c: Colis) -> some View {
+        let drv = c.suiviLivreur
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(KargoPalette.emeraude)
+                        .frame(width: 8, height: 8)
+                    Text("Suivi livreur en direct")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(KargoPalette.emeraude)
+                }
+                Spacer()
+                if let src = drv?.source, !src.isEmpty {
+                    Text(src)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if let drv, drv.aInfosUtiles {
+                HStack(spacing: 12) {
+                    if let stops = drv.arretsRestants {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("ARRÊTS RESTANTS")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text("\(stops) arrêt\(stops > 1 ? "s" : "")")
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    if let creneau = drv.creneau, !creneau.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("CRÉNEAU")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(creneau)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    Spacer()
+                }
+                if let maj = drv.dernierePositionDate, drv.coordonnee != nil {
+                    Text("Position GPS du livreur reçue \(maj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR")))) · actualisation auto 90 s.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Position GPS temps réel accessible sur la carte officielle \(c.transporteur.nom) · actualisation auto des étapes toutes les 90 s.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Colis en cours de livraison. Kargo actualise automatiquement les étapes toutes les 90 s ; ouvre la carte officielle \(c.transporteur.nom) pour suivre le véhicule en direct.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 10) {
+                if c.urlSuiviLivreurOfficiel != nil || c.urlOfficielle != nil {
+                    Button {
+                        KargoHaptics.impact(.light)
+                        afficherSuiviLiveSafari = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.fill")
+                            Text("Carte livreur \(c.transporteur.nom)")
+                                .lineLimit(1)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                }
+
+                Button {
+                    KargoHaptics.impact(.light)
+                    Task {
+                        let ok = await store.rafraichir(colisId: c.id, force: true)
+                        store.afficherBandeau(ok ? "Position actualisée." : "Aucune nouvelle position pour l'instant.")
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 40, height: 36)
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel("Actualiser le suivi en direct")
+            }
+        }
+        .padding(16)
+        .kargoGlassCard(cornerRadius: KargoRayon.primaire)
     }
 
     private func chargerIA(_ c: Colis, force: Bool = false) async {
@@ -891,7 +1093,7 @@ struct ColisDetailView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: chargementIA && !KargoAnim.estEnTestUI)
                 Spacer()
                 if let p = predictionIA {
-                    Text(p.estGemini ? "Gemini · \(p.confiance) %" : "Estimation · \(p.confiance) %")
+                    Text(p.estGemini ? "Gemini · \(p.confiance) %" : "IA locale · \(p.confiance) %")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText(value: Double(p.confiance)))

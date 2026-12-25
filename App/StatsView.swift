@@ -32,7 +32,8 @@ struct StatsView: View {
     private var delaiMoyenJours: Double? {
         let durees: [Double] = tousColis.compactMap { c in
             guard let liv = c.dateLivraisonReelle else { return nil }
-            let diff = liv.timeIntervalSince(c.dateAjout) / 86400.0
+            let depart = c.etapes.map(\.date).min() ?? c.dateAjout
+            let diff = liv.timeIntervalSince(depart) / 86400.0
             return diff >= 0.05 && diff <= 120 ? diff : nil
         }
         guard !durees.isEmpty else { return nil }
@@ -91,7 +92,7 @@ struct StatsView: View {
                     // Graphique mensuel
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("Colis par mois")
+                            Text("Colis ajoutés par mois")
                                 .font(.headline)
                             Spacer()
                             Text("6 derniers mois")

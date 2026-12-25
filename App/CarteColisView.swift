@@ -29,7 +29,7 @@ struct CarteColisView: View {
     @Namespace private var carteScope
 
     private var geolocalises: [Colis] {
-        store.colisActifs.filter { $0.coordonneeActuelle != nil }
+        store.colisActifs.filter { $0.coordonneeActuelle != nil || $0.suiviLivreur?.coordonnee != nil }
     }
 
     private var colisSelectionne: Colis? {
@@ -88,8 +88,42 @@ struct CarteColisView: View {
                                         }
                                         .scaleEffect(selectionId == c.id ? 1.16 : 1.0)
                                     }
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(.circle)
                                     .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.30, extraBounce: 0.06), value: selectionId)
                                     .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        // Marqueur GPS réel du livreur (uniquement si fourni par le transporteur)
+                        if let drvCoord = c.suiviLivreur?.coordonnee {
+                            Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
+                                Button {
+                                    KargoHaptics.selection()
+                                    selectionId = c.id
+                                    withAnimation(.snappy) {
+                                        position = .region(MKCoordinateRegion(
+                                            center: drvCoord,
+                                            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                                        ))
+                                    }
+                                } label: {
+                                    ZStack {
+                                        if !reduceMotion && !KargoAnim.estEnTestUI {
+                                            HaloPulse(couleur: KargoPalette.emeraude)
+                                        }
+                                        Circle()
+                                            .fill(KargoPalette.emeraude)
+                                            .frame(width: 30, height: 30)
+                                            .overlay(Circle().stroke(.white, lineWidth: 2))
+                                            .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
+                                        Image(systemName: "box.truck.fill")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(.circle)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -194,7 +228,7 @@ struct CarteColisView: View {
     }
 
     private func centrerPrecisement(_ c: Colis) {
-        guard let coord = c.coordonneeActuelle else { return }
+        guard let coord = c.suiviLivreur?.coordonnee ?? c.coordonneeActuelle else { return }
         KargoHaptics.impact(.light)
         let spanValue: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
         withAnimation(.snappy) {
@@ -268,6 +302,14 @@ struct CarteColisView: View {
                                                 Image(systemName: "mappin.circle.fill")
                                                     .font(.caption)
                                                     .foregroundStyle(Color.accentColor)
+                                            }
+                                            if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
+                                                Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(KargoPalette.emeraude)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(KargoPalette.emeraude.opacity(0.16), in: .capsule)
                                             }
                                             if estActif {
                                                 Image(systemName: "chevron.right")
@@ -374,7 +416,7 @@ struct CarteColisView: View {
     }
 
     private func ajusterTout() {
-        let coords = geolocalises.compactMap(\.coordonneeActuelle)
+        let coords = geolocalises.compactMap { $0.suiviLivreur?.coordonnee ?? $0.coordonneeActuelle }
         guard !coords.isEmpty else { return }
         if coords.count == 1 {
             withAnimation(.snappy) {

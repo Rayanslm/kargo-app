@@ -19,12 +19,12 @@ struct OnboardingView: View {
             id: 0,
             icone: "map.fill",
             couleur: KargoPalette.cobalt,
-            titre: "Suivi universel & carte précise",
-            description: "Suis plus de \(Transporteur.tous.count) transporteurs en un seul endroit et localise chaque colis et point relais avec une précision de rue.",
+            titre: "Suivi local & livreur en direct",
+            description: "Suis \(Transporteur.tous.count) transporteurs directement sur ton iPhone ou iPad, sans mini-PC, avec carte précise et accès rapide au livreur.",
             points: [
-                ("shippingbox.fill", "Auto-détection Colissimo, Chronopost, Mondial Relay, UPS, DHL…"),
-                ("location.fill.viewfinder", "Zoom précis, trajet complet et itinéraire Plans en 1 tap"),
-                ("barcode.viewfinder", "Scan code-barres/QR avec lampe torche et collage intelligent"),
+                ("shippingbox.fill", "Moteur local autonome pour Colissimo, Chronopost, Mondial Relay, UPS, DHL, Cainiao…"),
+                ("location.fill.viewfinder", "Suivi livreur en direct, trajet géocodé localement et itinéraire Plans en 1 tap"),
+                ("barcode.viewfinder", "Tri intelligent par priorité, scan code-barres/QR et collage instantané"),
             ]
         ),
         EtapeIntro(
@@ -32,23 +32,23 @@ struct OnboardingView: View {
             icone: "envelope.badge.fill",
             couleur: KargoPalette.emeraude,
             titre: "Gmail & codes de retrait auto",
-            description: "Connecte ta boîte Gmail via mot de passe d'application chiffré sur ton mini-PC. Kargo extrait tout automatiquement.",
+            description: "Connecte Gmail directement en OAuth 2.0 PKCE (lecture seule) ou colle simplement un e-mail ou SMS pour extraire tes colis localement.",
             points: [
                 ("lock.open.fill", "Codes PIN et casiers détectés (Mondial Relay, Vinted Go, Amazon)"),
-                ("calendar.badge.clock", "Dates limites de retrait et rappels automatiques la veille"),
+                ("calendar.badge.clock", "Dates limites de retrait, mode guichet QR/code-barres et rappels"),
                 ("mappin.and.ellipse", "Adresses de point relais épinglées automatiquement sur la carte"),
             ]
         ),
         EtapeIntro(
             id: 2,
-            icone: "iphone.and.arrow.forward",
+            icone: "sparkles",
             couleur: KargoPalette.indigo,
-            titre: "Widgets, Live Activities & synchro",
-            description: "Garde l'œil sur tes livraisons depuis l'écran verrouillé, la Dynamic Island et tous tes appareils Apple.",
+            titre: "IA locale, widgets & confidentialité",
+            description: "Prédictions de livraison hors ligne, Dynamic Island, preuves photo et sauvegarde portable respectant ta vie privée.",
             points: [
-                ("platter.filled.top.iphone", "Live Activity et widgets affichant ton code de retrait"),
-                ("arrow.triangle.2.circlepath", "Synchro iPhone ↔ iPad privée via ton mini-PC (sans iCloud)"),
-                ("bell.badge.fill", "Alertes push 15 min app fermée et protection par jeton Bearer"),
+                ("sparkles", "Moteur IA local calibré sur ton historique (Gemini facultatif via Trousseau)"),
+                ("platter.filled.top.iphone", "Live Activities, widgets Liquid Glass et masquage du PIN sur écran verrouillé"),
+                ("externaldrive.badge.checkmark", "100 % privé sur l'appareil, export portable v2 et iCloud facultatif"),
             ]
         ),
     ]
@@ -151,6 +151,7 @@ struct OnboardingView: View {
                             .padding(.vertical, 14)
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
                     .padding(.horizontal, 20)
                 }
                 .padding(.bottom, 26)

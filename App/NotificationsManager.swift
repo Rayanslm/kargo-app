@@ -41,7 +41,8 @@ final class NotificationsManager {
         guard enabled else { return }
         let content = UNMutableNotificationContent()
         content.title = "Livraison décalée · \(colis.nom)"
-        content.body = "Gemini estime désormais une arrivée \(libelle.lowercased().hasPrefix("le ") ? "" : "le ")\(libelle) (\(colis.transporteur.nom))."
+        let prefix = libelle.lowercased().hasPrefix("le ") || libelle.lowercased().hasPrefix("aujourd") || libelle.lowercased().hasPrefix("demain") ? "" : "le "
+        content.body = "Kargo estime désormais une arrivée \(prefix)\(libelle) (\(colis.transporteur.nom))."
         content.sound = .default
         content.userInfo = ["colisId": colis.id.uuidString]
         let req = UNNotificationRequest(

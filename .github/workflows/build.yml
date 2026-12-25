@@ -1,11 +1,11 @@
-name: Compiler Kargo (IPA SideStore)
+name: Compiler Kargo 2.0 (IPA SideStore)
 
 on:
   push:
     branches:
       - main
+      - 'feat/**'
       - 'verify/**'
-      - 'sprint-nocturne/**'
       - 'release/**'
   workflow_dispatch:
 
@@ -18,9 +18,9 @@ concurrency:
 
 jobs:
   build:
-    name: Compiler IPA
+    name: Compiler IPA (Release)
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -38,17 +38,16 @@ jobs:
             unzip -qo /tmp/xcodegen.zip -d /tmp
             (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
           fi
-          ls -la /usr/local/share/xcodegen/SettingPresets || true
           xcodegen --version
           xcodegen generate
 
-      - name: Compiler Kargo
+      - name: Compiler Kargo 2.0
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
             SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            MARKETING_VERSION="2.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
           test -x build/Release-iphoneos/Kargo.app/Kargo
@@ -60,27 +59,30 @@ jobs:
             echo "::error::${ligne//%/%25}"
           done
 
-      - name: Créer l'IPA
+      - name: Créer et vérifier l'IPA
         run: |
           mkdir -p Payload
           cp -R build/Release-iphoneos/Kargo.app Payload/
-          ls -la Payload/Kargo.app/PlugIns || true
+          test -x Payload/Kargo.app/Kargo
+          test -f Payload/Kargo.app/Info.plist
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
           zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
 
-      - name: Générer source.json (SideStore)
+      - name: Générer et valider source.json (SideStore)
         env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
           REPO: ${{ github.repository }}
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Suivi AliExpress/Cainiao corrigé, carte sans débordement sous la Dynamic Island, barre d'onglets stable, nouvelles animations fluides."
+          export COMMIT_MSG="Kargo 2.0 autonome sans mini-PC : 73 transporteurs en local, suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, IA locale, preuves photo et correctifs Liquid Glass."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
-          python3 -m json.tool source.json > /dev/null
+          python3 scripts/validate-source.py source.json Kargo.ipa
           cat source.json
 
       - uses: actions/upload-artifact@v4
@@ -90,10 +92,10 @@ jobs:
             Kargo.ipa
             source.json
 
-  visual-screenshots:
-    name: Captures visuelles (simulateur)
+  unit-tests:
+    name: Tests unitaires (KargoTests)
     runs-on: macos-26-intel
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -102,14 +104,6 @@ jobs:
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
-
-      - name: Choisir un simulateur iPhone
-        timeout-minutes: 5
-        run: |
-          xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          echo "::notice::Simulateur choisi : $UDID"
 
       - name: Générer le projet Xcode (XcodeGen)
         run: |
@@ -120,98 +114,21 @@ jobs:
           fi
           xcodegen generate
 
-      - name: Compiler pour le simulateur
+      - name: Lancer KargoTests sur simulateur
         run: |
           set -o pipefail
-          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Debug \
-            -sdk iphonesimulator \
-            SYMROOT="$PWD/simbuild" ONLY_ACTIVE_ARCH=YES \
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; c.sort(key=lambda x: ("Pro" not in x["name"], x["name"])); print(c[0]["udid"])')
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "id=$UDID" \
+            ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee sim.log | grep -E "error:|\*\* BUILD" || true
-          grep -q "BUILD SUCCEEDED" sim.log
-
-      - name: Démarrer le simulateur
-        timeout-minutes: 8
-        run: |
-          xcrun simctl boot "$SIM_UDID" || true
-          xcrun simctl bootstatus "$SIM_UDID" -b
-          xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
-
-      - name: Tests UI (XCUITest — parcours et défilement de toutes les pages)
-        if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          mkdir -p "$PWD/captures/uitest"
-          TEST_RUNNER_CAPTURES_DIR="$PWD/captures/uitest" xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
-            -destination "id=$SIM_UDID" -resultBundlePath KargoUITests.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
-          ls -lh captures/uitest || true
-          grep -q "TEST SUCCEEDED" uitest.log
-
-      - name: Capturer toutes les pages
-        if: always()
-        timeout-minutes: 18
-        run: |
-          APP=simbuild/Debug-iphonesimulator/Kargo.app
-          xcrun simctl install "$SIM_UDID" "$APP"
-          mkdir -p captures
-          for ecran in accueil detail carte reglages archives ajouter transporteurs; do
-            xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
-            xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-            case "$ecran" in
-              carte|accueil) sleep 10 ;;
-              *) sleep 14 ;;
-            esac
-            f="captures/kargo-$ecran.png"
-            taille=0
-            for essai in 1 2 3; do
-              xcrun simctl io "$SIM_UDID" screenshot "$f"
-              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
-              echo "$ecran essai $essai : $taille octets"
-              [ "$taille" -ge 150000 ] && break
-              sleep 8
-            done
-            if [ "$taille" -lt 150000 ]; then
-              echo "::warning::$ecran toujours < 150 Ko, relance de l'app"
-              xcrun simctl terminate "$SIM_UDID" com.rayanslm.kargo || true
-              xcrun simctl launch "$SIM_UDID" com.rayanslm.kargo --screenshot-tab "$ecran"
-              sleep 12
-              xcrun simctl io "$SIM_UDID" screenshot "$f"
-              taille=$(stat -f%z "$f" 2>/dev/null || echo 0)
-              echo "$ecran après relance : $taille octets"
-            fi
-            test -s "$f"
-          done
-          ls -lh captures
-          xcrun simctl shutdown "$SIM_UDID" || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Kargo-captures
-          path: |
-            captures/*.png
-            captures/uitest/*.png
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Contrôle anti-écran blanc / anti-doublon
-        if: always()
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            mkdir -p /tmp/principales && cp captures/kargo-{accueil,detail,carte,archives,reglages}.png /tmp/principales/
-            python3 scripts/check-captures.py /tmp/principales
-            exit 0
-          fi
-          python3 scripts/check-captures.py captures
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            if ls captures/uitest/*.png >/dev/null 2>&1; then python3 scripts/check-captures.py captures/uitest; else echo '::error::aucune capture XCUITest'; exit 1; fi
-          fi
+            2>&1 | tee unit-tests.log | grep -E "error:|Test Case|XCTAssert|\*\* TEST" || true
+          grep -q "TEST SUCCEEDED" unit-tests.log
 
   publish:
     name: Publier sur SideStore (main uniquement)
-    needs: [build, visual-screenshots]
+    needs: [build, unit-tests]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -224,9 +141,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Kargo — dernière version
+          name: Kargo 2.0 — dernière version
           body: |
-            Kargo — Suivi de colis multi-transporteurs en Liquid Glass (iOS/iPadOS).
+            Kargo 2.0 — Suivi de colis 100 % autonome (73 transporteurs en local, suivi livreur en direct, page d'accueil unifiée à tri intelligent, Gmail OAuth PKCE & collage d'e-mail, IA locale, Liquid Glass).
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa

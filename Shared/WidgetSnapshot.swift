@@ -16,9 +16,11 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     var etaIA: String? = nil
     var etaIAISO: String? = nil
     var confianceIA: Int? = nil
+    var dateLimiteRetrait: Date? = nil
+    var dernierEvenement: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude, etaIA, etaIAISO, confianceIA
+        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude, etaIA, etaIAISO, confianceIA, dateLimiteRetrait, dernierEvenement
     }
 
     /// Texte d'arrivée à afficher : prédiction IA prioritaire, sinon ETA transporteur.
@@ -39,7 +41,9 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         relaisLongitude: Double? = nil,
         etaIA: String? = nil,
         etaIAISO: String? = nil,
-        confianceIA: Int? = nil
+        confianceIA: Int? = nil,
+        dateLimiteRetrait: Date? = nil,
+        dernierEvenement: String? = nil
     ) {
         self.id = id
         self.nom = nom
@@ -56,6 +60,8 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         self.etaIA = etaIA
         self.etaIAISO = etaIAISO
         self.confianceIA = confianceIA
+        self.dateLimiteRetrait = dateLimiteRetrait
+        self.dernierEvenement = dernierEvenement
     }
 
     init(from decoder: Decoder) throws {
@@ -75,6 +81,8 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         etaIA = try c.decodeIfPresent(String.self, forKey: .etaIA)
         etaIAISO = try c.decodeIfPresent(String.self, forKey: .etaIAISO)
         confianceIA = try c.decodeIfPresent(Int.self, forKey: .confianceIA)
+        dateLimiteRetrait = try c.decodeIfPresent(Date.self, forKey: .dateLimiteRetrait)
+        dernierEvenement = try c.decodeIfPresent(String.self, forKey: .dernierEvenement)
     }
 
     var statut: StatutColis {
@@ -96,7 +104,10 @@ enum KargoReglagesPartages {
             if let d = defaultsAppGroup(), d.object(forKey: masquerPinVerrouilleKey) != nil {
                 return d.bool(forKey: masquerPinVerrouilleKey)
             }
-            return UserDefaults.standard.bool(forKey: masquerPinVerrouilleKey)
+            if UserDefaults.standard.object(forKey: masquerPinVerrouilleKey) != nil {
+                return UserDefaults.standard.bool(forKey: masquerPinVerrouilleKey)
+            }
+            return true
         }
         set {
             UserDefaults.standard.set(newValue, forKey: masquerPinVerrouilleKey)
@@ -116,7 +127,7 @@ struct WidgetSnapshot: Codable {
     let items: [WidgetColisItem]
     var retractationNom: String? = nil
     var retractationLimite: Date? = nil
-    var masquerPinVerrouille: Bool = false
+    var masquerPinVerrouille: Bool = true
 
     enum CodingKeys: String, CodingKey {
         case misAJour, nbActifs, nbEnLivraison, nbLivres, items, retractationNom, retractationLimite, masquerPinVerrouille
@@ -130,7 +141,7 @@ struct WidgetSnapshot: Codable {
         items: [WidgetColisItem],
         retractationNom: String? = nil,
         retractationLimite: Date? = nil,
-        masquerPinVerrouille: Bool = false
+        masquerPinVerrouille: Bool = true
     ) {
         self.misAJour = misAJour
         self.nbActifs = nbActifs
@@ -151,7 +162,7 @@ struct WidgetSnapshot: Codable {
         items = try c.decode([WidgetColisItem].self, forKey: .items)
         retractationNom = try c.decodeIfPresent(String.self, forKey: .retractationNom)
         retractationLimite = try c.decodeIfPresent(Date.self, forKey: .retractationLimite)
-        masquerPinVerrouille = try c.decodeIfPresent(Bool.self, forKey: .masquerPinVerrouille) ?? false
+        masquerPinVerrouille = try c.decodeIfPresent(Bool.self, forKey: .masquerPinVerrouille) ?? true
     }
 
     /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).

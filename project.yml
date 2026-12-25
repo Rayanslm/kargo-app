@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.27"
-    CURRENT_PROJECT_VERSION: "27"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "200"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -32,6 +32,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.utilities
+        KargoCloudKitEnabled: false
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
@@ -52,11 +53,11 @@ targets:
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.rayanslm.kargo.refresh]
-        NSLocalNetworkUsageDescription: Kargo utilise le réseau local uniquement si tu réactives explicitement le serveur personnel de compatibilité.
+        NSLocalNetworkUsageDescription: Kargo utilise le réseau local uniquement si tu actives le serveur personnel hérité.
         NSCameraUsageDescription: Kargo utilise la caméra pour scanner les codes-barres et QR codes de tes colis.
-        NSLocationWhenInUseUsageDescription: Kargo affiche ta position sur la carte interactive à côté de tes colis.
+        NSLocationWhenInUseUsageDescription: Kargo affiche ta position sur la carte interactive à côté de tes colis et points relais.
         NSCalendarsWriteOnlyAccessUsageDescription: Kargo ajoute la date de livraison estimée de tes colis à ton calendrier Apple.
-        NSPhotoLibraryUsageDescription: Kargo te permet de joindre une photo de preuve de dépôt pour tes retours de colis.
+        NSPhotoLibraryUsageDescription: Kargo te permet de joindre une photo de preuve (dépôt, réception ou bordereau) à tes colis.
     entitlements:
       path: App/Kargo.entitlements
       properties:
@@ -104,6 +105,20 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
 
+  KargoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kargo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kargo"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: Kargo
+
   KargoUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -122,7 +137,9 @@ schemes:
     build:
       targets:
         Kargo: all
+        KargoTests: [test]
         KargoUITests: [test]
     test:
       targets:
+        - KargoTests
         - KargoUITests

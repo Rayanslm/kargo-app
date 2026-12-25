@@ -1,6 +1,6 @@
 import XCTest
 
-/// Parcours complet de Kargo : défilement de chaque page, captures PNG et stabilité de la tab bar Liquid Glass.
+/// Parcours complet de Kargo 2.0 : page d'accueil unifiée (tri intelligent), fiche, carte, archives, réglages et ajout.
 final class KargoUITests: XCTestCase {
     var app: XCUIApplication!
     let dossier: String = ProcessInfo.processInfo.environment["CAPTURES_DIR"] ?? NSTemporaryDirectory()
@@ -11,54 +11,57 @@ final class KargoUITests: XCTestCase {
         app.launchArguments += ["--uitest", "--ui-testing"]
         app.launch()
         _ = app.tabBars.firstMatch.waitForExistence(timeout: 20)
-        sleep(3)
+        sleep(2)
     }
 
     private func capture(_ nom: String) {
-        sleep(2)
+        sleep(1)
         let shot = XCUIScreen.main.screenshot()
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
-        let att = XCTAttachment(screenshot: shot); att.name = nom; att.lifetime = .keepAlways; add(att)
+        let att = XCTAttachment(screenshot: shot)
+        att.name = nom
+        att.lifetime = .keepAlways
+        add(att)
     }
 
     private func onglet(_ nom: String) {
         let b = app.tabBars.buttons[nom]
         XCTAssertTrue(b.waitForExistence(timeout: 10), "Onglet \(nom) absent")
         b.tap()
-        sleep(2)
+        sleep(1)
     }
 
     private func assertTabBarStable(_ contexte: String) {
         let colis = app.tabBars.buttons["Colis"]
         XCTAssertTrue(colis.waitForExistence(timeout: 5), "Tab bar absente (\(contexte))")
         XCTAssertTrue(colis.isHittable, "Tab bar non cliquable (\(contexte))")
-        // Contrôle répété : aucune disparition transitoire juste après le retour.
-        for _ in 0..<4 { usleep(250_000); XCTAssertTrue(app.tabBars.firstMatch.exists, "Tab bar a disparu (\(contexte))") }
+        for _ in 0..<4 {
+            usleep(250_000)
+            XCTAssertTrue(app.tabBars.firstMatch.exists, "Tab bar a disparu (\(contexte))")
+        }
     }
 
     func testParcoursComplet() throws {
-        // 1. Colis : haut, filtres, bas
+        // 1. Page d'accueil uniforme (aucune barre de catégories, tri intelligent par priorité)
         onglet("Colis")
+        XCTAssertFalse(app.buttons["Relais"].exists, "La barre de catégories a dû être supprimée en Kargo 2.0")
         capture("01-colis-haut")
-        for nom in ["En cours", "Relais", "Livrés", "Retours", "Tous"] {
-            let p = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", nom)).firstMatch
-            if p.exists && p.isHittable { p.tap(); usleep(500_000) }
-        }
-        capture("02-colis-filtres")
-        app.swipeUp(); app.swipeUp()
-        capture("03-colis-bas")
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        app.swipeUp()
+        capture("02-colis-bas")
+        app.swipeDown()
+        app.swipeDown()
 
         // 2. Fiche colis : ouverture, défilement, retour
         let cellule = app.cells.firstMatch.exists ? app.cells.firstMatch : app.collectionViews.buttons.firstMatch
         if cellule.waitForExistence(timeout: 5) {
             cellule.tap()
-            sleep(2)
-            capture("04-fiche-haut")
-            app.swipeUp(); app.swipeUp(); app.swipeUp()
-            capture("05-fiche-bas")
+            sleep(1)
+            capture("03-fiche-haut")
+            app.swipeUp()
+            app.swipeUp()
+            capture("04-fiche-bas")
             assertTabBarStable("fiche ouverte")
             let retour = app.navigationBars.buttons.element(boundBy: 0)
             if retour.exists { retour.tap() } else { app.swipeRight() }
@@ -68,10 +71,10 @@ final class KargoUITests: XCTestCase {
             XCTFail("Aucun colis à ouvrir")
         }
 
-        // 3. Carte : capture + aucune bulle sous la barre d'état
+        // 3. Carte : aucune bulle sous la barre d'état
         onglet("Carte")
-        sleep(4)
-        capture("06-carte")
+        sleep(2)
+        capture("05-carte")
         for el in app.otherElements.matching(NSPredicate(format: "label CONTAINS[c] 'Relais' OR label CONTAINS[c] 'rue'")).allElementsBoundByIndex.prefix(20) where el.exists {
             XCTAssertGreaterThanOrEqual(el.frame.minY, 59, "Élément sous la barre d'état : \(el.label)")
         }
@@ -80,30 +83,34 @@ final class KargoUITests: XCTestCase {
 
         // 4. Archives
         onglet("Archives")
-        capture("07-archives")
+        capture("06-archives")
 
         // 5. Réglages
         onglet("Réglages")
-        capture("08-reglages-haut")
-        for _ in 0..<5 { app.swipeUp() }
-        capture("09-reglages-bas")
+        capture("07-reglages")
 
-        // 6. Ajouter un colis + sélecteur de transporteurs
+        // 6. Ajouter un colis + sélecteur de 73 transporteurs
         onglet("Colis")
         let plus = app.buttons["Ajouter un colis"].firstMatch
         if plus.waitForExistence(timeout: 5) {
             plus.tap()
-            sleep(2)
+            sleep(1)
             let champ = app.textFields.firstMatch
-            if champ.waitForExistence(timeout: 5) { champ.tap(); champ.typeText("DOFR9011039786805HD") }
-            capture("10-ajouter")
+            if champ.waitForExistence(timeout: 5) {
+                champ.tap()
+                champ.typeText("DOFR9011039786805HD")
+            }
+            capture("08-ajouter")
             let picker = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Transporteur' OR label CONTAINS[c] 'Cainiao'")).firstMatch
             if picker.exists {
                 picker.tap()
-                sleep(2)
+                sleep(1)
                 let recherche = app.searchFields.firstMatch
-                if recherche.waitForExistence(timeout: 5) { recherche.tap(); recherche.typeText("Cainiao") }
-                capture("11-transporteurs")
+                if recherche.waitForExistence(timeout: 5) {
+                    recherche.tap()
+                    recherche.typeText("Cainiao")
+                }
+                capture("09-transporteurs")
             } else {
                 XCTFail("Sélecteur de transporteurs introuvable")
             }
