@@ -274,7 +274,6 @@ jobs:
           SIM_INFO=$(python3 - <<'PY'
           import json, re, os
           devs = json.load(open("/tmp/sim_devices.json"))["devices"]
-          strict_273 = os.environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.0-ios27.3"
           cands = []
           for rt, items in devs.items():
               m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
@@ -284,15 +283,14 @@ jobs:
               for x in items:
                   if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
                       cands.append((ver, rt, x["name"], x["udid"]))
-          if strict_273:
-              cands = [c for c in cands if c[0] == (27, 3, 0)]
-              if not cands:
-                  raise SystemExit("Kargo 3.0 exige un runtime simulateur iOS 27.3 exact ; aucun runtime 27.3 disponible.")
-              pool = cands
-          else:
-              non_270 = [c for c in cands if c[0] != (27, 0, 0)]
-              pool = non_270 if non_270 else cands
-          pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
+          # Les aperçus peuvent utiliser 27.2 si 27.3 n'est pas installé.
+          # Cela ne change pas la validation stricte iOS 27.3 du job de tests/IPA.
+          exact_273 = [c for c in cands if c[0] == (27, 3, 0)]
+          exact_272 = [c for c in cands if c[0] == (27, 2, 0)]
+          pool = exact_273 or exact_272
+          if not pool:
+              raise SystemExit("Aucun runtime simulateur iOS 27.3 ou 27.2 disponible pour les aperçus.")
+          pool.sort(key=lambda c: ("Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")
           PY
