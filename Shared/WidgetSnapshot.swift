@@ -13,6 +13,7 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     var codeRetrait: String? = nil
     var relaisLatitude: Double? = nil
     var relaisLongitude: Double? = nil
+    var relaisAdresse: String? = nil
     var etaIA: String? = nil
     var etaIAISO: String? = nil
     var confianceIA: Int? = nil
@@ -20,7 +21,7 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
     var dernierEvenement: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude, etaIA, etaIAISO, confianceIA, dateLimiteRetrait, dernierEvenement
+        case id, nom, transporteur, symbole, statutRaw, statutLibelle, progression, lieu, eta, codeRetrait, relaisLatitude, relaisLongitude, relaisAdresse, etaIA, etaIAISO, confianceIA, dateLimiteRetrait, dernierEvenement
     }
 
     /// Texte d'arrivée à afficher : prédiction IA prioritaire, sinon ETA transporteur.
@@ -39,6 +40,7 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         codeRetrait: String? = nil,
         relaisLatitude: Double? = nil,
         relaisLongitude: Double? = nil,
+        relaisAdresse: String? = nil,
         etaIA: String? = nil,
         etaIAISO: String? = nil,
         confianceIA: Int? = nil,
@@ -57,6 +59,7 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         self.codeRetrait = codeRetrait
         self.relaisLatitude = relaisLatitude
         self.relaisLongitude = relaisLongitude
+        self.relaisAdresse = relaisAdresse
         self.etaIA = etaIA
         self.etaIAISO = etaIAISO
         self.confianceIA = confianceIA
@@ -78,6 +81,7 @@ struct WidgetColisItem: Codable, Hashable, Identifiable {
         codeRetrait = try c.decodeIfPresent(String.self, forKey: .codeRetrait)
         relaisLatitude = try c.decodeIfPresent(Double.self, forKey: .relaisLatitude)
         relaisLongitude = try c.decodeIfPresent(Double.self, forKey: .relaisLongitude)
+        relaisAdresse = try c.decodeIfPresent(String.self, forKey: .relaisAdresse)
         etaIA = try c.decodeIfPresent(String.self, forKey: .etaIA)
         etaIAISO = try c.decodeIfPresent(String.self, forKey: .etaIAISO)
         confianceIA = try c.decodeIfPresent(Int.self, forKey: .confianceIA)
@@ -128,9 +132,10 @@ struct WidgetSnapshot: Codable {
     var retractationNom: String? = nil
     var retractationLimite: Date? = nil
     var masquerPinVerrouille: Bool = true
+    var codeRetraitPrioritaire: WidgetColisItem? = nil
 
     enum CodingKeys: String, CodingKey {
-        case misAJour, nbActifs, nbEnLivraison, nbLivres, items, retractationNom, retractationLimite, masquerPinVerrouille
+        case misAJour, nbActifs, nbEnLivraison, nbLivres, items, retractationNom, retractationLimite, masquerPinVerrouille, codeRetraitPrioritaire
     }
 
     init(
@@ -141,7 +146,8 @@ struct WidgetSnapshot: Codable {
         items: [WidgetColisItem],
         retractationNom: String? = nil,
         retractationLimite: Date? = nil,
-        masquerPinVerrouille: Bool = true
+        masquerPinVerrouille: Bool = true,
+        codeRetraitPrioritaire: WidgetColisItem? = nil
     ) {
         self.misAJour = misAJour
         self.nbActifs = nbActifs
@@ -151,6 +157,7 @@ struct WidgetSnapshot: Codable {
         self.retractationNom = retractationNom
         self.retractationLimite = retractationLimite
         self.masquerPinVerrouille = masquerPinVerrouille
+        self.codeRetraitPrioritaire = codeRetraitPrioritaire
     }
 
     init(from decoder: Decoder) throws {
@@ -163,6 +170,7 @@ struct WidgetSnapshot: Codable {
         retractationNom = try c.decodeIfPresent(String.self, forKey: .retractationNom)
         retractationLimite = try c.decodeIfPresent(Date.self, forKey: .retractationLimite)
         masquerPinVerrouille = try c.decodeIfPresent(Bool.self, forKey: .masquerPinVerrouille) ?? true
+        codeRetraitPrioritaire = try c.decodeIfPresent(WidgetColisItem.self, forKey: .codeRetraitPrioritaire)
     }
 
     /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).
@@ -216,6 +224,28 @@ struct WidgetSnapshot: Codable {
             }
         } else {
             UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    var meilleurItemAvecCodeRetrait: WidgetColisItem? {
+        if let item = codeRetraitPrioritaire,
+           !(item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
+            return item
+        }
+        return items.first {
+            !($0.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        }
+    }
+
+    var meilleurItemPourItineraire: WidgetColisItem? {
+        if let item = codeRetraitPrioritaire,
+           (item.relaisLatitude != nil && item.relaisLongitude != nil)
+            || !(item.relaisAdresse?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
+            return item
+        }
+        return items.first {
+            ($0.relaisLatitude != nil && $0.relaisLongitude != nil)
+                || !($0.relaisAdresse?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         }
     }
 

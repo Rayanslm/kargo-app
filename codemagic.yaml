@@ -1,0 +1,79 @@
+workflows:
+  kargo-qa-remediation:
+    name: Kargo 2.1.107 — QA iOS / SideStore
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 27.3
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: validation/2.1.107-qa-remediation
+          include: true
+          source: true
+      cancel_previous_builds: true
+      cancel_phases:
+        - pending
+    scripts:
+      - name: Préparer XcodeGen
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate
+      - name: Compiler Kargo Release (iOS device)
+        script: |
+          set -euo pipefail
+          BUILD_NUMBER="${CM_BUILD_NUMBER:-107}"
+          xcodebuild \
+            -project Kargo.xcodeproj \
+            -target Kargo \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            SYMROOT="$CM_BUILD_DIR/build" \
+            MARKETING_VERSION="2.1.107" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build-ios.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+          test -d build/Release-iphoneos/Kargo.app/PlugIns/KargoWidget.appex
+      - name: Créer et vérifier l’IPA non signé
+        script: |
+          set -euo pipefail
+          rm -rf Payload Kargo.ipa
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -f Payload/Kargo.app/Info.plist
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload Kargo.ipa
+          unzip -tq Kargo.ipa
+          ls -lh Kargo.ipa
+      - name: Exécuter les tests unitaires iOS
+        script: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; xs=[x for k,v in d.items() if "iOS" in k for x in v if x["name"] == "iPhone 18 Pro Max"]; print(xs[0]["udid"] if xs else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "iPhone 18 Pro Max simulator unavailable on this Xcode runner" >&2
+            exit 1
+          fi
+          xcodebuild test \
+            -project Kargo.xcodeproj \
+            -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "id=$DEVICE_ID" \
+            -resultBundlePath KargoTests.xcresult \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee unit-tests.log
+    artifacts:
+      - Kargo.ipa
+      - build-ios.log
+      - unit-tests.log
+      - KargoTests.xcresult
+      - build/Release-iphoneos/Kargo.app

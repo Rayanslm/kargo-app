@@ -293,11 +293,41 @@ final class KargoStore {
                 codeRetrait: c.codeRetrait,
                 relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
                 relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
+                relaisAdresse: c.noteRelais,
                 etaIA: ia?.dernierLibelle,
                 etaIAISO: ia?.derniereISO,
                 confianceIA: ia?.confiance,
                 dateLimiteRetrait: c.dateLimiteRetrait,
                 dernierEvenement: c.etapes.first?.titre
+            )
+        }
+        let colisAvecCodePrioritaire = colisActifs
+            .filter { !($0.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+            .sorted { a, b in
+                let dateA = a.dateLimiteRetrait ?? .distantFuture
+                let dateB = b.dateLimiteRetrait ?? .distantFuture
+                if dateA != dateB { return dateA < dateB }
+                let prioA = (a.estEnPointRelais || a.statut == .outForDelivery) ? 0 : 1
+                let prioB = (b.estEnPointRelais || b.statut == .outForDelivery) ? 0 : 1
+                if prioA != prioB { return prioA < prioB }
+                return a.derniereMaj > b.derniereMaj
+            }.first
+        let codeRetraitPrioritaire = colisAvecCodePrioritaire.map { c in
+            WidgetColisItem(
+                id: c.id.uuidString,
+                nom: c.nom,
+                transporteur: c.transporteur.nom,
+                symbole: c.transporteur.symbole,
+                statutRaw: c.statut.rawValue,
+                statutLibelle: c.statut.libelle,
+                progression: c.progression,
+                lieu: c.lieuExactAffiche,
+                eta: c.etaTexte ?? "",
+                codeRetrait: c.codeRetrait,
+                relaisLatitude: c.coordonneePointRelais?.latitude,
+                relaisLongitude: c.coordonneePointRelais?.longitude,
+                relaisAdresse: c.noteRelais,
+                dateLimiteRetrait: c.dateLimiteRetrait
             )
         }
         let urgentRetract = colis
@@ -311,7 +341,8 @@ final class KargoStore {
             items: Array(items),
             retractationNom: urgentRetract?.nom,
             retractationLimite: urgentRetract?.dateLimiteRetractation,
-            masquerPinVerrouille: KargoReglagesPartages.masquerPinVerrouille
+            masquerPinVerrouille: KargoReglagesPartages.masquerPinVerrouille,
+            codeRetraitPrioritaire: codeRetraitPrioritaire
         )
         WidgetSnapshot.sauvegarder(snap)
         if reloadImmediat {

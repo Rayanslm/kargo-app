@@ -7,6 +7,7 @@ private struct KargoIntentParcelSummary: Sendable {
     let transporteur: String
     let statut: String
     let lieu: String
+    let adresseRelais: String?
     let eta: String?
     let codeRetrait: String?
     let dateLimiteRetrait: Date?
@@ -21,7 +22,7 @@ enum KargoIntentError: LocalizedError, CustomLocalizedStringResourceConvertible 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .aucunPointRelais:
-            return "Aucun colis actif avec une position géolocalisée n'a été trouvé dans Kargo."
+            return "Aucun colis actif avec un point relais, une adresse ou une position enregistrée n'a été trouvé dans Kargo."
         case .urlInvalide:
             return "Impossible d'ouvrir l'itinéraire dans Plans."
         }
@@ -30,7 +31,7 @@ enum KargoIntentError: LocalizedError, CustomLocalizedStringResourceConvertible 
     var errorDescription: String? {
         switch self {
         case .aucunPointRelais:
-            return "Aucun colis actif avec une position géolocalisée n'a été trouvé dans Kargo."
+            return "Aucun colis actif avec un point relais, une adresse ou une position enregistrée n'a été trouvé dans Kargo."
         case .urlInvalide:
             return "Impossible d'ouvrir l'itinéraire dans Plans."
         }
@@ -67,6 +68,7 @@ private enum KargoIntentLoader {
                     transporteur: best.transporteur.nom,
                     statut: best.statut.libelle,
                     lieu: best.lieuExactAffiche,
+                    adresseRelais: best.noteRelais,
                     eta: best.compteAReboursETA,
                     codeRetrait: best.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
                     dateLimiteRetrait: best.dateLimiteRetrait,
@@ -90,6 +92,7 @@ private enum KargoIntentLoader {
             transporteur: item.transporteur,
             statut: item.statutLibelle,
             lieu: item.lieu,
+            adresseRelais: item.relaisAdresse,
             eta: item.eta.isEmpty ? nil : item.eta,
             codeRetrait: item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
             dateLimiteRetrait: nil,
@@ -118,6 +121,7 @@ private enum KargoIntentLoader {
                     transporteur: best.transporteur.nom,
                     statut: best.statut.libelle,
                     lieu: best.lieuExactAffiche,
+                    adresseRelais: best.noteRelais,
                     eta: best.compteAReboursETA,
                     codeRetrait: pin,
                     dateLimiteRetrait: best.dateLimiteRetrait,
@@ -128,7 +132,7 @@ private enum KargoIntentLoader {
         }
 
         let snap = WidgetSnapshot.charger()
-        guard let item = snap.items.first(where: { !($0.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }),
+        guard let item = snap.meilleurItemAvecCodeRetrait,
               let pin = item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines), !pin.isEmpty else {
             return nil
         }
@@ -137,6 +141,7 @@ private enum KargoIntentLoader {
             transporteur: item.transporteur,
             statut: item.statutLibelle,
             lieu: item.lieu,
+            adresseRelais: item.relaisAdresse,
             eta: item.eta.isEmpty ? nil : item.eta,
             codeRetrait: pin,
             dateLimiteRetrait: nil,
@@ -147,7 +152,13 @@ private enum KargoIntentLoader {
 
     static func colisPourItineraire() -> KargoIntentParcelSummary? {
         guard let tous = chargerColisLocaux() else { return nil }
-        let candidats = tous.filter { $0.estActif && $0.coordonneeActuelle != nil }
+        let candidats = tous.filter {
+            $0.estActif && (
+                $0.coordonneePointRelais != nil
+                || $0.coordonneeActuelle != nil
+                || !($0.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            )
+        }
         guard let best = candidats.sorted(by: { a, b in
             let rA = a.coordonneePointRelais != nil ? 0 : 1
             let rB = b.coordonneePointRelais != nil ? 0 : 1
@@ -156,19 +167,21 @@ private enum KargoIntentLoader {
             let pB = prioriteProchain(b)
             if pA != pB { return pA < pB }
             return a.derniereMaj > b.derniereMaj
-        }).first, let coord = best.coordonneeActuelle else {
+        }).first else {
             return nil
         }
+        let coord = best.coordonneePointRelais ?? best.coordonneeActuelle
         return KargoIntentParcelSummary(
             nom: best.nom,
             transporteur: best.transporteur.nom,
             statut: best.statut.libelle,
             lieu: best.lieuExactAffiche,
+            adresseRelais: best.noteRelais,
             eta: best.compteAReboursETA,
             codeRetrait: best.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines),
             dateLimiteRetrait: best.dateLimiteRetrait,
-            lat: coord.latitude,
-            lon: coord.longitude
+            lat: coord?.latitude,
+            lon: coord?.longitude
         )
     }
 
@@ -266,21 +279,37 @@ struct ItineraireRelaisIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog & OpensIntent {
         var nom = ""
         var lieu = ""
+        var adresseRelais: String?
         var pin: String?
         var coord: (Double, Double)?
-        if let c = KargoIntentLoader.colisPourItineraire(), let lat = c.lat, let lon = c.lon {
-            nom = c.nom; lieu = c.lieu; pin = c.codeRetrait; coord = (lat, lon)
-        } else if let it = WidgetSnapshot.charger().items.first(where: { $0.relaisLatitude != nil && $0.relaisLongitude != nil }),
-                  let lat = it.relaisLatitude, let lon = it.relaisLongitude {
-            nom = it.nom; lieu = it.lieu; pin = it.codeRetrait; coord = (lat, lon)
+        if let c = KargoIntentLoader.colisPourItineraire() {
+            nom = c.nom
+            lieu = c.lieu
+            adresseRelais = c.adresseRelais
+            pin = c.codeRetrait
+            if let lat = c.lat, let lon = c.lon { coord = (lat, lon) }
+        } else if let it = WidgetSnapshot.charger().meilleurItemPourItineraire {
+            nom = it.nom
+            lieu = it.lieu
+            adresseRelais = it.relaisAdresse
+            pin = it.codeRetrait
+            if let lat = it.relaisLatitude, let lon = it.relaisLongitude { coord = (lat, lon) }
         }
-        guard let coord else {
+        let adresse = adresseRelais?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard coord != nil || !(adresse?.isEmpty ?? true) else {
             throw KargoIntentError.aucunPointRelais
         }
-        let (lat, lon) = coord
         var comps = URLComponents(string: "https://maps.apple.com/")
+        let destination: String
+        if let (lat, lon) = coord {
+            destination = "\(lat),\(lon)"
+        } else if let adresse, !adresse.isEmpty {
+            destination = adresse
+        } else {
+            throw KargoIntentError.aucunPointRelais
+        }
         var items = [
-            URLQueryItem(name: "daddr", value: "\(lat),\(lon)"),
+            URLQueryItem(name: "daddr", value: destination),
             URLQueryItem(name: "dirflg", value: mode == .pied ? "w" : "d")
         ]
         if !lieu.isEmpty { items.append(URLQueryItem(name: "q", value: lieu)) }

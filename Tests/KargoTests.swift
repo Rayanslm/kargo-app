@@ -93,6 +93,27 @@ final class KargoTests: XCTestCase {
         XCTAssertTrue(KargoReglagesPartages.masquerPinVerrouille, "Le PIN doit être masqué par défaut sur l'écran verrouillé")
         let snap = WidgetSnapshot(misAJour: Date(), nbActifs: 1, nbEnLivraison: 0, nbLivres: 0, items: [])
         XCTAssertTrue(snap.masquerPinVerrouille)
+
+        // Un colis avec PIN hors des cinq lignes du widget reste disponible aux App Intents.
+        let pinItem = WidgetColisItem(
+            id: "pin-prioritaire",
+            nom: "Colis relais hors liste",
+            transporteur: "Mondial Relay",
+            symbole: "shippingbox",
+            statutRaw: StatutColis.outForDelivery.rawValue,
+            statutLibelle: "Disponible au relais",
+            progression: 0.9,
+            lieu: "Relais",
+            eta: "",
+            codeRetrait: "482910",
+            relaisAdresse: "12 rue du Relais, Longwy"
+        )
+        let snapshotAvecPin = WidgetSnapshot(
+            misAJour: Date(), nbActifs: 6, nbEnLivraison: 1, nbLivres: 0,
+            items: [], codeRetraitPrioritaire: pinItem
+        )
+        XCTAssertEqual(snapshotAvecPin.meilleurItemAvecCodeRetrait?.codeRetrait, "482910")
+        XCTAssertEqual(snapshotAvecPin.meilleurItemPourItineraire?.relaisAdresse, "12 rue du Relais, Longwy")
     }
 
     // MARK: - 3. Géocodeur local & suivi livreur honnête
@@ -392,6 +413,20 @@ final class KargoTests: XCTestCase {
             "* LIST (\\HasNoChildren \\All) \"/\" \"[Gmail]/Tous les messages\"",
         ])
         XCTAssertEqual(allBox, "[Gmail]/Tous les messages")
+
+        // Les messages reportés au-delà du budget de scan restent prioritaires au cycle suivant.
+        let pendingPlan = GmailIMAPService.repartirUIDsRecherche(
+            recherche: Array(101...240),
+            enAttente: Array(1...100),
+            limite: 80
+        )
+        XCTAssertEqual(pendingPlan.aTraiter, Array((21...100).reversed()))
+        XCTAssertEqual(pendingPlan.aReporter.count, 160)
+        XCTAssertTrue(pendingPlan.aReporter.contains(1))
+        XCTAssertEqual(
+            GmailIMAPService.extraireUIDValidity(depuis: ["* OK [UIDVALIDITY 987654] UIDs valid"]),
+            987654
+        )
 
         // Format de date RFC 3501
         var comps = DateComponents()

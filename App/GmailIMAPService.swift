@@ -45,6 +45,8 @@ final class GmailIMAPService {
     private static let lastSyncKey = "kargo_gmail_imap_last_sync_v1"
     private static let foundCountKey = "kargo_gmail_imap_found_count_v1"
     private static let lastErrorKey = "kargo_gmail_imap_last_error_v1"
+    private static let pendingUIDsKey = "kargo_gmail_imap_pending_uids_v1"
+    private static let pendingScopeKey = "kargo_gmail_imap_pending_scope_v1"
 
     // MARK: - État & Trousseau iOS (clés additives dédiées, préserve tous les autres tokens)
 
@@ -86,6 +88,8 @@ final class GmailIMAPService {
         UserDefaults.standard.removeObject(forKey: Self.lastSyncKey)
         UserDefaults.standard.removeObject(forKey: Self.foundCountKey)
         UserDefaults.standard.removeObject(forKey: Self.lastErrorKey)
+        UserDefaults.standard.removeObject(forKey: Self.pendingUIDsKey)
+        UserDefaults.standard.removeObject(forKey: Self.pendingScopeKey)
     }
 
     // MARK: - Validation & utilitaires IMAP (testables unitairement)
@@ -149,6 +153,29 @@ final class GmailIMAPService {
             }
         }
         return uids
+    }
+
+    nonisolated static func extraireUIDValidity(depuis lignes: [String]) -> Int? {
+        for line in lignes {
+            guard let range = line.range(of: #"\[UIDVALIDITY\s+(\d+)\]"#, options: .regularExpression) else { continue }
+            let token = String(line[range]).replacingOccurrences(of: #"[^0-9]"#, with: "", options: .regularExpression)
+            if let value = Int(token), value > 0 { return value }
+        }
+        return nil
+    }
+
+    /// Priorise les UID déjà reportés : ils ne peuvent pas être évincés par de nouveaux messages.
+    nonisolated static func repartirUIDsRecherche(
+        recherche: [Int],
+        enAttente: [Int],
+        limite: Int = 80
+    ) -> (aTraiter: [Int], aReporter: [Int]) {
+        let pending = Array(Set(enAttente.filter { $0 > 0 })).sorted(by: >)
+        let pendingSet = Set(pending)
+        let fresh = Array(Set(recherche.filter { $0 > 0 && !pendingSet.contains($0) })).sorted(by: >)
+        let ordered = pending + fresh
+        let boundedLimit = max(1, limite)
+        return (Array(ordered.prefix(boundedLimit)), Array(ordered.dropFirst(boundedLimit)))
     }
 
     // MARK: - Connexion & Scan IMAPS
@@ -242,49 +269,71 @@ final class GmailIMAPService {
 
         try await conn.login(email: email, password: password)
 
-        // Sélectionne en lecture seule la boîte « Tous les messages » si disponible (capture aussi les e-mails archivés), sinon INBOX.
-        var selectedMailbox = false
+        // Sélectionne en lecture seule la boîte « Tous les messages » si disponible.
+        var selectedMailbox = "INBOX"
+        var selectedResponse: IMAPCommandResponse?
         if let listResp = try? await conn.sendCommand("LIST \"\" \"*\"") {
-            if let allMailBox = extraireBoiteAllMail(depuis: listResp.untaggedLines) {
-                if (try? await conn.sendCommand("EXAMINE \(echapperChaineIMAP(allMailBox))")) != nil {
-                    selectedMailbox = true
-                }
+            if let allMailBox = extraireBoiteAllMail(depuis: listResp.untaggedLines),
+               let examine = try? await conn.sendCommand("EXAMINE \(echapperChaineIMAP(allMailBox))") {
+                selectedMailbox = allMailBox
+                selectedResponse = examine
             }
         }
-        if !selectedMailbox {
-            _ = try await conn.sendCommand("EXAMINE INBOX")
+        if selectedResponse == nil {
+            selectedResponse = try await conn.sendCommand("EXAMINE INBOX")
         }
+        guard let uidValidity = selectedResponse.flatMap({ extraireUIDValidity(depuis: $0.untaggedLines) }) else {
+            throw GmailIMAPError.commandeRejetee("Gmail n’a pas fourni UIDVALIDITY ; la file d’attente n’a pas été modifiée.")
+        }
+        let pendingScope = "\(email.lowercased())|\(selectedMailbox)|\(uidValidity)"
+        let defaults = UserDefaults.standard
+        let oldScope = defaults.string(forKey: Self.pendingScopeKey)
+        let oldPending = oldScope == pendingScope
+            ? (defaults.array(forKey: Self.pendingUIDsKey) as? [Int] ?? [])
+            : []
 
-        // Recherche Gmail optimisée via X-GM-RAW (moteur de recherche natif Gmail), avec secours RFC 3501 SINCE.
+        // SEARCH est un instantané complet de la fenêtre ; les UID non traités restent
+        // persistés afin que les limites de 80 en-têtes / 45 corps ne perdent aucun e-mail.
         let gmQuery = "newer_than:\(days)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
-        var uids: [Int] = []
+        var searchedUIDs: [Int] = []
+        var searchSucceeded = false
         if let rawSearch = try? await conn.sendCommand("UID SEARCH X-GM-RAW \(echapperChaineIMAP(gmQuery))") {
-            uids = extraireUIDsRecherche(depuis: rawSearch.untaggedLines)
+            searchedUIDs = extraireUIDsRecherche(depuis: rawSearch.untaggedLines)
+            searchSucceeded = true
         }
-        if uids.isEmpty {
+        if !searchSucceeded || searchedUIDs.isEmpty {
             let sinceDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
             let sinceStr = construireDateIMAP(depuis: sinceDate)
             let fallbackSearch = try await conn.sendCommand("UID SEARCH SINCE \(sinceStr)")
-            uids = extraireUIDsRecherche(depuis: fallbackSearch.untaggedLines)
+            searchedUIDs = extraireUIDsRecherche(depuis: fallbackSearch.untaggedLines)
         }
 
-        // Garde les 80 plus récents
-        let recentUIDs = Array(uids.sorted(by: >).prefix(80))
+        let plan = repartirUIDsRecherche(recherche: searchedUIDs, enAttente: oldPending, limite: 80)
+        defaults.set(pendingScope, forKey: Self.pendingScopeKey)
+        defaults.set(plan.aTraiter + plan.aReporter, forKey: Self.pendingUIDsKey)
+        let recentUIDs = plan.aTraiter
         if recentUIDs.isEmpty {
+            defaults.set([], forKey: Self.pendingUIDsKey)
             _ = try? await conn.sendCommand("LOGOUT")
             return ([], 0)
         }
 
-        // Passe 1 : lecture rapide des en-têtes (From/Subject/Date) + taille RFC822 sans marquer les e-mails comme lus
         let uidSet = recentUIDs.map(String.init).joined(separator: ",")
         let headersResp = try await conn.sendCommand("UID FETCH \(uidSet) (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
 
+        // Passe 1 : lecture rapide des en-têtes sans marquer les e-mails comme lus.
         var candidateUIDs: [Int] = []
+        var headerUIDsSeen: Set<Int> = []
+        var headerRetryUIDs: [Int] = []
         for item in headersResp.fetchItems {
             guard let uid = item.uid else { continue }
-            // Ignore les messages démesurés (> 12 Mo) pour préserver mémoire et batterie sur mobile
+            headerUIDsSeen.insert(uid)
+            // Ignore les messages démesurés (> 12 Mo) pour préserver mémoire et batterie sur mobile.
             if let size = item.rfc822Size, size > 12_000_000 { continue }
-            guard let headerData = item.literals.first else { continue }
+            guard let headerData = item.literals.first else {
+                headerRetryUIDs.append(uid)
+                continue
+            }
             let headers = RFC822MIMEParser.parseHeaders(headerData)
             let sender = headers["from"] ?? ""
             let subject = headers["subject"] ?? ""
@@ -296,11 +345,18 @@ final class GmailIMAPService {
         var byCode: [String: GmailParcelDTO] = [:]
         var scanned = 0
 
-        // Passe 2 : téléchargement complet RFC822 (en-têtes + texte + HTML + pièces jointes POD) pour les candidats
-        for uid in candidateUIDs.sorted(by: >).prefix(45) {
+        // Passe 2 : téléchargement complet RFC822 pour 45 candidats au maximum.
+        let bodyUIDs = Array(candidateUIDs.sorted(by: >).prefix(45))
+        let bodyUIDSet = Set(bodyUIDs)
+        let missingHeaderUIDs = Set(recentUIDs).subtracting(headerUIDsSeen)
+        var deferredUIDs = plan.aReporter + Array(missingHeaderUIDs) + headerRetryUIDs
+            + candidateUIDs.filter { !bodyUIDSet.contains($0) }
+        for uid in bodyUIDs {
             guard let msgResp = try? await conn.sendCommand("UID FETCH \(uid) (BODY.PEEK[])"),
-                  let rawData = msgResp.fetchItems.first?.literals.first,
+                  let fetched = msgResp.fetchItems.first(where: { $0.uid == uid }),
+                  let rawData = fetched.literals.first,
                   !rawData.isEmpty else {
+                deferredUIDs.append(uid)
                 continue
             }
             scanned += 1
@@ -335,6 +391,9 @@ final class GmailIMAPService {
             }
         }
 
+        // Les messages sans candidat ont été examinés ; seuls les UID réellement reportés
+        // ou dont le corps n'a pas pu être téléchargé restent en attente.
+        defaults.set(Array(Set(deferredUIDs)).sorted(by: >), forKey: Self.pendingUIDsKey)
         _ = try? await conn.sendCommand("LOGOUT")
         return (Array(byCode.values), scanned)
     }
