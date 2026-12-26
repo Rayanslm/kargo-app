@@ -10,7 +10,7 @@ workflows:
       vars:
         REPO_SLUG: "Rayanslm/kargo-app"
         RELEASE_TAG: "latest"
-        BASE_BUILD_OFFSET: "101"
+        BASE_BUILD_OFFSET: "108"
     scripts:
       - name: Vérifier Xcode 27.3 et générer le projet (XcodeGen)
         script: |

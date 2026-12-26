@@ -5,6 +5,60 @@ import CoreLocation
 
 final class KargoTests: XCTestCase {
 
+
+    // MARK: - Présentation cartographique du trajet
+
+    func testRouteColisPresentationSepareParcoursEtTrajetRestantAvecGPSRecent() {
+        let route = [
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.2),
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.4)
+        ]
+        let gps = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.3)
+        let presentation = RouteColisPresentation(
+            route: route,
+            positionGPS: gps,
+            destinationRelais: route.last
+        )
+
+        XCTAssertEqual(presentation.parcouru.count, 3)
+        XCTAssertEqual(presentation.restant.count, 2)
+        XCTAssertEqual(presentation.parcouru.last?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+        XCTAssertEqual(presentation.restant.first?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+    }
+
+    func testRouteColisPresentationGardeRelaisCommeProchaineEtapeSansGPS() {
+        let route = [
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
+            CLLocationCoordinate2D(latitude: 49.1, longitude: 5.1),
+            CLLocationCoordinate2D(latitude: 49.2, longitude: 5.2)
+        ]
+        let presentation = RouteColisPresentation(
+            route: route,
+            positionGPS: nil,
+            destinationRelais: route.last
+        )
+
+        XCTAssertEqual(presentation.parcouru.count, 2)
+        XCTAssertEqual(presentation.restant.count, 2)
+        XCTAssertEqual(presentation.restant.last?.latitude ?? 0, 49.2, accuracy: 0.0001)
+    }
+
+    func testRouteColisPresentationNeFabriquePasDeTrajetRestantSansDestination() {
+        let route = [
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
+            CLLocationCoordinate2D(latitude: 49.1, longitude: 5.1)
+        ]
+        let presentation = RouteColisPresentation(
+            route: route,
+            positionGPS: nil,
+            destinationRelais: nil
+        )
+
+        XCTAssertEqual(presentation.parcouru.count, route.count)
+        XCTAssertTrue(presentation.restant.isEmpty)
+    }
+
     // MARK: - 1. Couverture locale des 73 transporteurs
 
     func testCouvertureCompleteCatalogue73Transporteurs() {
@@ -94,6 +148,27 @@ final class KargoTests: XCTestCase {
         XCTAssertTrue(KargoReglagesPartages.masquerPinVerrouille, "Le PIN doit être masqué par défaut sur l'écran verrouillé")
         let snap = WidgetSnapshot(misAJour: Date(), nbActifs: 1, nbEnLivraison: 0, nbLivres: 0, items: [])
         XCTAssertTrue(snap.masquerPinVerrouille)
+
+        // Un colis avec PIN hors des cinq lignes du widget reste disponible aux App Intents.
+        let pinItem = WidgetColisItem(
+            id: "pin-prioritaire",
+            nom: "Colis relais hors liste",
+            transporteur: "Mondial Relay",
+            symbole: "shippingbox",
+            statutRaw: StatutColis.outForDelivery.rawValue,
+            statutLibelle: "Disponible au relais",
+            progression: 0.9,
+            lieu: "Relais",
+            eta: "",
+            codeRetrait: "482910",
+            relaisAdresse: "12 rue du Relais, Longwy"
+        )
+        let snapshotAvecPin = WidgetSnapshot(
+            misAJour: Date(), nbActifs: 6, nbEnLivraison: 1, nbLivres: 0,
+            items: [], codeRetraitPrioritaire: pinItem
+        )
+        XCTAssertEqual(snapshotAvecPin.meilleurItemAvecCodeRetrait?.codeRetrait, "482910")
+        XCTAssertEqual(snapshotAvecPin.meilleurItemPourItineraire?.relaisAdresse, "12 rue du Relais, Longwy")
     }
 
     // MARK: - 3. Géocodeur local & suivi livreur honnête
@@ -394,6 +469,41 @@ final class KargoTests: XCTestCase {
         ])
         XCTAssertEqual(allBox, "[Gmail]/Tous les messages")
 
+        // Les messages reportés au-delà du budget de scan restent prioritaires au cycle suivant.
+        let pendingPlan = GmailIMAPService.repartirUIDsRecherche(
+            recherche: Array(101...240),
+            enAttente: Array(1...100),
+            limite: 80
+        )
+        XCTAssertEqual(pendingPlan.aTraiter, Array((21...100).reversed()))
+        XCTAssertEqual(pendingPlan.aReporter.count, 160)
+        XCTAssertTrue(pendingPlan.aReporter.contains(1))
+        XCTAssertEqual(
+            GmailIMAPService.extraireUIDValidity(depuis: ["* OK [UIDVALIDITY 987654] UIDs valid"]),
+            987654
+        )
+
+        XCTAssertNoThrow(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: ["* SEARCH 1 2 3"]))
+        XCTAssertEqual(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: ["* SEARCH"]), [])
+        XCTAssertThrowsError(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: []))
+        XCTAssertThrowsError(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: ["* SEARCH 1 nope 3"]))
+        XCTAssertThrowsError(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: ["* SEARCH 1 2 1"]))
+        let tropUIDs = (1...10_001).map(String.init).joined(separator: " ")
+        XCTAssertThrowsError(try GmailIMAPService.extraireUIDsRechercheBorne(depuis: ["* SEARCH \(tropUIDs)"]))
+
+        XCTAssertFalse(GmailIMAPService.tailleMessageIMAPValide(nil))
+        XCTAssertFalse(GmailIMAPService.tailleMessageIMAPValide(0))
+        XCTAssertFalse(GmailIMAPService.tailleMessageIMAPValide(12_000_001))
+        XCTAssertTrue(GmailIMAPService.tailleMessageIMAPValide(12_000_000))
+
+        let enteteComplete = Data("From: shop@example.com\r\nSubject: Colis\r\n\r\n".utf8)
+        XCTAssertTrue(GmailIMAPService.enTeteIMAPComplete(enteteComplete))
+        XCTAssertFalse(GmailIMAPService.enTeteIMAPComplete(Data(repeating: 65, count: 65_536)))
+        XCTAssertFalse(GmailIMAPService.enTeteIMAPComplete(Data()))
+        XCTAssertTrue(GmailIMAPService.corpsIMAPComplet(Data(repeating: 65, count: 100), tailleAttendue: 100))
+        XCTAssertFalse(GmailIMAPService.corpsIMAPComplet(Data(repeating: 65, count: 99), tailleAttendue: 100))
+        XCTAssertFalse(GmailIMAPService.corpsIMAPComplet(Data(repeating: 65, count: 100), tailleAttendue: 12_000_001))
+
         // Format de date RFC 3501
         var comps = DateComponents()
         comps.year = 2026; comps.month = 11; comps.day = 5
@@ -639,7 +749,7 @@ final class KargoTests: XCTestCase {
 
     @MainActor
     func testEnrichissementGmailNeRemplaceJamaisNomPersonnalise() async {
-        let store = KargoStore()
+        let store = KargoStore(pourTests: true)
         let codeGenerique = "6A70000000001"
         let codePerso = "6A70000000002"
 

@@ -67,11 +67,16 @@ final class KargoStore {
     private var tombstones: [String: String] = [:]
     private var lastAutoSyncAt: Date?
     private var lastAutoGmailSyncAt: Date?
+    private let estModeTest: Bool
 
-    init() {
+    init(pourTests: Bool = false) {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.fileURL = docs.appendingPathComponent("kargo_colis_v1.json")
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
+        self.estModeTest = pourTests
+        // Les tests unitaires de logique métier ne doivent pas toucher au disque,
+        // aux widgets, aux notifications, à Live Activities ou au réseau.
+        guard !pourTests else { return }
         chargerTombstones()
         charger()
         rafraichirEtatLocal()
@@ -233,7 +238,7 @@ final class KargoStore {
     }
 
     func sauvegarder() {
-        guard !storeCorrompu else { return }
+        guard !estModeTest, !storeCorrompu else { return }
         sauvegardeDebouncedTask?.cancel()
         sauvegardeDebouncedTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
@@ -243,6 +248,7 @@ final class KargoStore {
     }
 
     func flusherSauvegarde() {
+        guard !estModeTest else { return }
         sauvegardeDebouncedTask?.cancel()
         sauvegardeDebouncedTask = nil
         guard !storeCorrompu else { return }
@@ -279,6 +285,7 @@ final class KargoStore {
     }
 
     func synchroniserWidget(reloadImmediat: Bool = false) {
+        guard !estModeTest else { return }
         let suivisIA = HistoriquePredictionsIA.suivis()
         let items = colisActifs.prefix(5).map { c in
             let ia = suivisIA[c.id.uuidString]
@@ -295,11 +302,41 @@ final class KargoStore {
                 codeRetrait: c.codeRetrait,
                 relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
                 relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
+                relaisAdresse: c.noteRelais,
                 etaIA: ia?.dernierLibelle,
                 etaIAISO: ia?.derniereISO,
                 confianceIA: ia?.confiance,
                 dateLimiteRetrait: c.dateLimiteRetrait,
                 dernierEvenement: c.etapes.first?.titre
+            )
+        }
+        let colisAvecCodePrioritaire = colisActifs
+            .filter { !($0.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+            .sorted { a, b in
+                let dateA = a.dateLimiteRetrait ?? .distantFuture
+                let dateB = b.dateLimiteRetrait ?? .distantFuture
+                if dateA != dateB { return dateA < dateB }
+                let prioA = (a.estEnPointRelais || a.statut == .outForDelivery) ? 0 : 1
+                let prioB = (b.estEnPointRelais || b.statut == .outForDelivery) ? 0 : 1
+                if prioA != prioB { return prioA < prioB }
+                return a.derniereMaj > b.derniereMaj
+            }.first
+        let codeRetraitPrioritaire = colisAvecCodePrioritaire.map { c in
+            WidgetColisItem(
+                id: c.id.uuidString,
+                nom: c.nom,
+                transporteur: c.transporteur.nom,
+                symbole: c.transporteur.symbole,
+                statutRaw: c.statut.rawValue,
+                statutLibelle: c.statut.libelle,
+                progression: c.progression,
+                lieu: c.lieuExactAffiche,
+                eta: c.etaTexte ?? "",
+                codeRetrait: c.codeRetrait,
+                relaisLatitude: c.coordonneePointRelais?.latitude,
+                relaisLongitude: c.coordonneePointRelais?.longitude,
+                relaisAdresse: c.noteRelais,
+                dateLimiteRetrait: c.dateLimiteRetrait
             )
         }
         let urgentRetract = colis
@@ -313,7 +350,8 @@ final class KargoStore {
             items: Array(items),
             retractationNom: urgentRetract?.nom,
             retractationLimite: urgentRetract?.dateLimiteRetractation,
-            masquerPinVerrouille: KargoReglagesPartages.masquerPinVerrouille
+            masquerPinVerrouille: KargoReglagesPartages.masquerPinVerrouille,
+            codeRetraitPrioritaire: codeRetraitPrioritaire
         )
         WidgetSnapshot.sauvegarder(snap)
         if reloadImmediat {
@@ -1363,11 +1401,13 @@ final class KargoStore {
                 colis[curIdx].derniereMaj = Date()
                 let updated = colis[curIdx]
                 count += 1
-                _ = await NotificationsManager.shared.programmerRappelRetrait(colis: updated)
-                await LiveActivityManager.shared.mettreAJour(colis: updated)
+                if !estModeTest {
+                    _ = await NotificationsManager.shared.programmerRappelRetrait(colis: updated)
+                    await LiveActivityManager.shared.mettreAJour(colis: updated)
+                }
             }
         }
-        if count > 0 {
+        if count > 0 && !estModeTest {
             sauvegarder()
             await synchroniserMultiAppareils(silencieux: true)
         }

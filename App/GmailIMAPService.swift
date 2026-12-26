@@ -2,6 +2,14 @@ import Foundation
 import Network
 import UIKit
 
+private enum GmailIMAPLimits {
+    static let maxMessageBytes = 12_000_000
+    static let maxHeaderBytes = 65_536
+    static let maxLiteralBytes = maxMessageBytes + 1
+    static let maxResponseMetadataBytes = 1_000_000
+    static let maxSearchUIDs = 10_000
+}
+
 enum GmailIMAPError: LocalizedError {
     case emailInvalide
     case motDePasseInvalide
@@ -9,6 +17,8 @@ enum GmailIMAPError: LocalizedError {
     case connexionImpossible(String)
     case authentificationRefusee
     case commandeRejetee(String)
+    case reponseInvalide(String)
+    case reponseTropVolumineuse(String)
     case delaiDepasse
 
     var errorDescription: String? {
@@ -25,6 +35,10 @@ enum GmailIMAPError: LocalizedError {
             return "Identifiants refusés par Gmail. Vérifie ton adresse et utilise un mot de passe d'application Google de 16 lettres (Validation en deux étapes requise, jamais ton mot de passe principal)."
         case .commandeRejetee(let msg):
             return "Erreur IMAP Gmail : \(msg)"
+        case .reponseInvalide(let msg):
+            return "Réponse IMAP Gmail invalide : \(msg)"
+        case .reponseTropVolumineuse(let msg):
+            return "Réponse IMAP Gmail trop volumineuse : \(msg)"
         case .delaiDepasse:
             return "Délai d'attente dépassé lors de la communication avec Gmail."
         }
@@ -45,9 +59,11 @@ final class GmailIMAPService {
     private static let lastSyncKey = "kargo_gmail_imap_last_sync_v1"
     private static let foundCountKey = "kargo_gmail_imap_found_count_v1"
     private static let lastErrorKey = "kargo_gmail_imap_last_error_v1"
+    private static let pendingUIDsKey = "kargo_gmail_imap_pending_uids_v1"
+    private static let pendingScopeKey = "kargo_gmail_imap_pending_scope_v1"
 
     private var sessionGeneration: UInt64 = 0
-    private var activeScanTask: Task<(parcels: [GmailParcelDTO], scanned: Int), Error>?
+    private var activeScanTask: Task<(parcels: [GmailParcelDTO], scanned: Int, isComplete: Bool, deferredCount: Int), Error>?
 
     // MARK: - État & Trousseau iOS (clés additives dédiées, préserve tous les autres tokens)
 
@@ -92,6 +108,8 @@ final class GmailIMAPService {
         UserDefaults.standard.removeObject(forKey: Self.lastSyncKey)
         UserDefaults.standard.removeObject(forKey: Self.foundCountKey)
         UserDefaults.standard.removeObject(forKey: Self.lastErrorKey)
+        UserDefaults.standard.removeObject(forKey: Self.pendingUIDsKey)
+        UserDefaults.standard.removeObject(forKey: Self.pendingScopeKey)
     }
 
     // MARK: - Validation & utilitaires IMAP (testables unitairement)
@@ -157,6 +175,71 @@ final class GmailIMAPService {
         return uids
     }
 
+    nonisolated static func extraireUIDsRechercheBorne(depuis lignes: [String]) throws -> [Int] {
+        var uids: [Int] = []
+        var sawSearchResponse = false
+        for line in lignes {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.uppercased().hasPrefix("* SEARCH") else { continue }
+            sawSearchResponse = true
+            let reste = trimmed.dropFirst("* SEARCH".count)
+            for token in reste.split(whereSeparator: \.isWhitespace) {
+                guard let uid = Int(token), uid > 0 else {
+                    throw GmailIMAPError.reponseInvalide("UID SEARCH contient un identifiant non numérique ; last_sync est conservé.")
+                }
+                uids.append(uid)
+                guard uids.count <= GmailIMAPLimits.maxSearchUIDs else {
+                    throw GmailIMAPError.reponseTropVolumineuse("plus de 10 000 UID SEARCH ; last_sync est conservé.")
+                }
+            }
+        }
+        guard sawSearchResponse else {
+            throw GmailIMAPError.reponseInvalide("réponse UID SEARCH absente ; last_sync est conservé.")
+        }
+        guard Set(uids).count == uids.count else {
+            throw GmailIMAPError.reponseInvalide("UID SEARCH contient des identifiants dupliqués ; last_sync est conservé.")
+        }
+        return uids
+    }
+
+    nonisolated static func tailleMessageIMAPValide(_ size: Int?) -> Bool {
+        guard let size, size > 0 else { return false }
+        return size <= GmailIMAPLimits.maxMessageBytes
+    }
+
+    nonisolated static func enTeteIMAPComplete(_ data: Data) -> Bool {
+        guard !data.isEmpty, data.count <= GmailIMAPLimits.maxHeaderBytes else { return false }
+        return data.suffix(4).elementsEqual([13, 10, 13, 10]) || data.suffix(2).elementsEqual([10, 10])
+    }
+
+    nonisolated static func corpsIMAPComplet(_ data: Data, tailleAttendue: Int) -> Bool {
+        guard tailleMessageIMAPValide(tailleAttendue) else { return false }
+        return data.count == tailleAttendue && data.count <= GmailIMAPLimits.maxMessageBytes
+    }
+
+    nonisolated static func extraireUIDValidity(depuis lignes: [String]) -> Int? {
+        for line in lignes {
+            guard let range = line.range(of: #"\[UIDVALIDITY\s+(\d+)\]"#, options: .regularExpression) else { continue }
+            let token = String(line[range]).replacingOccurrences(of: #"[^0-9]"#, with: "", options: .regularExpression)
+            if let value = Int(token), value > 0 { return value }
+        }
+        return nil
+    }
+
+    /// Priorise les UID déjà reportés : ils ne peuvent pas être évincés par de nouveaux messages.
+    nonisolated static func repartirUIDsRecherche(
+        recherche: [Int],
+        enAttente: [Int],
+        limite: Int = 80
+    ) -> (aTraiter: [Int], aReporter: [Int]) {
+        let pending = Array(Set(enAttente.filter { $0 > 0 })).sorted(by: >)
+        let pendingSet = Set(pending)
+        let fresh = Array(Set(recherche.filter { $0 > 0 && !pendingSet.contains($0) })).sorted(by: >)
+        let ordered = pending + fresh
+        let boundedLimit = max(1, limite)
+        return (Array(ordered.prefix(boundedLimit)), Array(ordered.dropFirst(boundedLimit)))
+    }
+
     // MARK: - Connexion & Scan IMAPS
 
     func testerEtConnecter(email: String, appPassword: String) async throws -> GmailStatusResponse {
@@ -197,7 +280,7 @@ final class GmailIMAPService {
         }
         activeScanTask = task
 
-        let scanResult: (parcels: [GmailParcelDTO], scanned: Int)
+        let scanResult: (parcels: [GmailParcelDTO], scanned: Int, isComplete: Bool, deferredCount: Int)
         do {
             scanResult = try await task.value
         } catch {
@@ -256,11 +339,18 @@ final class GmailIMAPService {
             throw GmailIMAPError.nonConnecte
         }
 
-        let isoFmt = ISO8601DateFormatter()
-        isoFmt.formatOptions = [.withInternetDateTime]
-        UserDefaults.standard.set(isoFmt.string(from: Date()), forKey: Self.lastSyncKey)
         UserDefaults.standard.set(enriched.count, forKey: Self.foundCountKey)
-        UserDefaults.standard.removeObject(forKey: Self.lastErrorKey)
+        if scanResult.isComplete {
+            let isoFmt = ISO8601DateFormatter()
+            isoFmt.formatOptions = [.withInternetDateTime]
+            UserDefaults.standard.set(isoFmt.string(from: Date()), forKey: Self.lastSyncKey)
+            UserDefaults.standard.removeObject(forKey: Self.lastErrorKey)
+        } else {
+            UserDefaults.standard.set(
+                "Synchronisation incomplète : \(scanResult.deferredCount) e-mail(s) reporté(s). La prochaine synchronisation reprendra automatiquement.",
+                forKey: Self.lastErrorKey
+            )
+        }
 
         return (enriched, scanResult.scanned)
     }
@@ -269,61 +359,100 @@ final class GmailIMAPService {
         email: String,
         password: String,
         days: Int
-    ) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
+    ) async throws -> (parcels: [GmailParcelDTO], scanned: Int, isComplete: Bool, deferredCount: Int) {
         let conn = IMAPTLSConnection(host: Self.host, port: Self.port)
         try await conn.connect()
         defer { Task { await conn.disconnect() } }
 
         try await conn.login(email: email, password: password)
 
-        // Sélectionne en lecture seule la boîte « Tous les messages » si disponible (capture aussi les e-mails archivés), sinon INBOX.
-        var selectedMailbox = false
+        // Sélectionne en lecture seule la boîte « Tous les messages » si disponible.
+        var selectedMailbox = "INBOX"
+        var selectedResponse: IMAPCommandResponse?
         if let listResp = try? await conn.sendCommand("LIST \"\" \"*\"") {
-            if let allMailBox = extraireBoiteAllMail(depuis: listResp.untaggedLines) {
-                if (try? await conn.sendCommand("EXAMINE \(echapperChaineIMAP(allMailBox))")) != nil {
-                    selectedMailbox = true
-                }
+            if let allMailBox = extraireBoiteAllMail(depuis: listResp.untaggedLines),
+               let examine = try? await conn.sendCommand("EXAMINE \(echapperChaineIMAP(allMailBox))") {
+                selectedMailbox = allMailBox
+                selectedResponse = examine
             }
         }
-        if !selectedMailbox {
-            _ = try await conn.sendCommand("EXAMINE INBOX")
+        if selectedResponse == nil {
+            selectedResponse = try await conn.sendCommand("EXAMINE INBOX")
         }
+        guard let uidValidity = selectedResponse.flatMap({ extraireUIDValidity(depuis: $0.untaggedLines) }) else {
+            throw GmailIMAPError.commandeRejetee("Gmail n’a pas fourni UIDVALIDITY ; la file d’attente n’a pas été modifiée.")
+        }
+        let pendingScope = "\(email.lowercased())|\(selectedMailbox)|\(uidValidity)"
+        let defaults = UserDefaults.standard
+        let oldScope = defaults.string(forKey: Self.pendingScopeKey)
+        let oldPending = oldScope == pendingScope
+            ? (defaults.array(forKey: Self.pendingUIDsKey) as? [Int] ?? [])
+            : []
 
-        // Recherche Gmail optimisée via X-GM-RAW (moteur de recherche natif Gmail), avec secours RFC 3501 SINCE.
+        // SEARCH est un instantané complet de la fenêtre ; les UID non traités restent
+        // persistés afin que les limites de 80 en-têtes / 45 corps ne perdent aucun e-mail.
         let gmQuery = "newer_than:\(days)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
-        var uids: [Int] = []
-        if let rawSearch = try? await conn.sendCommand("UID SEARCH X-GM-RAW \(echapperChaineIMAP(gmQuery))") {
-            uids = extraireUIDsRecherche(depuis: rawSearch.untaggedLines)
+        var searchedUIDs: [Int] = []
+        var searchSucceeded = false
+        do {
+            let rawSearch = try await conn.sendCommand("UID SEARCH X-GM-RAW \(echapperChaineIMAP(gmQuery))")
+            searchedUIDs = try extraireUIDsRechercheBorne(depuis: rawSearch.untaggedLines)
+            searchSucceeded = true
+        } catch let imapErr as GmailIMAPError {
+            // Seul un refus IMAP explicite autorise le fallback. Une réponse réseau
+            // tronquée ou trop volumineuse rend le flux inutilisable : on interrompt.
+            guard case .commandeRejetee = imapErr else { throw imapErr }
         }
-        if uids.isEmpty {
+        if !searchSucceeded {
             let sinceDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
             let sinceStr = construireDateIMAP(depuis: sinceDate)
             let fallbackSearch = try await conn.sendCommand("UID SEARCH SINCE \(sinceStr)")
-            uids = extraireUIDsRecherche(depuis: fallbackSearch.untaggedLines)
+            searchedUIDs = try extraireUIDsRechercheBorne(depuis: fallbackSearch.untaggedLines)
         }
 
-        // Garde les 80 plus récents
-        let recentUIDs = Array(uids.sorted(by: >).prefix(80))
+        let plan = repartirUIDsRecherche(recherche: searchedUIDs, enAttente: oldPending, limite: 80)
+        defaults.set(pendingScope, forKey: Self.pendingScopeKey)
+        defaults.set(plan.aTraiter + plan.aReporter, forKey: Self.pendingUIDsKey)
+        let recentUIDs = plan.aTraiter
         if recentUIDs.isEmpty {
+            defaults.set([], forKey: Self.pendingUIDsKey)
             _ = try? await conn.sendCommand("LOGOUT")
-            return ([], 0)
+            return ([], 0, true, 0)
         }
 
-        // Passe 1 : lecture rapide des en-têtes (From/Subject/Date) + taille RFC822 sans marquer les e-mails comme lus
         let uidSet = recentUIDs.map(String.init).joined(separator: ",")
-        let headersResp = try await conn.sendCommand("UID FETCH \(uidSet) (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+        let headerLimit = GmailIMAPLimits.maxHeaderBytes
+        let headersResp = try await conn.sendCommand(
+            "UID FETCH \(uidSet) (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.\(headerLimit)>)"
+        )
 
+        // Passe 1 : en-têtes partiels plafonnés à 64 Ko, sans marquer les e-mails comme lus.
         var candidateUIDs: [Int] = []
+        var candidateSizes: [Int: Int] = [:]
+        var headerUIDsSeen: Set<Int> = []
+        var headerRetryUIDs: [Int] = []
         for item in headersResp.fetchItems {
             guard let uid = item.uid else { continue }
-            // Ignore les messages démesurés (> 12 Mo) pour préserver mémoire et batterie sur mobile
-            if let size = item.rfc822Size, size > 12_000_000 { continue }
-            guard let headerData = item.literals.first else { continue }
+            guard recentUIDs.contains(uid), headerUIDsSeen.insert(uid).inserted else {
+                throw GmailIMAPError.reponseInvalide("FETCH d’en-têtes avec UID inattendu ou dupliqué ; last_sync est conservé.")
+            }
+            guard let size = item.rfc822Size, size > 0 else {
+                headerRetryUIDs.append(uid)
+                continue
+            }
+            // Les messages dépassant le budget sont volontairement exclus du scan MIME.
+            if size > GmailIMAPLimits.maxMessageBytes { continue }
+            guard let headerData = item.literals.first,
+                  Self.enTeteIMAPComplete(headerData) else {
+                headerRetryUIDs.append(uid)
+                continue
+            }
             let headers = RFC822MIMEParser.parseHeaders(headerData)
             let sender = headers["from"] ?? ""
             let subject = headers["subject"] ?? ""
             if GmailEmailParser.estCandidatTransport(sender: sender, subject: subject) {
                 candidateUIDs.append(uid)
+                candidateSizes[uid] = size
             }
         }
 
@@ -332,67 +461,87 @@ final class GmailIMAPService {
         var fetchFailures = 0
         var derniereErreurFetch: Error?
 
-        // Passe 2 : téléchargement complet RFC822 (en-têtes + texte + HTML + pièces jointes POD) pour les candidats
-        for uid in candidateUIDs.sorted(by: >).prefix(45) {
+        // Passe 2 : téléchargement borné des corps, en conservant chaque UID non traité.
+        let bodyUIDs = Array(candidateUIDs.sorted(by: >).prefix(45))
+        let bodyUIDSet = Set(bodyUIDs)
+        let missingHeaderUIDs = Set(recentUIDs).subtracting(headerUIDsSeen)
+        var deferredUIDs = plan.aReporter + Array(missingHeaderUIDs) + headerRetryUIDs
+            + candidateUIDs.filter { !bodyUIDSet.contains($0) }
+
+        for uid in bodyUIDs {
             try Task.checkCancellation()
-            let msgResp: IMAPCommandResponse
+            guard let expectedSize = candidateSizes[uid],
+                  Self.tailleMessageIMAPValide(expectedSize) else {
+                deferredUIDs.append(uid)
+                fetchFailures += 1
+                derniereErreurFetch = GmailIMAPError.commandeRejetee("Taille RFC822 absente ou invalide.")
+                continue
+            }
+
             do {
-                msgResp = try await conn.sendCommand("UID FETCH \(uid) (BODY.PEEK[])")
+                let partialLimit = GmailIMAPLimits.maxMessageBytes + 1
+                let msgResp = try await conn.sendCommand(
+                    "UID FETCH \(uid) (UID BODY.PEEK[]<0.\(partialLimit)>)"
+                )
+                guard let fetched = msgResp.fetchItems.first(where: { $0.uid == uid }),
+                      let rawData = fetched.literals.first,
+                      Self.corpsIMAPComplet(rawData, tailleAttendue: expectedSize) else {
+                    deferredUIDs.append(uid)
+                    fetchFailures += 1
+                    derniereErreurFetch = GmailIMAPError.commandeRejetee("Corps MIME absent, tronqué ou de taille divergente.")
+                    continue
+                }
+
+                scanned += 1
+                let found = parserMessageRFC822(rawData)
+                for dto in found {
+                    if let existing = byCode[dto.tracking_number] {
+                        byCode[dto.tracking_number] = GmailParcelDTO(
+                            tracking_number: existing.tracking_number,
+                            carrier: existing.carrier,
+                            carrier_name: existing.carrier_name,
+                            merchant: existing.merchant,
+                            title: existing.title,
+                            email_subject: existing.email_subject,
+                            email_date: max(existing.email_date, dto.email_date),
+                            tracking_url: existing.tracking_url ?? dto.tracking_url,
+                            pickup_code: existing.pickup_code ?? dto.pickup_code,
+                            pickup_deadline: existing.pickup_deadline ?? dto.pickup_deadline,
+                            pickup_location: existing.pickup_location ?? dto.pickup_location,
+                            pickup_lat: existing.pickup_lat ?? dto.pickup_lat,
+                            pickup_lon: existing.pickup_lon ?? dto.pickup_lon,
+                            delivery_window: existing.delivery_window ?? dto.delivery_window,
+                            stops_remaining: existing.stops_remaining ?? dto.stops_remaining,
+                            live_tracking_url: existing.live_tracking_url ?? dto.live_tracking_url,
+                            pod_photo_url: existing.pod_photo_url ?? dto.pod_photo_url,
+                            pod_portal_url: existing.pod_portal_url ?? dto.pod_portal_url,
+                            pod_photo_data_base64: existing.pod_photo_data_base64 ?? dto.pod_photo_data_base64,
+                            pod_caption: existing.pod_caption ?? dto.pod_caption
+                        )
+                    } else {
+                        byCode[dto.tracking_number] = dto
+                    }
+                }
             } catch let imapErr as GmailIMAPError {
                 switch imapErr {
-                case .connexionImpossible, .delaiDepasse, .authentificationRefusee:
+                case .connexionImpossible, .delaiDepasse, .authentificationRefusee, .reponseTropVolumineuse, .reponseInvalide:
                     throw imapErr
                 default:
                     fetchFailures += 1
                     derniereErreurFetch = imapErr
-                    continue
-                }
-            } catch {
-                throw error
-            }
-            guard let rawData = msgResp.fetchItems.first?.literals.first,
-                  !rawData.isEmpty else {
-                fetchFailures += 1
-                continue
-            }
-            scanned += 1
-            let found = parserMessageRFC822(rawData)
-            for dto in found {
-                if let existing = byCode[dto.tracking_number] {
-                    byCode[dto.tracking_number] = GmailParcelDTO(
-                        tracking_number: existing.tracking_number,
-                        carrier: existing.carrier,
-                        carrier_name: existing.carrier_name,
-                        merchant: existing.merchant,
-                        title: existing.title,
-                        email_subject: existing.email_subject,
-                        email_date: max(existing.email_date, dto.email_date),
-                        tracking_url: existing.tracking_url ?? dto.tracking_url,
-                        pickup_code: existing.pickup_code ?? dto.pickup_code,
-                        pickup_deadline: existing.pickup_deadline ?? dto.pickup_deadline,
-                        pickup_location: existing.pickup_location ?? dto.pickup_location,
-                        pickup_lat: existing.pickup_lat ?? dto.pickup_lat,
-                        pickup_lon: existing.pickup_lon ?? dto.pickup_lon,
-                        delivery_window: existing.delivery_window ?? dto.delivery_window,
-                        stops_remaining: existing.stops_remaining ?? dto.stops_remaining,
-                        live_tracking_url: existing.live_tracking_url ?? dto.live_tracking_url,
-                        pod_photo_url: existing.pod_photo_url ?? dto.pod_photo_url,
-                        pod_portal_url: existing.pod_portal_url ?? dto.pod_portal_url,
-                        pod_photo_data_base64: existing.pod_photo_data_base64 ?? dto.pod_photo_data_base64,
-                        pod_caption: existing.pod_caption ?? dto.pod_caption
-                    )
-                } else {
-                    byCode[dto.tracking_number] = dto
+                    deferredUIDs.append(uid)
                 }
             }
         }
 
+        // Un résultat partiel garde les UID en attente et ne doit pas avancer last_sync.
+        let pendingUIDs = Array(Set(deferredUIDs)).sorted(by: >)
+        defaults.set(pendingUIDs, forKey: Self.pendingUIDsKey)
         if scanned == 0 && fetchFailures > 0 {
             throw derniereErreurFetch ?? GmailIMAPError.commandeRejetee("Impossible de télécharger les messages IMAP.")
         }
-
         _ = try? await conn.sendCommand("LOGOUT")
-        return (Array(byCode.values), scanned)
+        return (Array(byCode.values), scanned, pendingUIDs.isEmpty, pendingUIDs.count)
     }
 
     nonisolated static func extraireBoiteAllMail(depuis lignes: [String]) -> String? {
@@ -947,6 +1096,7 @@ private actor IMAPTLSConnection {
 
         var untaggedLines: [String] = []
         var fetchItems: [IMAPFetchItem] = []
+        var untaggedMetadataBytes = 0
 
         while true {
             let line = try await readLine()
@@ -969,9 +1119,13 @@ private actor IMAPTLSConnection {
             }
 
             if line.hasPrefix("* "), line.uppercased().contains(" FETCH ") {
+                untaggedMetadataBytes += line.utf8.count
+                guard untaggedMetadataBytes <= GmailIMAPLimits.maxResponseMetadataBytes else {
+                    throw GmailIMAPError.reponseTropVolumineuse("métadonnées FETCH au-delà du budget ; last_sync est conservé.")
+                }
                 var item = parseFetchMetadata(line)
                 var currentLine = line
-                while let literalSize = trailingLiteralSize(currentLine) {
+                while let literalSize = try trailingLiteralSize(currentLine) {
                     let literalData = try await readExact(literalSize)
                     item.literals.append(literalData)
                     currentLine = try await readLine()
@@ -979,10 +1133,15 @@ private actor IMAPTLSConnection {
                 }
                 fetchItems.append(item)
             } else {
+                // Les réponses de recherche peuvent tenir sur une seule ligne énorme : plafonne les métadonnées.
+                untaggedMetadataBytes += line.utf8.count
+                guard untaggedMetadataBytes <= GmailIMAPLimits.maxResponseMetadataBytes else {
+                    throw GmailIMAPError.reponseTropVolumineuse("métadonnées de réponse au-delà du budget ; last_sync est conservé.")
+                }
                 // Gère aussi d'éventuels littéraux sur d'autres réponses untagged
                 var currentLine = line
                 untaggedLines.append(currentLine)
-                while let literalSize = trailingLiteralSize(currentLine) {
+                while let literalSize = try trailingLiteralSize(currentLine) {
                     _ = try await readExact(literalSize)
                     currentLine = try await readLine()
                     untaggedLines.append(currentLine)
@@ -991,10 +1150,15 @@ private actor IMAPTLSConnection {
         }
     }
 
-    private func trailingLiteralSize(_ line: String) -> Int? {
+    private func trailingLiteralSize(_ line: String) throws -> Int? {
         guard line.hasSuffix("}"), let open = line.lastIndex(of: "{") else { return nil }
         let numStr = String(line[line.index(after: open)..<line.index(before: line.endIndex)])
-        guard let n = Int(numStr), n >= 0, n <= 20_000_000 else { return nil }
+        guard let n = Int(numStr), n >= 0 else {
+            throw GmailIMAPError.reponseInvalide("taille de littéral IMAP invalide.")
+        }
+        guard n <= GmailIMAPLimits.maxLiteralBytes else {
+            throw GmailIMAPError.reponseTropVolumineuse("littéral supérieur au plafond de sécurité.")
+        }
         return n
     }
 
@@ -1039,6 +1203,9 @@ private actor IMAPTLSConnection {
     private func readLine() async throws -> String {
         let crlf = Data([0x0D, 0x0A])
         while true {
+            if buffer.count > GmailIMAPLimits.maxResponseMetadataBytes {
+                throw GmailIMAPError.reponseTropVolumineuse("ligne de réponse au-delà du budget.")
+            }
             if let range = buffer.range(of: crlf) {
                 let lineData = buffer.subdata(in: buffer.startIndex..<range.lowerBound)
                 buffer.removeSubrange(buffer.startIndex..<range.upperBound)

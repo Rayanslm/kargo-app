@@ -882,6 +882,7 @@ struct ColisListView: View {
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
+                            .minimumScaleFactor(0.88)
                             .layoutPriority(1)
 
                         Spacer(minLength: 4)

@@ -431,30 +431,37 @@ struct KargoWidgetView: View {
 
     private var rectAccessoryView: some View {
         let first = entry.snapshot.items.first
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 3) {
             if let first {
-                HStack(spacing: 4) {
+                HStack(alignment: .center, spacing: 5) {
                     Image(systemName: first.statut.symbole)
                         .widgetAccentable()
-                    Text(first.nom).font(.headline).lineLimit(1)
+                    Text(first.nom)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
                 }
                 ProgressView(value: safeProgress(first.progression))
                     .widgetAccentable()
                 if let dl = first.dateLimiteRetrait, dl > Date(), dl.timeIntervalSinceNow < 3 * 86_400 {
                     Label("Retrait avant le \(dl.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))", systemImage: "calendar.badge.clock")
                         .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
                         .widgetAccentable()
                 } else if let pin = pinVisible(pour: first) {
-                    Text("PIN \(pin) · \(first.statutLibelle)")
-                        .font(.caption2.monospaced())
+                    Label("PIN \(pin)", systemImage: "lock.open.fill")
+                        .font(.caption2.monospaced().weight(.semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else {
-                    Text("\(first.etaIA != nil ? "✦ " : "")\(first.statutLibelle) · \(first.etaAffichee.isEmpty ? first.lieu : first.etaAffichee)")
+                    Text("\(first.statutLibelle) · \(first.etaAffichee.isEmpty ? first.lieu : first.etaAffichee)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
                 }
             } else {
                 HStack(spacing: 4) {

@@ -24,12 +24,21 @@ struct CarteColisView: View {
         )
     )
     @State private var selectionId: UUID?
+    @State private var selectionCarteId: UUID?
+    @State private var mapSelectionTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
 
     private var geolocalises: [Colis] {
-        store.colisActifs.filter { $0.coordonneeActuelle != nil || $0.suiviLivreur?.coordonnee != nil }
+        store.colisActifs.filter { colis in
+            if colis.coordonneeActuelle != nil { return true }
+            guard let suivi = colis.suiviLivreur,
+                  suivi.coordonnee != nil,
+                  let date = suivi.dernierePositionDate else { return false }
+            let age = Date().timeIntervalSince(date)
+            return age >= 0 && age <= 20 * 60
+        }
     }
 
     private var colisSelectionne: Colis? {
@@ -47,27 +56,33 @@ struct CarteColisView: View {
             Map(position: $position, scope: carteScope) {
                 ForEach(geolocalises) { c in
                     let route = c.itineraire
-                    let isSelected = selectionId == nil || selectionId == c.id
-                    if route.count >= 2 {
-                        let couleurRoute = c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre
-                        MapPolyline(coordinates: route)
+                    let isSelected = selectionCarteId == nil || selectionCarteId == c.id
+                    let gpsLivreurFiable: CLLocationCoordinate2D? = {
+                        guard let suivi = c.suiviLivreur,
+                              let coord = suivi.coordonnee,
+                              let date = suivi.dernierePositionDate,
+                              Date().timeIntervalSince(date) >= 0,
+                              Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
+                        return coord
+                    }()
+                    let segments = RouteColisPresentation(
+                        route: route,
+                        positionGPS: gpsLivreurFiable,
+                        destinationRelais: c.coordonneePointRelais
+                    )
+                    if segments.parcouru.count >= 2 {
+                        MapPolyline(coordinates: segments.parcouru)
                             .stroke(
-                                couleurRoute.opacity(isSelected ? 0.86 : 0.26),
-                                style: StrokeStyle(lineWidth: isSelected ? 3.0 : 1.8, lineCap: .round, lineJoin: .round, dash: [6, 5])
+                                Color.accentColor.opacity(isSelected ? 0.92 : 0.28),
+                                style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round)
                             )
                     }
-
-                    if selectionId == c.id && route.count >= 2 {
-                        ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                            if idx < route.count - 1 {
-                                Annotation("", coordinate: pt) {
-                                    Circle()
-                                        .fill(KargoPalette.encre.opacity(0.8))
-                                        .frame(width: 9, height: 9)
-                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.8))
-                                }
-                            }
-                        }
+                    if segments.restant.count >= 2 {
+                        MapPolyline(coordinates: segments.restant)
+                            .stroke(
+                                Color.secondary.opacity(isSelected ? 0.58 : 0.22),
+                                style: StrokeStyle(lineWidth: isSelected ? 3 : 2, lineCap: .round, lineJoin: .round, dash: [3, 7])
+                            )
                     }
 
                     if let coord = c.coordonneeActuelle {
@@ -79,8 +94,11 @@ struct CarteColisView: View {
                                 centrerPrecisement(c)
                             } label: {
                                 ZStack {
-                                    if selectionId == c.id && !reduceMotion && !KargoAnim.estEnTestUI {
-                                        HaloPulse(couleur: KargoPalette.encre)
+                                    if selectionCarteId == c.id {
+                                        Circle()
+                                            .fill((estRelaisPin ? Color.accentColor : c.statut.couleur).opacity(0.13))
+                                            .frame(width: 46, height: 46)
+                                            .blur(radius: 1.5)
                                     }
                                     Circle()
                                         .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
@@ -91,22 +109,22 @@ struct CarteColisView: View {
                                         .font(.caption2.weight(.bold))
                                         .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
                                 }
-                                .scaleEffect(selectionId == c.id ? 1.18 : 1.0)
+                                .scaleEffect(selectionCarteId == c.id ? 1.18 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
-                                .animation(KargoAnim.interaction(reduceMotion), value: selectionId)
+                                .animation(KargoAnim.interaction(reduceMotion), value: selectionCarteId)
                                 .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    if let drvCoord = c.suiviLivreur?.coordonnee {
+                    if let drvCoord = gpsLivreurFiable {
                         Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
                                 selectionId = c.id
-                                withAnimation(.snappy) {
+                                withAnimation(KargoAnim.camera(reduceMotion)) {
                                     position = .region(MKCoordinateRegion(
                                         center: drvCoord,
                                         span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
@@ -114,9 +132,10 @@ struct CarteColisView: View {
                                 }
                             } label: {
                                 ZStack {
-                                    if !reduceMotion && !KargoAnim.estEnTestUI {
-                                        HaloPulse(couleur: KargoPalette.emeraude)
-                                    }
+                                    Circle()
+                                        .fill(KargoPalette.emeraude.opacity(0.13))
+                                        .frame(width: 48, height: 48)
+                                        .blur(radius: 1.5)
                                     Circle()
                                         .fill(KargoPalette.emeraude)
                                         .frame(width: 32, height: 32)
@@ -178,10 +197,14 @@ struct CarteColisView: View {
             .navigationDestination(item: $ouvrirDetailId) { id in
                 ColisDetailView(colisId: id)
             }
+            .onDisappear {
+                mapSelectionTask?.cancel()
+            }
             .onAppear {
                 locationManager.rafraichirSiAutorise()
                 if estCaptureCarteCI, selectionId == nil, let premier = geolocalises.first {
                     selectionId = premier.id
+                    selectionCarteId = premier.id
                     centrerTrajet(premier)
                 } else if !geolocalises.isEmpty && selectionId == nil {
                     ajusterTout()
@@ -288,9 +311,22 @@ struct CarteColisView: View {
                 .contentMargins(.horizontal, 16, for: .scrollContent)
                 .animation(KargoAnim.layout(reduceMotion), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
-                    guard let newId, let c = geolocalises.first(where: { $0.id == newId }) else { return }
+                    mapSelectionTask?.cancel()
+                    guard let newId else {
+                        selectionCarteId = nil
+                        return
+                    }
                     KargoHaptics.selection()
-                    centrerTrajet(c)
+                    mapSelectionTask = Task { @MainActor in
+                        // Attend le snap du carrousel avant de remplacer la carte affichée.
+                        try? await Task.sleep(nanoseconds: 180_000_000)
+                        guard !Task.isCancelled,
+                              let colis = geolocalises.first(where: { $0.id == newId }) else { return }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+                            selectionCarteId = newId
+                        }
+                        centrerTrajet(colis)
+                    }
                 }
             }
         }
@@ -306,10 +342,14 @@ struct CarteColisView: View {
     }
 
     private func centrerPrecisement(_ c: Colis) {
-        guard let coord = c.suiviLivreur?.coordonnee ?? c.coordonneeActuelle else { return }
+        let dateGPS = c.suiviLivreur?.dernierePositionDate
+        let gpsRecent = (dateGPS.map {
+            Date().timeIntervalSince($0) >= 0 && Date().timeIntervalSince($0) <= 20 * 60
+        } ?? false) ? c.suiviLivreur?.coordonnee : nil
+        guard let coord = gpsRecent ?? c.coordonneeActuelle else { return }
         KargoHaptics.impact(.light)
         let spanValue: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
-        withAnimation(.snappy) {
+        withAnimation(KargoAnim.camera(reduceMotion)) {
             position = .region(MKCoordinateRegion(
                 center: coord,
                 span: MKCoordinateSpan(latitudeDelta: spanValue, longitudeDelta: spanValue)
@@ -318,22 +358,33 @@ struct CarteColisView: View {
     }
 
     private func centrerTrajet(_ c: Colis) {
-        let route = c.itineraire
-        if route.count >= 2 {
-            let lats = route.map(\.latitude)
-            let lons = route.map(\.longitude)
-            guard let minLat = lats.min(), let maxLat = lats.max(),
-                  let minLon = lons.min(), let maxLon = lons.max() else { return }
-            let latDelta = min(max((maxLat - minLat) * 1.4, 0.3), 140)
-            let lonDelta = min(max((maxLon - minLon) * 1.4, 0.3), 300)
-            withAnimation(KargoAnim.camera(reduceMotion)) {
-                position = .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2 - latDelta * 1.6 * 0.08, longitude: (minLon + maxLon) / 2),
-                    span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.6, 160), longitudeDelta: lonDelta)
-                ))
-            }
-        } else {
-            centrerPrecisement(c)
+        let dateGPS = c.suiviLivreur?.dernierePositionDate
+        let gpsRecent = (dateGPS.map {
+            Date().timeIntervalSince($0) >= 0 && Date().timeIntervalSince($0) <= 20 * 60
+        } ?? false) ? c.suiviLivreur?.coordonnee : nil
+        let dernierPointConfirme = c.etapes.sorted { $0.date > $1.date }
+            .first(where: { $0.coordonnee != nil })?.coordonnee
+        guard let centre = gpsRecent ?? dernierPointConfirme ?? c.coordonneeActuelle else { return }
+
+        // Une destination éloignée ne doit jamais provoquer un dézoom à l'échelle nationale.
+        var points = [centre]
+        if let relais = c.coordonneePointRelais {
+            let distance = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
+                .distance(from: CLLocation(latitude: relais.latitude, longitude: relais.longitude))
+            if distance <= 35_000 { points.append(relais) }
+        }
+        let lats = points.map(\.latitude)
+        let lons = points.map(\.longitude)
+        guard let minLat = lats.min(), let maxLat = lats.max(),
+              let minLon = lons.min(), let maxLon = lons.max() else { return }
+        let latDelta = min(max((maxLat - minLat) * 2.2, 0.12), 0.55)
+        let lonDelta = min(max((maxLon - minLon) * 2.2, 0.12), 0.55)
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+        )
+        withAnimation(KargoAnim.camera(reduceMotion)) {
+            position = .region(region)
         }
     }
 
@@ -526,23 +577,5 @@ struct CarteColisView: View {
                 span: MKCoordinateSpan(latitudeDelta: min(latDelta * 1.6, 160), longitudeDelta: lonDelta)
             ))
         }
-    }
-}
-
-/// Anneau fin unique qui pulse derrière le pin sélectionné (désactivé si Réduire les animations).
-private struct HaloPulse: View {
-    let couleur: Color
-    @State private var anime = false
-    var body: some View {
-        Circle()
-            .stroke(couleur.opacity(0.45), lineWidth: 1.5)
-            .frame(width: 30, height: 30)
-            .scaleEffect(anime ? 1.9 : 1.0)
-            .opacity(anime ? 0.0 : 0.55)
-            .allowsHitTesting(false)
-            .onAppear {
-                guard !KargoRuntime.estModeUITest else { return }
-                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { anime = true }
-            }
     }
 }

@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compiler IPA (Release) & Tests unitaires (KargoTests)
+    name: Tests unitaires puis compilation IPA Release (Xcode 27.3)
     if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: xcode-27
     timeout-minutes: 25
@@ -70,51 +70,6 @@ jobs:
           fi
           xcodegen --version
           xcodegen generate
-
-      - name: Compiler Kargo 2.1 Release (sans simulateur démarré)
-        run: |
-          set -o pipefail
-          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
-            SYMROOT="$PWD/build" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
-            MARKETING_VERSION="2.1.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
-          grep -q "BUILD SUCCEEDED" build.log
-          test -x build/Release-iphoneos/Kargo.app/Kargo
-
-      - name: Signaler les erreurs de compilation
-        if: failure()
-        run: |
-          grep -E "error:" build.log | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
-            echo "::error::${ligne//%/%25}"
-          done
-
-      - name: Créer et vérifier l'IPA
-        run: |
-          mkdir -p Payload
-          cp -R build/Release-iphoneos/Kargo.app Payload/
-          test -x Payload/Kargo.app/Kargo
-          test -f Payload/Kargo.app/Info.plist
-          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
-          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
-          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
-          zip -qry Kargo.ipa Payload
-          unzip -tq Kargo.ipa
-          ls -lh Kargo.ipa
-          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
-          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
-
-      - name: Générer et valider source.json (SideStore)
-        env:
-          REPO: ${{ github.repository }}
-        run: |
-          export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
-          export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 (iOS 27 / Xcode 27.3) : barre Liquid Glass du bas en bleu système natif Apple (interface sobre monochrome), animation fondue du trajet traversé sur le Hero Map, Live Activity corrigée avec vraie carte MapKit, activation automatique le jour de livraison et Dynamic Island calibrée iPhone 18 Pro Max / iOS 27.3.1, extraction automatique du vrai nom produit depuis Gmail, détection presse-papiers silencieuse, synchro Gmail automatique et accès Guichet 1-tap."
-          export IPA=Kargo.ipa TAG=latest
-          python3 scripts/generate-source.py
-          python3 scripts/validate-source.py source.json Kargo.ipa
-          cat source.json
 
       - name: Compiler KargoTests (build-for-testing, sans simulateur démarré)
         run: |
@@ -173,6 +128,54 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
 
+      - name: Compiler Kargo 2.1 Release (sans simulateur démarré)
+        run: |
+          set -o pipefail
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
+          MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+          echo "Version app : ${MARKETING_VERSION} (build ${BUILD_NUMBER})"
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Signaler les erreurs de compilation
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
+            echo "::error::${ligne//%/%25}"
+          done
+
+      - name: Créer et vérifier l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -x Payload/Kargo.app/Kargo
+          test -f Payload/Kargo.app/Info.plist
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
+          ls -lh Kargo.ipa
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
+
+      - name: Générer et valider source.json (SideStore)
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
+          export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés."
+          export IPA=Kargo.ipa TAG=latest
+          python3 scripts/generate-source.py
+          python3 scripts/validate-source.py source.json Kargo.ipa
+          cat source.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: Kargo-ipa
@@ -181,8 +184,8 @@ jobs:
             source.json
 
   preview-screenshots:
-    name: Rendus visuels simulateur Xcode (manuel uniquement)
-    if: github.event_name == 'workflow_dispatch'
+    name: Rendus visuels simulateur Xcode (branche verify ou déclenchement manuel)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/')
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
