@@ -27,7 +27,7 @@ jobs:
     name: Tests unitaires puis compilation IPA Release (Xcode 27.3)
     if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +95,32 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build-tests.log | grep -E "error:|\*\* TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-tests.log
+
+      - name: Télécharger et installer le runtime simulateur iOS 27.3 exact
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          RUNTIME_DIR="$RUNNER_TEMP/ios-27.3-runtime"
+          mkdir -p "$RUNTIME_DIR"
+          echo "Téléchargement du runtime iOS 27.3 pour Xcode sélectionné :"
+          xcodebuild -downloadPlatform iOS -buildVersion 27.3 -exportPath "$RUNTIME_DIR"
+          RUNTIME_DMG="$(find "$RUNTIME_DIR" -maxdepth 3 -type f -name '*.dmg' -print -quit)"
+          if [ -z "$RUNTIME_DMG" ]; then
+            echo "::error::Le téléchargement n'a produit aucun fichier .dmg de runtime iOS 27.3."
+            find "$RUNTIME_DIR" -maxdepth 3 -type f -print
+            exit 1
+          fi
+          echo "Installation du runtime : $RUNTIME_DMG"
+          xcodebuild -importPlatform "$RUNTIME_DMG"
+          xcrun simctl list runtimes available
+          python3 - <<'PY'
+          import subprocess, sys
+          output = subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available"], text=True)
+          if not any(line.strip().startswith("iOS 27.3 ") for line in output.splitlines()):
+              print("::error::Le runtime simulateur iOS 27.3 n'est toujours pas disponible après installation.")
+              sys.exit(1)
+          print("Runtime simulateur iOS 27.3 confirmé.")
+          PY
 
       - name: Exécuter KargoTests sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
         id: ios273-tests
