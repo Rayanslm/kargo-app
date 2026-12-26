@@ -170,7 +170,7 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés."
+          export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
@@ -297,6 +297,16 @@ jobs:
             xcrun xcresulttool export attachments --path previews.xcresult --output-path /tmp/kargo-previews-export || true
             find /tmp/kargo-previews-export -name "*.png" -exec cp {} /tmp/kargo-previews/ \; || true
           fi
+          # État vide : clair/cobalt, sombre/émeraude et retour de la feuille d'ajout.
+          for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
+            IFS='|' read -r nom tab acc app <<< "$variante"
+            xcrun simctl terminate "$UDID" com.rayanslm.kargo || true
+            xcrun simctl launch "$UDID" com.rayanslm.kargo --screenshot-tab "$tab" --etat-vide -kargo_accent_v1 "$acc" -kargo_apparence "$app"
+            sleep 14
+            f="/tmp/kargo-previews/kargo-accueil-$nom.png"
+            xcrun simctl io "$UDID" screenshot "$f"
+            test -s "$f"
+          done
           ls -lh /tmp/kargo-previews/
           test -n "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)"
 

@@ -523,6 +523,7 @@ struct CarteColisView: View {
                         ouvrirDetailId = c.id
                     } label: {
                         Label("Fiche", systemImage: "arrow.right.circle.fill")
+                            .labelStyle(.titleAndIcon)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity)

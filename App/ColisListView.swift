@@ -771,14 +771,19 @@ struct ColisListView: View {
                 KargoHaptics.impact(.light)
                 afficherAjout = true
             } label: {
-                Label("Ajouter un colis", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(KargoPalette.encreInverse)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(KargoPalette.encre, in: .capsule)
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                    Text("Ajouter un colis")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(KargoPalette.encreInverse)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(KargoPalette.encre, in: .capsule)
             }
             .buttonStyle(.plain)
+            .listItemTint(KargoPalette.encreInverse)
+            .accessibilityIdentifier("bouton-ajouter-vide")
             .padding(.top, 4)
         }
         .padding(.vertical, 36)

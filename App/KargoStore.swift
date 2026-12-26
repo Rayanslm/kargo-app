@@ -73,10 +73,11 @@ final class KargoStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.fileURL = docs.appendingPathComponent("kargo_colis_v1.json")
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
-        self.estModeTest = pourTests
-        // Les tests unitaires de logique métier ne doivent pas toucher au disque,
-        // aux widgets, aux notifications, à Live Activities ou au réseau.
-        guard !pourTests else { return }
+        let etatVidePourCapture = ProcessInfo.processInfo.arguments.contains("--etat-vide")
+        self.estModeTest = pourTests || etatVidePourCapture
+        // Les tests et captures d'état vide ne doivent pas toucher au disque,
+        // au géocodeur, aux preuves, widgets, notifications ou synchronisations.
+        guard !self.estModeTest else { return }
         chargerTombstones()
         charger()
         rafraichirEtatLocal()
@@ -1337,7 +1338,7 @@ final class KargoStore {
                     colis[i].pickupLat = lat
                     colis[i].pickupLon = lon
                     changed = true
-                } else if colis[i].pickupLat == nil || colis[i].pickupLon == nil {
+                } else if !estModeTest && (colis[i].pickupLat == nil || colis[i].pickupLon == nil) {
                     let targetId = colis[i].id
                     if let coords = await geocoderLieuExact(loc),
                        let refreshedIdx = colis.firstIndex(where: { $0.id == targetId }) {
@@ -1375,7 +1376,7 @@ final class KargoStore {
             if !(dto.pod_photo_data_base64?.isEmpty ?? true) || !(dto.pod_photo_url?.isEmpty ?? true) || !(dto.pod_portal_url?.isEmpty ?? true) {
                 let existPOD = colis[curIdx].photoTransporteur
                 var localFile = existPOD?.fichierLocal
-                if localFile == nil, let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64) {
+                if !estModeTest, localFile == nil, let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64) {
                     localFile = await PreuveDepotStorage.sauvegarderPhotoTransporteurAsync(data: raw, colisId: colis[curIdx].id)
                 }
                 let mergedPOD = PreuvePhotoTransporteur(
@@ -1390,7 +1391,7 @@ final class KargoStore {
                     colis[curIdx].photoTransporteur = mergedPOD
                     preuvesRevision += 1
                     changed = true
-                    if mergedPOD.urlDistante != nil && !mergedPOD.aFichierLocal {
+                    if !estModeTest, mergedPOD.urlDistante != nil && !mergedPOD.aFichierLocal {
                         let targetId = colis[curIdx].id
                         Task { await self.assurerPhotoTransporteurLocale(colisId: targetId) }
                     }
@@ -1424,7 +1425,7 @@ final class KargoStore {
             let deadlineDate = dto.pickup_deadline.map { TrackingClient.parseDate($0) }
             var pLat = dto.pickup_lat
             var pLon = dto.pickup_lon
-            if (pLat == nil || pLon == nil), let loc = dto.pickup_location, !loc.isEmpty {
+            if !estModeTest, (pLat == nil || pLon == nil), let loc = dto.pickup_location, !loc.isEmpty {
                 if let coords = await geocoderLieuExact(loc) {
                     pLat = coords.lat
                     pLon = coords.lon
@@ -1483,7 +1484,7 @@ final class KargoStore {
                 }()
             )
             var colisFinal = c
-            if let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64),
+            if !estModeTest, let b64 = dto.pod_photo_data_base64, let raw = Data(base64Encoded: b64),
                let savedFile = await PreuveDepotStorage.sauvegarderPhotoTransporteurAsync(data: raw, colisId: c.id) {
                 var pod = colisFinal.photoTransporteur ?? PreuvePhotoTransporteur(source: "E-mail \(dto.carrier_name)", dateCapture: TrackingClient.parseDate(dto.email_date), legende: dto.pod_caption)
                 pod.fichierLocal = savedFile
@@ -1492,16 +1493,16 @@ final class KargoStore {
             }
             colis.insert(colisFinal, at: 0)
             nouveauxIds.append(colisFinal.id)
-            if let pod = colisFinal.photoTransporteur, pod.urlDistante != nil && !pod.aFichierLocal {
+            if !estModeTest, let pod = colisFinal.photoTransporteur, pod.urlDistante != nil && !pod.aFichierLocal {
                 let targetId = colisFinal.id
                 Task { await self.assurerPhotoTransporteurLocale(colisId: targetId) }
             }
-            if colisFinal.rappelRetraitActif {
+            if !estModeTest, colisFinal.rappelRetraitActif {
                 _ = await NotificationsManager.shared.programmerRappelRetrait(colis: colisFinal)
             }
         }
         sauvegarder()
-        if !nouveauxIds.isEmpty {
+        if !estModeTest, !nouveauxIds.isEmpty {
             KargoHaptics.success()
             afficherBandeau("\(nouveauxIds.count) colis importé(s) · actualisation…")
             await withTaskGroup(of: Void.self) { group in
@@ -1516,6 +1517,7 @@ final class KargoStore {
     }
 
     func synchroniserGmail(days: Int = 45) async throws -> Int {
+        guard !estModeTest else { return 0 }
         let scan = try await analyserGmail(days: days)
         let nouveaux = scan.parcels.filter { !estDejaSuivi($0.tracking_number) }
         if nouveaux.isEmpty {
@@ -2074,34 +2076,42 @@ final class KargoStore {
     func chargerDemos() {
         let demos = Colis.exemplesDemo()
         let anciensDemoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
-        for ancien in colis where ancien.estDemo {
-            if let pod = ancien.photoTransporteur?.fichierLocal {
-                PreuveDepotStorage.supprimer(nomFichier: pod)
+        if !estModeTest {
+            for ancien in colis where ancien.estDemo {
+                if let pod = ancien.photoTransporteur?.fichierLocal {
+                    PreuveDepotStorage.supprimer(nomFichier: pod)
+                }
             }
         }
         var misAJour = colis.filter { !$0.estDemo }
         misAJour.insert(contentsOf: demos, at: 0)
         colis = misAJour
-        assurerPhotoPODDemo()
-        flusherSauvegarde()
-        if !anciensDemoIds.isEmpty {
-            Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: anciensDemoIds) }
+        if !estModeTest {
+            assurerPhotoPODDemo()
+            if !anciensDemoIds.isEmpty {
+                Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: anciensDemoIds) }
+            }
+            KargoHaptics.success()
+            afficherBandeau("\(demos.count) colis de démonstration ajoutés.")
         }
-        KargoHaptics.success()
-        afficherBandeau("\(demos.count) colis de démonstration ajoutés.")
+        flusherSauvegarde()
     }
 
     func supprimerDemos(silencieux: Bool = false) {
         let demoIds = Set(colis.filter { $0.estDemo }.map { $0.id.uuidString })
         guard !demoIds.isEmpty else { return }
-        for ancien in colis where ancien.estDemo {
-            if let pod = ancien.photoTransporteur?.fichierLocal {
-                PreuveDepotStorage.supprimer(nomFichier: pod)
+        if !estModeTest {
+            for ancien in colis where ancien.estDemo {
+                if let pod = ancien.photoTransporteur?.fichierLocal {
+                    PreuveDepotStorage.supprimer(nomFichier: pod)
+                }
             }
         }
         colis = colis.filter { !$0.estDemo }
         flusherSauvegarde()
-        Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: demoIds) }
+        if !estModeTest {
+            Task { await LiveActivityManager.shared.desepinglerSiPresent(ids: demoIds) }
+        }
         if !silencieux {
             KargoHaptics.impact(.light)
             afficherBandeau("Colis de démonstration retirés.")
@@ -2110,7 +2120,8 @@ final class KargoStore {
 
     /// Prépare une photo POD transporteur locale de démonstration pour le colis Chronopost démo (uniquement `estDemo == true`).
     private func assurerPhotoPODDemo() {
-        guard let idx = colis.firstIndex(where: { $0.estDemo && $0.transporteurId == "chronopost" }) else { return }
+        guard !estModeTest,
+              let idx = colis.firstIndex(where: { $0.estDemo && $0.transporteurId == "chronopost" }) else { return }
         if let existant = colis[idx].photoTransporteur?.fichierLocal, PreuveDepotStorage.existe(nomFichier: existant) {
             return
         }

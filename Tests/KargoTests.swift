@@ -266,7 +266,7 @@ final class KargoTests: XCTestCase {
 
     @MainActor
     func testChargementEtSuppressionDemosCoherent() {
-        let store = KargoStore()
+        let store = KargoStore(pourTests: true)
         store.supprimerDemos(silencieux: true)
         let avant = store.colis.count
 
