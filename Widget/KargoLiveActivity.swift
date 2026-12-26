@@ -33,63 +33,61 @@ struct KargoLiveActivity: Widget {
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 11) {
                     Image(systemName: icone)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(s.statut.couleur, in: .rect(cornerRadius: 11, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
+                        .frame(width: 36, height: 36)
+                        .background(s.statut.couleur, in: .rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(s.nom)
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .minimumScaleFactor(0.86)
                         Text("\(s.transporteurNom) · \(s.statutLibelle)")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .minimumScaleFactor(0.86)
                     }
-                    Spacer()
-                    if let pin {
-                        Label(pin, systemImage: "lock.open.fill")
-                            .font(.caption.monospaced().weight(.bold))
-                            .foregroundStyle(s.statut.couleur)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(s.statut.couleur.opacity(0.14), in: .capsule)
-                    } else if let ia = s.etaIA, !ia.isEmpty {
-                        Label(ia, systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .foregroundStyle(s.statut.couleur)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(s.statut.couleur.opacity(0.14), in: .capsule)
-                    } else if !s.etaTexte.isEmpty {
-                        Text(s.etaTexte)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(s.statut.couleur)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(s.statut.couleur.opacity(0.14), in: .capsule)
-                            .lineLimit(1)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 ProgressView(value: max(prog, 0.05))
                     .tint(s.statut.couleur)
 
-                HStack {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "mappin.and.ellipse")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                    Spacer(minLength: 4)
                     Text("\(pct) %")
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
+                }
+
+                if let pin {
+                    Label(pin, systemImage: "lock.open.fill")
+                        .font(.caption.monospaced().weight(.bold))
+                        .foregroundStyle(s.statut.couleur)
+                } else if let ia = s.etaIA, !ia.isEmpty {
+                    Label(ia, systemImage: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(s.statut.couleur)
+                        .lineLimit(2)
+                } else if !s.etaTexte.isEmpty {
+                    Label(s.etaTexte, systemImage: "calendar")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(s.statut.couleur)
+                        .lineLimit(2)
                 }
             }
             .padding(14)
