@@ -84,15 +84,16 @@ jobs:
             2>&1 | tee build-tests.log | grep -E "error:|\*\* TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-tests.log
 
-      - name: Exécuter KargoTests sur simulateur iOS 27.2+ (contournement #15553)
+      - name: Exécuter KargoTests sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
         timeout-minutes: 10
         run: |
           set -o pipefail
           xcrun simctl list runtimes available
           xcrun simctl list devices available -j > /tmp/sim_devices.json
           SIM_INFO=$(python3 - <<'PY'
-          import json, re
+          import json, re, os
           devs = json.load(open("/tmp/sim_devices.json"))["devices"]
+          strict_273 = os.environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.0-ios27.3"
           cands = []
           for rt, items in devs.items():
               m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
@@ -102,9 +103,15 @@ jobs:
               for x in items:
                   if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
                       cands.append((ver, rt, x["name"], x["udid"]))
-          # Exclure iOS 27.0 (régression actions/runner-images#15553) dès qu'un runtime 27.x supérieur existe
-          non_270 = [c for c in cands if c[0] != (27, 0, 0)]
-          pool = non_270 if non_270 else cands
+          if strict_273:
+              cands = [c for c in cands if c[0] == (27, 3, 0)]
+              if not cands:
+                  raise SystemExit("Kargo 3.0 exige un runtime simulateur iOS 27.3 exact ; aucun runtime 27.3 disponible.")
+              pool = cands
+          else:
+              # Exclure iOS 27.0 (régression actions/runner-images#15553) dès qu'un runtime 27.x supérieur existe
+              non_270 = [c for c in cands if c[0] != (27, 0, 0)]
+              pool = non_270 if non_270 else cands
           pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")
@@ -128,11 +135,15 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
 
-      - name: Compiler Kargo 2.1 Release (sans simulateur démarré)
+      - name: Compiler Kargo Release (version 2.1 ou 3.0 selon la branche)
         run: |
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
-          MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            MARKETING_VERSION="3.0.${BUILD_NUMBER}"
+          else
+            MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+          fi
           echo "Version app : ${MARKETING_VERSION} (build ${BUILD_NUMBER})"
           xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
             SYMROOT="$PWD/build" \
@@ -170,7 +181,11 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            export COMMIT_MSG="Kargo 3.0 (Xcode 27.3 / runtime iOS 27.3 exact) : animation du parcours, navigation plus fluide, identité visuelle par transporteur et prédiction IA plus prudente."
+          else
+            export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
+          fi
           export IPA=Kargo.ipa TAG=latest
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
@@ -185,7 +200,7 @@ jobs:
 
   preview-screenshots:
     name: Rendus visuels simulateur Xcode (branche verify ou déclenchement manuel)
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/verify/') || github.ref == 'refs/heads/feat/kargo-3.0-ios27.3'
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -248,7 +263,7 @@ jobs:
             2>&1 | tee build-uitests.log | grep -E "error:|\*\* TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-uitests.log
 
-      - name: Capturer les écrans Kargo sur simulateur iOS 27.2+
+      - name: Capturer les écrans Kargo sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
         timeout-minutes: 10
         run: |
           set -o pipefail
@@ -257,8 +272,9 @@ jobs:
           mkdir -p /tmp/kargo-previews
           xcrun simctl list devices available -j > /tmp/sim_devices.json
           SIM_INFO=$(python3 - <<'PY'
-          import json, re
+          import json, re, os
           devs = json.load(open("/tmp/sim_devices.json"))["devices"]
+          strict_273 = os.environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.0-ios27.3"
           cands = []
           for rt, items in devs.items():
               m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
@@ -268,8 +284,14 @@ jobs:
               for x in items:
                   if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
                       cands.append((ver, rt, x["name"], x["udid"]))
-          non_270 = [c for c in cands if c[0] != (27, 0, 0)]
-          pool = non_270 if non_270 else cands
+          if strict_273:
+              cands = [c for c in cands if c[0] == (27, 3, 0)]
+              if not cands:
+                  raise SystemExit("Kargo 3.0 exige un runtime simulateur iOS 27.3 exact ; aucun runtime 27.3 disponible.")
+              pool = cands
+          else:
+              non_270 = [c for c in cands if c[0] != (27, 0, 0)]
+              pool = non_270 if non_270 else cands
           pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")

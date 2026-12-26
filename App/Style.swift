@@ -87,11 +87,9 @@ enum KargoPalette {
             : UIColor.black.withAlphaComponent(0.075)
     })
 
-    /// Palette sobre unifiée : les monogrammes transporteurs restent monochromes et architecturaux.
+    /// Couleur de marque du transporteur : réintroduit une identité visuelle lisible sans perdre le contraste système.
     static func couleurTransporteur(_ carrierId: String, fallback: Color = encre) -> Color {
-        _ = carrierId
-        _ = fallback
-        return encre
+        Transporteur.tous.first(where: { $0.id == carrierId })?.couleur ?? fallback
     }
 
     /// Point sémantique minimaliste pour les statuts qui exigent un signal visuel.
@@ -440,7 +438,8 @@ struct StatutBadge: View {
 enum KargoAnim {
     /// Vrai pendant XCUITest : coupe uniquement les animations en boucle infinie.
     static let estEnTestUI: Bool = ProcessInfo.processInfo.arguments.contains("--ui-testing") || ProcessInfo.processInfo.arguments.contains("--uitest")
-    static func interaction(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28, extraBounce: 0.04) }
+    static func interaction(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.88, blendDuration: 0.12) }
+    static func swipe(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.16) : .spring(response: 0.48, dampingFraction: 0.90, blendDuration: 0.16) }
     static func layout(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86) }
     static func progression(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.50) }
     static func camera(_ reduce: Bool) -> Animation { reduce ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.45) }

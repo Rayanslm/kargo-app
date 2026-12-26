@@ -531,6 +531,7 @@ struct ColisListView: View {
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .frame(height: hauteurHero)
+                    .animation(KargoAnim.swipe(reduceMotion), value: heroSelectedId)
                     .accessibilityIdentifier("hero-carousel")
 
                     // Indicateurs de pagination Apple TV (━ • •) fondus en pied du Hero
@@ -539,12 +540,12 @@ struct ColisListView: View {
                             ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                                 let actif = (heroSelectedId ?? items.first?.id) == item.id
                                 Button {
-                                    withAnimation(KargoAnim.interaction(reduceMotion)) {
+                                    withAnimation(KargoAnim.swipe(reduceMotion)) {
                                         heroSelectedId = item.id
                                     }
                                 } label: {
                                     Capsule()
-                                        .fill(actif ? KargoPalette.encre : KargoPalette.encre.opacity(0.24))
+                                        .fill(actif ? KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.transporteur.couleur) : KargoPalette.encre.opacity(0.24))
                                         .frame(width: actif ? 22 : 6, height: 5.5)
                                         .animation(KargoAnim.interaction(reduceMotion), value: actif)
                                 }
@@ -1584,7 +1585,7 @@ private struct KargoHeroMapPage: View {
     }
 
     private var couleurTrajetHero: Color {
-        colis.statut == .exception ? KargoPalette.carmin : KargoPalette.encre
+        colis.statut == .exception ? KargoPalette.carmin : KargoPalette.couleurTransporteur(colis.transporteurId, fallback: colis.transporteur.couleur)
     }
 
     @ViewBuilder
@@ -1690,20 +1691,27 @@ private struct KargoHeroMapPage: View {
                                 .fill(
                                     RadialGradient(
                                         colors: [
-                                            couleurTrace.opacity(0.42 * opacitePointe),
-                                            couleurTrace.opacity(0.14 * opacitePointe),
+                                            couleurTrace.opacity(0.48 * opacitePointe),
+                                            couleurTrace.opacity(0.16 * opacitePointe),
                                             .clear
                                         ],
                                         center: .center,
-                                        startRadius: 2,
-                                        endRadius: 15
+                                        startRadius: 3,
+                                        endRadius: 23
                                     )
                                 )
-                                .frame(width: 30, height: 30)
+                                .frame(width: 46, height: 46)
                             Circle()
-                                .fill(couleurTrace.opacity(0.95 * opacitePointe))
-                                .frame(width: 8, height: 8)
-                                .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(opacitePointe), lineWidth: 1.6))
+                                .fill(couleurTrace.opacity(0.98 * opacitePointe))
+                                .frame(width: 25, height: 25)
+                                .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 1.8))
+                                .overlay {
+                                    Image(systemName: "shippingbox.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white.opacity(opacitePointe))
+                                }
+                                .shadow(color: couleurTrace.opacity(0.32 * opacitePointe), radius: 7, y: 2)
+                                .scaleEffect(0.94 + 0.06 * pulse)
                         }
                     }
                 }
@@ -1833,10 +1841,15 @@ private struct KargoHeroMapPage: View {
                 ZStack {
                     KargoPalette.fond
                     Circle()
-                        .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.06 : 0.04))
+                        .fill(couleurTrajetHero.opacity(colorScheme == .dark ? 0.20 : 0.13))
+                        .frame(width: 310, height: 310)
+                        .blur(radius: 34)
+                        .offset(y: -76)
+                    Circle()
+                        .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    KargoCarrierMonogram(transporteur: colis.transporteur, taille: 64, estLive: colis.statut == .outForDelivery)
+                    KargoCarrierMonogram(transporteur: colis.transporteur, taille: 64, couleurAccent: couleurTrajetHero, estLive: colis.statut == .outForDelivery)
                         .offset(y: -70)
                 }
                 .allowsHitTesting(false)
