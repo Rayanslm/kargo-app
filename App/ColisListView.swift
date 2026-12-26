@@ -1849,7 +1849,7 @@ private struct KargoHeroMapPage: View {
                         .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    KargoCarrierMonogram(transporteur: colis.transporteur, taille: 64, couleurAccent: couleurTrajetHero, estLive: colis.statut == .outForDelivery)
+                    KargoCarrierMonogram(transporteur: colis.transporteur, couleurAccent: couleurTrajetHero, taille: 64, estLive: colis.statut == .outForDelivery)
                         .offset(y: -70)
                 }
                 .allowsHitTesting(false)

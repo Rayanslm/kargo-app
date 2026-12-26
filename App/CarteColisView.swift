@@ -304,11 +304,10 @@ struct CarteColisView: View {
                     .padding(.vertical, 2)
                     .scrollTargetLayout()
                 }
-                .scrollClipDisabled(true)
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
-                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.horizontal, 16)
                 .animation(KargoAnim.layout(reduceMotion), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     mapSelectionTask?.cancel()
@@ -537,11 +536,12 @@ struct CarteColisView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(estPaysageCompact ? 11 : 15)
-        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: true)
-        .overlay(
-            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .strokeBorder(estActif ? KargoPalette.encre.opacity(0.45) : Color.clear, lineWidth: 1.2)
-        )
+        // Une surface non interactive évite le contour système qui déborde au toucher prolongé.
+        // Le clipping suit exactement le même rayon que le verre et le carrousel garde 16 pt de marge.
+        .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: false)
+        .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
+        .shadow(color: .black.opacity(0.055), radius: 8, y: 3)
+        .contentShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .onTapGesture {
             KargoHaptics.selection()
             if estActif {
