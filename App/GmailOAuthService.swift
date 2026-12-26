@@ -212,7 +212,7 @@ final class GmailOAuthService: NSObject, ASWebAuthenticationPresentationContextP
     func analyserMessages(days: Int = 45) async throws -> (parcels: [GmailParcelDTO], scanned: Int) {
         let token = try await obtenirAccessTokenValide()
         let clampedDays = max(1, min(days, 180))
-        let query = "newer_than:\(clampedDays)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
+        let query = "newer_than:\(clampedDays)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR \"La Poste\" OR laposte OR from:(laposte.fr) OR from:(colissimo.fr) OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
 
         var listComps = URLComponents(string: "\(Self.gmailAPIBase)/messages")!
         listComps.queryItems = [

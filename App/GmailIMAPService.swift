@@ -391,7 +391,7 @@ final class GmailIMAPService {
 
         // SEARCH est un instantané complet de la fenêtre ; les UID non traités restent
         // persistés afin que les limites de 80 en-têtes / 45 corps ne perdent aucun e-mail.
-        let gmQuery = "newer_than:\(days)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
+        let gmQuery = "newer_than:\(days)d (colis OR suivi OR livraison OR livre OR preuve OR expedie OR expedition OR tracking OR shipped OR delivery OR delivered OR proof OR parcel OR shipment OR Chronopost OR Colissimo OR \"La Poste\" OR laposte OR from:(laposte.fr) OR from:(colissimo.fr) OR Mondial OR Vinted OR Amazon OR DPD OR GLS OR UPS OR FedEx OR DHL OR InPost OR Cainiao OR Relais OR Locker OR bpost OR PostNL OR AliExpress OR Shein OR Temu OR Fnac OR Darty OR Zalando OR Boulanger OR Cdiscount)"
         var searchedUIDs: [Int] = []
         var searchSucceeded = false
         do {

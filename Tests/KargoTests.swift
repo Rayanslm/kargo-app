@@ -727,6 +727,34 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(resFnac.count, 1)
         XCTAssertEqual(resFnac[0].title, "Clavier mécanique Keychron K2 Pro")
 
+        // Les notifications Colissimo / La Poste doivent être importées comme colis,
+        // même si le marchand n'est pas précisé dans l'e-mail du transporteur.
+        let resLaPoste = GmailEmailParser.parseMessage(
+            sender: "La Poste <suivi@laposte.fr>",
+            subject: "Votre Colissimo a été pris en charge",
+            bodyText: "Votre colis a été pris en charge par La Poste. Numéro de suivi : 6A12345678901. Suivez votre envoi sur laposte.fr."
+        )
+        XCTAssertEqual(resLaPoste.count, 1)
+        XCTAssertEqual(resLaPoste.first?.tracking_number, "6A12345678901")
+        XCTAssertTrue(["colissimo", "laposte"].contains(resLaPoste.first?.carrier ?? ""))
+
+        let resLaposteLien = GmailEmailParser.parseMessage(
+            sender: "notifications@laposte.fr",
+            subject: "Votre envoi est en route",
+            bodyText: "Consultez le suivi de votre envoi.",
+            htmlBody: "<a href=\"https://www.laposte.fr/outils/suivre-vos-envois?code=6A12345678902\">Suivre mon colis</a>"
+        )
+        XCTAssertEqual(resLaposteLien.count, 1)
+        XCTAssertEqual(resLaposteLien.first?.tracking_number, "6A12345678902")
+
+        // Une newsletter La Poste avec des liens de suivi génériques ne doit pas créer de colis.
+        let resNewsletter = GmailEmailParser.parseMessage(
+            sender: "La Poste <newsletter@info.laposte.fr>",
+            subject: "Découvrez les nouveautés de La Poste",
+            bodyText: "Nos idées cadeaux et nos offres du moment. Retrouvez tous nos services de livraison."
+        )
+        XCTAssertTrue(resNewsletter.isEmpty)
+
         // Les séparateurs CRLF des e-mails et le texte collé doivent aussi conserver
         // la limite de ligne, sans inclure le numéro de suivi dans le nom du produit.
         let texteColle = "De : Fnac <commandes@fnac.com>\r\nObjet : Votre colis est expédié\r\nBonjour,\r\nProduit : Casque Sony WH-1000XM6\r\nNuméro de suivi : 6A55566677788\r\nMerci."
