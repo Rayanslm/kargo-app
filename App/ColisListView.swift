@@ -859,7 +859,9 @@ struct ColisListView: View {
                         Text(c.nom)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .minimumScaleFactor(0.88)
 
                         if liveManager.estEpingle(c) {
                             Image(systemName: "pin.fill")
