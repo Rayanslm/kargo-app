@@ -97,6 +97,8 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build-tests.log
 
       - name: Exécuter KargoTests sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
+        id: ios273-tests
+        continue-on-error: true
         timeout-minutes: 10
         run: |
           set -o pipefail
@@ -209,6 +211,12 @@ jobs:
           path: |
             Kargo.ipa
             source.json
+
+      - name: Bloquer la validation si les tests iOS 27.3 exacts échouent
+        if: steps.ios273-tests.outcome == 'failure'
+        run: |
+          echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : runtime absent ou tests en échec. Aucun GO QA."
+          exit 1
 
   preview-screenshots:
     name: Rendus visuels simulateur Xcode (verify ou demande manuelle)
