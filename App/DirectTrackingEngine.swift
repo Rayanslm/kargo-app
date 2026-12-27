@@ -114,11 +114,12 @@ actor DirectTrackingEngine {
     )
 
     private static let deliveredToPickupPointRx = try? NSRegularExpression(
-        pattern: #"(?<!\w)(?:delivered\s+to\s+(?:the\s+)?(?:parcel\s*shop|locker|parcel\s*locker|pick[\s\-]*up(?:\s+point|\s+location)?|relay|access\s+point|collection\s+point)|livr[eé]e?\s+(?:en|au|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste))(?!\w)"#,
+        pattern: #"(?<!\w)(?:available\s+(?:at|in)\s+(?:the\s+)?(?:parcel\s*shop|locker|pick[\s\-]*up\s+point|collection\s+point)|ready\s+for\s+(?:pick[\s\-]*up|collection)|awaiting\s+pick[\s\-]*up|arrived\s+at\s+(?:the\s+)?(?:pick[\s\-]*up|parcel\s*shop|locker)|delivered\s+to\s+(?:the\s+)?(?:parcel\s*shop|locker|parcel\s*locker|pick[\s\-]*up(?:\s+point|\s+location)?|relay|access\s+point|collection\s+point)|deposited\s+in\s+(?:the\s+)?(?:locker|parcel\s*shop)|livr[eé]e?\s+(?:en|au|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|disponible\s+(?:en|au|dans\s+le|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|mis[e]?\s+[àa]\s+disposition(?:\s+(?:au|en|dans\s+le|à\s+la|a\s+la))?\s*(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|pr[eê]t[e]?\s+[àa]\s+[eê]tre\s+retir[eé]e?|[àa]\s+retirer(?:\s+au\s+(?:relais|point\s+relais|locker))?)(?!\w)"#,
         options: [.caseInsensitive]
     )
+
     private static let outForDeliveryRx = try? NSRegularExpression(
-        pattern: #"(?<!\w)(?:en\s+cours\s+de\s+livraison|mise\s+en\s+livraison|pr[eé]paration\s+de\s+livraison|en\s+livraison|out\s+for\s+delivery|with\s+courier|avec\s+le\s+livreur|dans\s+la\s+tourn[eé]e|d[eé]pos[eé]\s+en\s+consigne|en\s+consigne|consigne|locker|parcel\s*locker|point\s+relais|disponible\s+en\s+relais|disponible\s+en\s+point|relais\s+pickup|bureau\s+de\s+poste|delivered\s+to\s+(?:parcel\s*shop|locker|pick[\s\-]*up|relay)|mis\s+[àa]\s+disposition|pr[eê]t\s+[àa]\s+[eê]tre\s+retir[eé]|ready\s+for\s+pick[\s\-]*up|available\s+for\s+pick[\s\-]*up|awaiting\s+pick[\s\-]*up|arrived\s+at\s+pick[\s\-]*up)(?!\w)"#,
+        pattern: #"(?<!\w)(?:en\s+cours\s+de\s+livraison|mise\s+en\s+livraison|pr[eé]paration\s+de\s+livraison|en\s+livraison|out\s+for\s+delivery|with\s+courier|avec\s+le\s+livreur|dans\s+la\s+tourn[eé]e|courier\s+out\s+for\s+delivery)(?!\w)"#,
         options: [.caseInsensitive]
     )
 
@@ -459,7 +460,7 @@ actor DirectTrackingEngine {
         if matches(pendingDeliveryRx, in: trimmed) { return (.inTransit, 0.55) }
         if matches(exceptionRx, in: trimmed) { return (.exception, 0.55) }
         if matches(handoffRx, in: trimmed) { return (.inTransit, 0.62) }
-        if matches(deliveredToPickupPointRx, in: trimmed) { return (.outForDelivery, 0.88) }
+        if matches(deliveredToPickupPointRx, in: trimmed) { return (.readyForPickup, 0.95) }
         if matches(deliveredRx, in: trimmed) && !matches(negatedDeliveredRx, in: trimmed) {
             return (.delivered, 1.0)
         }
@@ -621,32 +622,28 @@ actor DirectTrackingEngine {
 
         if let live, !live.events.isEmpty {
             let enriched = await enrichEvents(live.events, source: Self.libelleSource(live.source))
-            var currentLoc = ""
-            var lat: Double?
-            var lon: Double?
-            for ev in enriched {
-                if currentLoc.isEmpty && !ev.location.isEmpty {
-                    currentLoc = ev.location
-                }
-                if lat == nil, let eLat = ev.lat, let eLon = ev.lon {
-                    lat = eLat
-                    lon = eLon
-                    if currentLoc.isEmpty { currentLoc = ev.location }
-                }
-            }
+                .sorted { TrackingClient.parseDate($0.date) > TrackingClient.parseDate($1.date) }
+            let dernierBrut = live.events.max {
+                TrackingClient.parseDate($0.date) < TrackingClient.parseDate($1.date)
+            } ?? live.events[0]
+            let statutDernierEvenement = dernierBrut.status
+            let dernierEnrichi = enriched.first
+            let currentLoc = dernierEnrichi?.location ?? dernierBrut.location
+            let lat = dernierEnrichi?.lat
+            let lon = dernierEnrichi?.lon
             let textInfos = Self.extraireInfosLivreurDepuisTexte(
                 ([live.eta ?? ""] + live.events.prefix(3).map { "\($0.title) \($0.description)" }).joined(separator: " ")
             )
             let driverWindow = live.driverWindow ?? textInfos.creneau
             let driverStops = live.driverStopsRemaining ?? textInfos.arrets
-            let driverLiveURL = live.driverLiveURL ?? (live.status == .outForDelivery ? Self.lienSuiviLivreurOfficiel(carrierId: cid, numero: num) : nil)
-            let podPortal = live.podPortalURL ?? (live.status == .delivered ? Self.lienPreuveOfficielle(carrierId: cid, numero: num) : nil)
+            let driverLiveURL = live.driverLiveURL ?? (statutDernierEvenement == .outForDelivery ? Self.lienSuiviLivreurOfficiel(carrierId: cid, numero: num) : nil)
+            let podPortal = live.podPortalURL ?? (statutDernierEvenement == .delivered ? Self.lienPreuveOfficielle(carrierId: cid, numero: num) : nil)
             result = ServerTrackResponse(
                 tracking_number: num,
                 carrier: cid,
                 carrier_name: carrier.nom,
-                status: live.status.rawValue,
-                progress: live.progress,
+                status: statutDernierEvenement.rawValue,
+                progress: statutDernierEvenement.progressionDefaut,
                 eta: live.eta,
                 current_location: currentLoc,
                 latitude: lat,
@@ -1314,7 +1311,7 @@ actor DirectTrackingEngine {
         switch statusHint {
         case "Delivered": mapped = (.delivered, 1.0)
         case "OutForDelivery": mapped = (.outForDelivery, 0.85)
-        case "AvailableForPickup": mapped = (.outForDelivery, 0.88)
+        case "AvailableForPickup": mapped = (.readyForPickup, 0.95)
         case "DeliveryFailure", "Exception": mapped = (.exception, 0.55)
         case "InTransit": mapped = (.inTransit, 0.55)
         case "InfoReceived": mapped = (.ordered, 0.14)
