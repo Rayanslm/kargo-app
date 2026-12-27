@@ -363,6 +363,7 @@ workflows:
             ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$CM_BUILD_DIR/build-tests.log"
           grep -q "TEST BUILD SUCCEEDED" "$CM_BUILD_DIR/build-tests.log"
+          python3 scripts/repair-extension-plist.py "$CM_BUILD_DIR/dd-tests/Build/Products/Debug-iphonesimulator/Kargo.app"
 
           xcrun simctl list devices available -j > "$CM_BUILD_DIR/sim-devices.json"
           SIM_UDID="$(python3 - <<'PY'
@@ -416,6 +417,7 @@ workflows:
             MARKETING_VERSION="$KARGO_VERSION" CURRENT_PROJECT_VERSION="$KARGO_BUILD_NUMBER" \
             build 2>&1 | tee "$CM_BUILD_DIR/build.log"
           grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/build.log"
+          python3 scripts/repair-extension-plist.py "$CM_BUILD_DIR/build/Release-iphoneos/Kargo.app"
           test -x "$CM_BUILD_DIR/build/Release-iphoneos/Kargo.app/Kargo"
       - name: Créer et vérifier l'IPA candidate SideStore
         script: |
