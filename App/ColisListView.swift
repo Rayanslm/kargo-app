@@ -1980,7 +1980,7 @@ private struct KargoHeroMapPage: View {
                                 .font(.system(size: 25, weight: .bold))
                                 .foregroundStyle(couleurTrajetHero)
                                 .padding(9)
-                                .background(KargoPalette.surface, in: Circle())
+                                .background(KargoPalette.surfaceCalme, in: Circle())
                                 .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
                                 .shadow(color: couleurTrajetHero.opacity(0.24), radius: 9, y: 3)
                                 .rotationEffect(.degrees(reduceMotion ? 0 : sin(angle) * 12))
