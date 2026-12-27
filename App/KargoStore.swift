@@ -1043,6 +1043,9 @@ final class KargoStore {
                 colis[i].lieuActuel = dernier.lieu
             }
         }
+        if colis[i].estDisponibleRetrait {
+            colis[i].suiviLivreur = nil
+        }
         if colis[i].statutEffectif == .delivered && colis[i].dateLivraison == nil {
             colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
         }

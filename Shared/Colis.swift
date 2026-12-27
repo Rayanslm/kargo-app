@@ -466,12 +466,13 @@ struct Colis: Identifiable, Codable, Hashable {
         let texte = (dernierEvenement.titre + " " + dernierEvenement.detail)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .lowercased()
-        if texte.contains("disponible en point relais")
-            || texte.contains("disponible au point relais")
-            || texte.contains("mis a disposition en relais")
+        if (texte.contains("disponible") && (texte.contains("relais") || texte.contains("locker") || texte.contains("consigne") || texte.contains("bureau de poste")))
+            || (texte.contains("mis a disposition") && (texte.contains("relais") || texte.contains("consigne")))
             || texte.contains("a retirer")
             || texte.contains("ready for pickup")
-            || texte.contains("available for pickup") {
+            || texte.contains("ready for collection")
+            || texte.contains("available for pickup")
+            || texte.contains("available for collection") {
             return .readyForPickup
         }
         return dernierEvenement.statut

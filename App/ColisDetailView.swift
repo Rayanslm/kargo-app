@@ -525,9 +525,15 @@ struct ColisDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Dernier événement \((c.dateDernierEvenement ?? c.derniereMaj).formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                if let dateEvenement = c.dateDernierEvenement {
+                    Text("Dernier événement \\(dateEvenement.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text("Données consultées \\(c.derniereMaj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
 
             if c.donneesAnciennes {
