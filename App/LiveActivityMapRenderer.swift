@@ -106,26 +106,133 @@ enum LiveActivityMapRenderer {
         variante: KargoLiveActivityMapStore.Variante,
         taille: CGSize
     ) async -> String? {
-        guard let region = region(pour: colis, variante: variante) else { return nil }
+        if let region = region(pour: colis, variante: variante) {
+            let options = MKMapSnapshotter.Options()
+            options.region = region
+            options.size = taille
+            options.scale = echelleCapture
+            options.showsBuildings = true
+            options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
+            let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+            config.pointOfInterestFilter = .excludingAll
+            options.preferredConfiguration = config
 
-        let options = MKMapSnapshotter.Options()
-        options.region = region
-        options.size = taille
-        options.scale = echelleCapture
-        options.showsBuildings = true
-        options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
-        let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        config.pointOfInterestFilter = .excludingAll
-        options.preferredConfiguration = config
+            let snapshotter = MKMapSnapshotter(options: options)
+            do {
+                let snapshot = try await snapshotter.start()
+                let rendered = dessinerParcours(sur: snapshot, pour: colis, taille: taille, compact: variante == .dynamicIsland)
+                if let jpeg = rendered.jpegData(compressionQuality: 0.76),
+                   let fichier = KargoLiveActivityMapStore.sauvegarder(data: jpeg, pour: colis.id.uuidString, variante: variante) {
+                    return fichier
+                }
+            } catch {
+                // Le rendu vectoriel de secours ci-dessous évite une carte grise/vide
+                // lorsque MapKit ne parvient pas à télécharger ses tuiles.
+            }
+        }
 
-        let snapshotter = MKMapSnapshotter(options: options)
-        do {
-            let snapshot = try await snapshotter.start()
-            let rendered = dessinerParcours(sur: snapshot, pour: colis, taille: taille, compact: variante == .dynamicIsland)
-            guard let jpeg = rendered.jpegData(compressionQuality: 0.76) else { return nil }
-            return KargoLiveActivityMapStore.sauvegarder(data: jpeg, pour: colis.id.uuidString, variante: variante)
-        } catch {
-            return nil
+        // Également utilisé lorsqu'aucune coordonnée n'est encore disponible :
+        // la Live Activity ne reçoit jamais une image grise vide.
+        let secours = dessinerCarteSecours(pour: colis, taille: taille, compact: variante == .dynamicIsland)
+        guard let jpeg = secours.jpegData(compressionQuality: 0.82) else { return nil }
+        return KargoLiveActivityMapStore.sauvegarder(data: jpeg, pour: colis.id.uuidString, variante: variante)
+    }
+
+    /// Carte vectorielle locale de secours : indépendante des tuiles réseau MapKit.
+    /// Elle conserve le tracé réel des scans sans inventer de routes routières.
+    private static func dessinerCarteSecours(pour colis: Colis, taille: CGSize, compact: Bool) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = echelleCapture
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: taille, format: format)
+        let palette = couleurTraceSobre(pour: colis)
+        var points = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+        let extras: [CLLocationCoordinate2D?] = [
+            colis.coordonneeActuelle,
+            colis.suiviLivreur?.coordonnee,
+            (colis.statut == .outForDelivery || colis.aUnCodeRetrait || colis.estEnPointRelais)
+                ? colis.coordonneePointRelais : nil
+        ]
+        for extra in extras.compactMap({ $0 }) {
+            if !points.contains(where: {
+                abs($0.latitude - extra.latitude) < 0.0001
+                    && abs($0.longitude - extra.longitude) < 0.0001
+            }) {
+                points.append(extra)
+            }
+        }
+        return renderer.image { context in
+            let cg = context.cgContext
+            let rect = CGRect(origin: .zero, size: taille)
+            cg.setFillColor(UIColor(red: 0.075, green: 0.11, blue: 0.16, alpha: 1).cgColor)
+            cg.fill(rect)
+
+            // Quadrillage cartographique discret et rues schématiques.
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.075).cgColor)
+            cg.setLineWidth(1)
+            let step: CGFloat = compact ? 28 : 34
+            var x: CGFloat = -taille.height
+            while x < taille.width + taille.height {
+                cg.move(to: CGPoint(x: x, y: 0))
+                cg.addLine(to: CGPoint(x: x + taille.height, y: taille.height))
+                x += step
+            }
+            cg.strokePath()
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.10).cgColor)
+            cg.setLineWidth(compact ? 5 : 7)
+            for fraction: CGFloat in [0.28, 0.72] {
+                cg.move(to: CGPoint(x: 0, y: taille.height * fraction))
+                cg.addLine(to: CGPoint(x: taille.width, y: taille.height * (fraction - 0.12)))
+            }
+            cg.strokePath()
+
+            guard points.count >= 2 else {
+                let center = CGPoint(x: taille.width * 0.5, y: taille.height * 0.5)
+                cg.setFillColor(palette.trace.withAlphaComponent(0.22).cgColor)
+                cg.fillEllipse(in: CGRect(x: center.x - 26, y: center.y - 26, width: 52, height: 52))
+                cg.setFillColor(palette.pinFond.cgColor)
+                cg.fillEllipse(in: CGRect(x: center.x - 12, y: center.y - 12, width: 24, height: 24))
+                return
+            }
+
+            let lats = points.map(\.latitude)
+            let lons = points.map(\.longitude)
+            guard let minLat = lats.min(), let maxLat = lats.max(),
+                  let minLon = lons.min(), let maxLon = lons.max() else { return }
+            let pad: CGFloat = compact ? 18 : 24
+            let usable = rect.insetBy(dx: pad, dy: pad)
+            let latSpan = max(maxLat - minLat, 0.0001)
+            let lonSpan = max(maxLon - minLon, 0.0001)
+            func point(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
+                let x = CGFloat((coordinate.longitude - minLon) / lonSpan)
+                let y = CGFloat((coordinate.latitude - minLat) / latSpan)
+                return CGPoint(x: usable.minX + x * usable.width,
+                               y: usable.maxY - y * usable.height)
+            }
+
+            let path = UIBezierPath()
+            for (index, coordinate) in points.enumerated() {
+                let p = point(coordinate)
+                if index == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            palette.trace.withAlphaComponent(0.24).setStroke()
+            path.lineWidth = compact ? 7 : 9
+            path.stroke()
+            palette.trace.setStroke()
+            path.lineWidth = compact ? 2.5 : 3
+            path.stroke()
+
+            let current = colis.suiviLivreur?.coordonnee ?? colis.coordonneeActuelle ?? points.last
+            if let current {
+                let p = point(current)
+                let radius: CGFloat = compact ? 9 : 11
+                cg.setFillColor(palette.trace.withAlphaComponent(0.28).cgColor)
+                cg.fillEllipse(in: CGRect(x: p.x - radius * 2, y: p.y - radius * 2, width: radius * 4, height: radius * 4))
+                cg.setFillColor(palette.pinFond.cgColor)
+                cg.fillEllipse(in: CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2))
+            }
         }
     }
 

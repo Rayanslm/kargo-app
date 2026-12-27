@@ -1526,12 +1526,32 @@ private struct KargoHeroMapPage: View {
     }
 
     private var animerParcours: Bool {
-        estSelectionnee && scenePhase == .active && !reduceMotion && !KargoRuntime.estModeUITest && aPositionReelle
+        // Une route issue d'événements transporteur suffit à animer le tracé :
+        // ne pas bloquer l'animation parce que le dernier scan n'a pas de GPS.
+        estSelectionnee && scenePhase == .active && !reduceMotion
+            && !KargoRuntime.estModeUITest
+            && (aPositionReelle || pointsParcours.count >= 2)
     }
 
     private var regionCarteHero: MKCoordinateRegion {
-        let route = pointsParcours
-        // Priorité à la vue d'ensemble du trajet traversé dès qu'au moins 2 coordonnées existent
+        var route = pointsParcours
+        // Inclure les positions réelles (colis, livreur, relais) dans le cadrage :
+        // elles peuvent être hors de la liste des scans et se retrouver coupées sinon.
+        let pointsImportants: [CLLocationCoordinate2D?] = [
+            colis.coordonneeActuelle,
+            colis.suiviLivreur?.coordonnee,
+            (colis.statut == .outForDelivery || colis.aUnCodeRetrait || colis.estEnPointRelais)
+                ? colis.coordonneePointRelais : nil
+        ]
+        for point in pointsImportants.compactMap({ $0 }) {
+            if !route.contains(where: {
+                abs($0.latitude - point.latitude) < 0.0001
+                    && abs($0.longitude - point.longitude) < 0.0001
+            }) {
+                route.append(point)
+            }
+        }
+        // Vue d'ensemble avec marge généreuse pour le format portrait du 18 Pro Max.
         if route.count >= 2 {
             let lats = route.map(\.latitude)
             let lons = route.map(\.longitude)
@@ -1539,8 +1559,8 @@ private struct KargoHeroMapPage: View {
                let minLon = lons.min(), let maxLon = lons.max() {
                 let rawLat = max(maxLat - minLat, 0.045)
                 let rawLon = max(maxLon - minLon, 0.045)
-                let latDelta = min(rawLat * 2.25, 138)
-                let lonDelta = min(rawLon * 1.65, 270)
+                let latDelta = min(rawLat * 2.65, 150)
+                let lonDelta = min(rawLon * 2.65, 300)
                 return MKCoordinateRegion(
                     center: CLLocationCoordinate2D(
                         latitude: (minLat + maxLat) / 2 - latDelta * 0.19,
@@ -1819,7 +1839,7 @@ private struct KargoHeroMapPage: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-        .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.pickupLat ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)")
+        .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.latitude ?? 0)-\(colis.longitude ?? 0)-\(colis.pickupLat ?? 0)-\(colis.pickupLon ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)-\(colis.suiviLivreur?.longitude ?? 0)")
         .allowsHitTesting(false)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1827,7 +1847,7 @@ private struct KargoHeroMapPage: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
-            if aPositionReelle {
+            if aPositionReelle || pointsParcours.count >= 2 {
                 if KargoRuntime.estModeUITest {
                     KargoHeroMapSnapshotView(
                         colis: colis,
@@ -1838,7 +1858,7 @@ private struct KargoHeroMapPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     let geom = geometrieActive
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animerParcours)) { context in
+                    TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animerParcours)) { context in
                         let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                         let etat = animerParcours
                             ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 8.4)

@@ -114,14 +114,16 @@ struct KargoLiveActivity: Widget {
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(s.nom)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.72)
                                 .truncationMode(.tail)
                             Text("\(s.transporteurNom) · \(s.statutLibelle)")
-                                .font(.caption2.weight(.medium))
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.72)
                                 .truncationMode(.tail)
                         }
                     }
@@ -139,7 +141,7 @@ struct KargoLiveActivity: Widget {
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
                             .truncationMode(.tail)
-                            .frame(maxWidth: 124, alignment: .trailing)
+                            .frame(maxWidth: 104, alignment: .trailing)
                         Text("\(pct) %")
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.66))
@@ -253,9 +255,9 @@ private struct KargoLockScreenLiveView: View {
 
     private var hauteurCarte: CGFloat {
         switch activityFamily {
-        case .medium: return 158
-        case .small: return 112
-        @unknown default: return 152
+        case .medium: return 150
+        case .small: return 96
+        @unknown default: return 144
         }
     }
 
@@ -458,12 +460,12 @@ private struct KargoWatchLiveView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
                 Image(systemName: icone)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(accent)
-                    .frame(width: 27, height: 27)
+                    .frame(width: 24, height: 24)
                     .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.nom)
@@ -471,13 +473,14 @@ private struct KargoWatchLiveView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(state.transporteurNom)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.72)
                 }
                 Spacer(minLength: 3)
                 Text("\(pct)%")
-                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(accent)
             }
 
@@ -486,7 +489,7 @@ private struct KargoWatchLiveView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 76)
+                    .frame(height: 56)
                     .clipped()
                     .overlay(alignment: .bottomLeading) {
                         LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
@@ -508,24 +511,25 @@ private struct KargoWatchLiveView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: 9, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 9)
-                .background(.quaternary.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.vertical, 5)
+                .padding(.horizontal, 7)
+                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
 
             HStack(spacing: 7) {
                 KargoLiveProgressBar(progression: prog, accent: accent)
                 Text(badge)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .minimumScaleFactor(0.7)
+                    .layoutPriority(1)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)

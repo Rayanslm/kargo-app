@@ -152,7 +152,7 @@ jobs:
               # Exclure iOS 27.0 (régression actions/runner-images#15553) dès qu'un runtime 27.x supérieur existe
               non_270 = [c for c in cands if c[0] != (27, 0, 0)]
               pool = non_270 if non_270 else cands
-          pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], "Pro" not in c[2], c[2]))
+          pool.sort(key=lambda c: (-c[0][0], -c[0][1], -c[0][2], c[2] != "iPhone 18 Pro Max", "Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")
           PY
@@ -350,7 +350,7 @@ jobs:
           pool = exact_273 or exact_272
           if not pool:
               raise SystemExit("Aucun runtime simulateur iOS 27.3 ou 27.2 disponible pour les aperçus.")
-          pool.sort(key=lambda c: ("Pro" not in c[2], c[2]))
+          pool.sort(key=lambda c: (c[2] != "iPhone 18 Pro Max", "Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")
           PY
