@@ -220,6 +220,7 @@ struct KargoApp: App {
                         .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {
+                    KargoWatchConnectivityManager.shared.activer()
                     // Migration visuelle : remplacer l'ancien accent monochrome par Océan.
                     // L'utilisateur peut ensuite choisir librement une autre palette dans Réglages.
                     if !accentMigration125 {
