@@ -66,7 +66,7 @@ private enum KargoIntentLoader {
                 return KargoIntentParcelSummary(
                     nom: best.nom,
                     transporteur: best.transporteur.nom,
-                    statut: best.statut.libelle,
+                    statut: best.statutEffectif.libelle,
                     lieu: best.lieuExactAffiche,
                     adresseRelais: best.noteRelais,
                     eta: best.compteAReboursETA,
@@ -110,8 +110,8 @@ private enum KargoIntentLoader {
                 let dA = a.dateLimiteRetrait ?? .distantFuture
                 let dB = b.dateLimiteRetrait ?? .distantFuture
                 if dA != dB { return dA < dB }
-                let pA = (a.estEnPointRelais || a.statut == .outForDelivery) ? 0 : 1
-                let pB = (b.estEnPointRelais || b.statut == .outForDelivery) ? 0 : 1
+                let pA = (a.estEnPointRelais || a.statutEffectif == .outForDelivery) ? 0 : 1
+                let pB = (b.estEnPointRelais || b.statutEffectif == .outForDelivery) ? 0 : 1
                 if pA != pB { return pA < pB }
                 return a.derniereMaj > b.derniereMaj
             }).first,
@@ -186,11 +186,11 @@ private enum KargoIntentLoader {
     }
 
     private static func prioriteProchain(_ c: Colis) -> Int {
-        if c.statut == .outForDelivery && c.aUnCodeRetrait { return 0 }
-        if c.statut == .outForDelivery { return 1 }
+        if c.statutEffectif == .outForDelivery && c.aUnCodeRetrait { return 0 }
+        if c.statutEffectif == .outForDelivery { return 1 }
         if c.aUnCodeRetrait || c.estEnPointRelais { return 2 }
-        if c.statut == .exception { return 3 }
-        if c.statut == .inTransit { return 4 }
+        if c.statutEffectif == .exception { return 3 }
+        if c.statutEffectif == .inTransit { return 4 }
         return 5
     }
 
