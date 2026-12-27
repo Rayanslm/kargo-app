@@ -52,6 +52,7 @@ struct ColisDetailView: View {
     @State private var podImage: UIImage?
     @State private var confirmerSuppression = false
     @State private var confirmerRetrait = false
+    @State private var detailsSecondairesOuverts = false
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -154,30 +155,31 @@ struct ColisDetailView: View {
                 carteHistorique(c)
                 cartePreuvesEtRetours(c)
 
-                // Le reste des informations vient après les éléments essentiels.
-                if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
-                    carteMapKitEnTete(c, coord: coord)
+                // Les informations secondaires restent repliées par défaut.
+                DisclosureGroup(isExpanded: $detailsSecondairesOuverts) {
+                    VStack(spacing: 16) {
+                        if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
+                            carteMapKitEnTete(c, coord: coord)
+                        }
+                        carteStatutBoardingPass(c)
+                        if c.estActif && c.afficheSuiviLivreur && (c.suiviLivreur?.aInfosUtiles == true || c.statutEffectif == .outForDelivery) {
+                            carteSuiviLivreurContenu(c)
+                        }
+                        if c.affichePredictionLivraison { carteIA(c) }
+                        barreActionsRapides(c)
+                        carteNumeroSuivi(c)
+                        if c.estDansFenetreRetractation, let limite = c.dateLimiteRetractation, let jours = c.joursRestantsRetractation {
+                            carteRetractation(c, limite: limite, jours: jours)
+                        }
+                    }
+                    .padding(.top, 10)
+                } label: {
+                    Label("Autres informations", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                carteStatutBoardingPass(c)
-
-                if c.estActif && c.afficheSuiviLivreur && (c.suiviLivreur?.aInfosUtiles == true || c.statutEffectif == .outForDelivery) {
-                    carteSuiviLivreurContenu(c)
-                }
-
-                if c.affichePredictionLivraison {
-                    carteIA(c)
-                }
-
-                // Actions rapides Liquid Glass
-                barreActionsRapides(c)
-
-                // 8. Numéro de suivi
-                carteNumeroSuivi(c)
-
-                // 9. Délai légal de rétractation (14 jours)
-                if c.estDansFenetreRetractation, let limite = c.dateLimiteRetractation, let jours = c.joursRestantsRetractation {
-                    carteRetractation(c, limite: limite, jours: jours)
-                }
+                .padding(16)
+                .background(KargoPalette.surfaceSubtile, in: .rect(cornerRadius: KargoRayon.primaire, style: .continuous))
 
             }
             .padding(.horizontal, 16)
@@ -494,7 +496,11 @@ struct ColisDetailView: View {
             KargoRouteRail(colis: c)
 
             HStack(alignment: .firstTextBaseline) {
-                if let countdown = c.compteAReboursETA {
+                if c.estDisponibleRetrait {
+                    Label("À retirer au point relais", systemImage: "shippingbox.and.arrow.down.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(c.statutEffectif.couleur)
+                } else if let countdown = c.compteAReboursETA {
                     Label(countdown, systemImage: "clock.fill")
                         .font(.subheadline.weight(.bold).monospacedDigit())
                         .foregroundStyle(c.statutEffectif.couleur)
