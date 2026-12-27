@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Publie atomiquement Kargo.ipa et source.json dans la release SideStore latest."""
+import json
+import os
+import sys
+import urllib.parse
+import urllib.request
+
+TOKEN = os.environ.get("GITHUB_TOKEN", "")
+REPO = os.environ.get("REPO_SLUG", "Rayanslm/kargo-app")
+TAG = os.environ.get("RELEASE_TAG", "latest")
+VERSION = os.environ["KARGO_VERSION"]
+BUILD = os.environ["KARGO_BUILD"]
+COMMIT = os.environ.get("CM_COMMIT", "")
+BRANCH = os.environ.get("CM_BRANCH", "")
+BUILD_ID = os.environ.get("CM_BUILD_ID", os.environ.get("BUILD_NUMBER", "codemagic"))
+if not TOKEN:
+    raise SystemExit("GITHUB_TOKEN absent : vérifier le groupe Codemagic kargo_release.")
+if BRANCH != "feat/kargo-3.0-ios27.3":
+    raise SystemExit(f"Publication refusée depuis la branche inattendue : {BRANCH!r}")
+if len(COMMIT) != 40:
+    raise SystemExit(f"SHA de compilation Codemagic invalide : {COMMIT!r}")
+for path in ("Kargo.ipa", "source.json"):
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        raise SystemExit(f"Fichier de publication absent ou vide : {path}")
+
+with open("source.json", encoding="utf-8") as f:
+    source = json.load(f)
+entry = source["apps"][0]["versions"][0]
+if entry["version"] != VERSION or str(entry["buildVersion"]) != str(BUILD):
+    raise SystemExit("Le manifeste ne correspond pas à la version/build de l'IPA.")
+if entry["size"] != os.path.getsize("Kargo.ipa"):
+    raise SystemExit("La taille du manifeste ne correspond pas à Kargo.ipa.")
+if entry["downloadURL"] != f"https://github.com/{REPO}/releases/download/{TAG}/Kargo.ipa":
+    raise SystemExit("URL de téléchargement SideStore inattendue.")
+
+headers = {
+    "Authorization": f"Bearer {TOKEN}",
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "kargo-codemagic-publisher",
+}
+base = f"https://api.github.com/repos/{REPO}"
+
+def api(url, method="GET", payload=None, content_type=None):
+    h = dict(headers)
+    data = payload
+    if isinstance(payload, (dict, list)):
+        data = json.dumps(payload).encode()
+        h["Content-Type"] = "application/json"
+    elif content_type:
+        h["Content-Type"] = content_type
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    with urllib.request.urlopen(req, timeout=300) as response:
+        raw = response.read()
+        return json.loads(raw.decode()) if raw else {}
+
+release = api(f"{base}/releases/tags/{TAG}")
+assets = {a["name"]: a for a in release.get("assets", [])}
+if not {"Kargo.ipa", "source.json"}.issubset(assets):
+    raise SystemExit("La release latest ne contient pas déjà Kargo.ipa et source.json : arrêt sans publication.")
+old_source_url = assets["source.json"]["browser_download_url"]
+with urllib.request.urlopen(old_source_url, timeout=60) as response:
+    old_source = json.loads(response.read().decode())
+old = old_source["apps"][0]["versions"][0]
+def version_tuple(value):
+    return tuple(int(part) for part in str(value).split("."))
+if version_tuple(VERSION) <= version_tuple(old["version"]):
+    raise SystemExit(f"Version non supérieure à la version SideStore actuelle ({old['version']}).")
+if int(BUILD) <= int(old["buildVersion"]):
+    raise SystemExit(f"Build non supérieur au build SideStore actuel ({old['buildVersion']}).")
+
+upload_base = release["upload_url"].split("{")[0]
+suffix = "".join(c for c in BUILD_ID if c.isalnum() or c in "-_")[:64]
+names = [("Kargo.ipa", "application/octet-stream"), ("source.json", "application/json")]
+uploaded = {}
+renamed_old = []
+renamed_new = []
+try:
+    # Upload both candidates before changing either live asset.
+    for name, mime in names:
+        with open(name, "rb") as f:
+            blob = f.read()
+        candidate = f"{name}.candidate-{suffix}"
+        result = api(f"{upload_base}?name={urllib.parse.quote(candidate)}", "POST", blob, mime)
+        if result.get("size") != len(blob):
+            raise RuntimeError(f"Taille d'asset incorrecte après upload : {name}")
+        uploaded[name] = result["id"]
+
+    # Swap names only after both candidate uploads have been verified.
+    for name, _ in names:
+        api(f"{base}/releases/assets/{assets[name]['id']}", "PATCH",
+            {"name": f"{name}.previous-{suffix}"})
+        renamed_old.append(name)
+        api(f"{base}/releases/assets/{uploaded[name]}", "PATCH", {"name": name})
+        renamed_new.append(name)
+
+    api(f"{base}/releases/{release['id']}", "PATCH", {
+        "name": "Kargo 3.0 — dernière version SideStore",
+        "body": (
+            f"Kargo {VERSION} (build {BUILD}) — branche {BRANCH}, commit {COMMIT}. "
+            "Compilation iOS 27.3 sur Codemagic. IPA et manifeste SideStore vérifiés."
+        ),
+        "draft": False,
+        "prerelease": False,
+        "make_latest": "true",
+    })
+    # Move the tag to the exact source commit used for this IPA.
+    api(f"{base}/git/refs/tags/{TAG}", "PATCH", {"sha": COMMIT, "force": True})
+except Exception:
+    # Restore the prior live names if any stage of the swap failed.
+    for name in reversed(renamed_new):
+        try:
+            api(f"{base}/releases/assets/{uploaded[name]}", "PATCH",
+                {"name": f"{name}.failed-{suffix}"})
+        except Exception:
+            pass
+    for name in reversed(renamed_old):
+        try:
+            api(f"{base}/releases/assets/{assets[name]['id']}", "PATCH", {"name": name})
+        except Exception:
+            pass
+    raise
+
+print(f"PUBLICATION OK : Kargo {VERSION} (build {BUILD}), commit {COMMIT}")
+print(f"IPA : https://github.com/{REPO}/releases/download/{TAG}/Kargo.ipa")
+print(f"Source : https://github.com/{REPO}/releases/download/{TAG}/source.json")
