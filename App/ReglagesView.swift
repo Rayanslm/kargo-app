@@ -113,7 +113,7 @@ struct ReglagesView: View {
                                     let ok = await NotificationsManager.shared.demanderAutorisation()
                                     if !ok {
                                         notifsActives = false
-                                        testNotifMessage = "Autorise les notifications dans Réglages iOS › Kargo."
+                                        store.afficherBandeau("Autorise les notifications dans Réglages iOS › Kargo.")
                                     }
                                 }
                             }
