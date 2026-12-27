@@ -297,3 +297,64 @@ workflows:
       - Kargo.ipa
       - source.json
       - unit-tests.log
+
+  kargo-3-ios:
+    name: Kargo 3.0 — compilation iOS et IPA candidate
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: '27.3'
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: feat/kargo-3.0-ios27.3
+          include: true
+          source: true
+      cancel_previous_builds: false
+    scripts:
+      - name: Vérifier Xcode et générer le projet
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodegen generate
+      - name: Compiler KargoTests
+        script: |
+          set -euo pipefail
+          xcodebuild build-for-testing \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$CM_BUILD_DIR/dd-tests" \
+            ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$CM_BUILD_DIR/build-tests.log"
+      - name: Compiler Kargo Release
+        script: |
+          set -euo pipefail
+          KARGO_BUILD_NUMBER=$((3000 + BUILD_NUMBER))
+          KARGO_VERSION="3.0.$KARGO_BUILD_NUMBER"
+          xcodebuild -project Kargo.xcodeproj -target Kargo \
+            -configuration Release \
+            SYMROOT="$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$KARGO_VERSION" CURRENT_PROJECT_VERSION="$KARGO_BUILD_NUMBER" \
+            build 2>&1 | tee "$CM_BUILD_DIR/build.log"
+          test -x "$CM_BUILD_DIR/build/Release-iphoneos/Kargo.app/Kargo"
+      - name: Créer et vérifier l'IPA candidate SideStore
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -x Payload/Kargo.app/Kargo
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist
+    artifacts:
+      - Kargo.ipa
+      - build.log
+      - build-tests.log
+      - build/Release-iphoneos/Kargo.app/**
