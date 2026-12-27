@@ -143,7 +143,7 @@ workflows:
             2>&1 | tee unit-tests.log
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
           "$KARGO_PYTHON" - <<'PY'
-          import re
+          import os, re
           log = open('unit-tests.log', encoding='utf-8', errors='replace').read()
           passed = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' passed", log)
           skipped = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' skipped", log)
@@ -366,8 +366,8 @@ workflows:
 
           xcrun simctl list devices available -j > "$CM_BUILD_DIR/sim-devices.json"
           SIM_UDID="$(python3 - <<'PY'
-          import json, re
-          data = json.load(open("sim-devices.json", encoding="utf-8"))
+          import json, os, re
+          data = json.load(open(os.path.join(os.environ["CM_BUILD_DIR"], "sim-devices.json"), encoding="utf-8"))
           candidates = []
           for runtime, devices in data.get("devices", {}).items():
               match = re.search(r"iOS-(\d+)-(\d+)", runtime)
@@ -393,9 +393,9 @@ workflows:
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" "$CM_BUILD_DIR/unit-tests.log"
           python3 - <<'PY'
           import re
-          log = open("unit-tests.log", encoding="utf-8", errors="replace").read()
-          passed = re.findall(r"Test Case '-\[KargoTests\\.[^\]]+\]' passed", log)
-          skipped = re.findall(r"Test Case '-\[KargoTests\\.[^\]]+\]' skipped", log)
+          log = open(os.path.join(os.environ["CM_BUILD_DIR"], "unit-tests.log"), encoding="utf-8", errors="replace").read()
+          passed = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' passed", log)
+          skipped = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' skipped", log)
           if not passed or skipped:
               raise SystemExit(f"KargoTests incomplets : {len(passed)} réussis, {len(skipped)} ignorés")
           print(f"KargoTests : {len(passed)} tests réussis, aucun ignoré")
