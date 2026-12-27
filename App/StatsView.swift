@@ -97,20 +97,28 @@ struct StatsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        ZStack {
-                            Circle()
-                                .stroke(Color.primary.opacity(0.08), lineWidth: 7)
-                            Circle()
-                                .trim(from: 0, to: tauxLivraison == 0 ? 0.0 : min(max(Double(tauxLivraison) / 100.0, 0.04), 1.0))
-                                .stroke(
-                                    KargoPalette.encre,
-                                    style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                                )
-                                .rotationEffect(.degrees(-90))
-                            Text("\(tauxLivraison)%")
-                                .font(.system(.caption, design: .rounded, weight: .bold).monospacedDigit())
+                        VStack(spacing: 3) {
+                            ZStack {
+                                Circle()
+                                    .stroke(Color.primary.opacity(0.08), lineWidth: 7)
+                                Circle()
+                                    .trim(from: 0, to: tauxLivraison == 0 ? 0.0 : min(max(Double(tauxLivraison) / 100.0, 0.04), 1.0))
+                                    .stroke(
+                                        KargoPalette.encre,
+                                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                                    )
+                                    .rotationEffect(.degrees(-90))
+                                Text("\(tauxLivraison)%")
+                                    .font(.system(.caption, design: .rounded, weight: .bold).monospacedDigit())
+                            }
+                            .frame(width: 56, height: 56)
+                            Text(tauxLivraison == 0 ? "Aucun livré" : "Livrés")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                        .frame(width: 56, height: 56)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(tauxLivraison) pour cent de colis livrés")
                     }
                     .padding(18)
                     .kargoHeroCard(tint: Color.accentColor, cornerRadius: KargoRayon.primaire)

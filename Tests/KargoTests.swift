@@ -138,6 +138,43 @@ final class KargoTests: XCTestCase {
         XCTAssertFalse(colisPhoto.donneesAnciennes)
     }
 
+    func testStatutRetourEtChampsOptionnelsSontRetrocompatibles() throws {
+        let json = """
+        {
+          "id": "33333333-3333-3333-3333-333333333333",
+          "nom": "Retour veste",
+          "numeroSuivi": "6A12345678901",
+          "transporteurId": "colissimo",
+          "marchand": "Boutique",
+          "statut": "in_transit",
+          "progression": 0.5,
+          "etapes": [],
+          "dateAjout": 750000000,
+          "derniereMaj": 750000000,
+          "archive": false,
+          "estDemo": false,
+          "estRetour": true
+        }
+        """.data(using: .utf8)!
+        let ancienRetour = try JSONDecoder().decode(Colis.self, from: json)
+        XCTAssertEqual(ancienRetour.statutRetour, .aPreparer)
+        XCTAssertNil(ancienRetour.dateLimiteRenvoi)
+        XCTAssertNil(ancienRetour.dateEnvoiRetour)
+        XCTAssertNil(ancienRetour.dateRemboursement)
+
+        var suivi = ancienRetour
+        suivi.statutRetour = .remboursementEnAttente
+        suivi.dateLimiteRenvoi = Date(timeIntervalSince1970: 1_800_000_000)
+        suivi.dateEnvoiRetour = Date(timeIntervalSince1970: 1_800_000_100)
+        suivi.dateRemboursement = nil
+        let encode = try JSONEncoder().encode(suivi)
+        let decode = try JSONDecoder().decode(Colis.self, from: encode)
+        XCTAssertEqual(decode.statutRetour, .remboursementEnAttente)
+        XCTAssertEqual(decode.dateLimiteRenvoi, suivi.dateLimiteRenvoi)
+        XCTAssertEqual(decode.dateEnvoiRetour, suivi.dateEnvoiRetour)
+        XCTAssertNil(decode.dateRemboursement)
+    }
+
     func testMasquagePinParDefautActive() {
         let key = KargoReglagesPartages.masquerPinVerrouilleKey
         let prev = UserDefaults.standard.object(forKey: key)

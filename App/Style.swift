@@ -347,10 +347,10 @@ struct KargoCarrierMonogram: View {
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
                     .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
 
-                Text(initiales)
-                    .font(.system(size: taille * 0.36, weight: .bold, design: .rounded))
-                    .foregroundStyle(KargoPalette.encre)
-                    .tracking(-0.3)
+                Image(systemName: transporteur.symbole)
+                    .font(.system(size: taille * 0.38, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(couleur)
             }
             .frame(width: taille, height: taille)
 

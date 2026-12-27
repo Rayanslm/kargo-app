@@ -58,7 +58,8 @@ final class NotificationsManager {
         let identifier = "kargo-stalled-\(colis.id.uuidString)"
         centre.removePendingNotificationRequests(withIdentifiers: [identifier])
         let active = UserDefaults.standard.object(forKey: "kargo_alertes_blocage_v1") as? Bool ?? true
-        guard active, !colis.archive, !colis.estDemo, colis.estActif, !colis.estDisponibleRetrait else { return }
+        let notificationsActives = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        guard active, notificationsActives, !colis.archive, !colis.estDemo, colis.estActif, !colis.estDisponibleRetrait else { return }
         let dernierMouvement = colis.dernierEvenement?.date ?? colis.derniereMaj
         let echeance = dernierMouvement.addingTimeInterval(72 * 3600)
         let token = String(Int(dernierMouvement.timeIntervalSince1970))
