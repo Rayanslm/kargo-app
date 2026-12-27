@@ -114,13 +114,13 @@ struct CarteColisView: View {
                                             .blur(radius: 1.5)
                                     }
                                     Circle()
-                                        .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
+                                        .fill(c.statutEffectif.couleur)
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
+                                        .foregroundStyle(.white)
                                 }
                                 .overlay(alignment: .topTrailing) {
                                     if cluster.count > 1 {

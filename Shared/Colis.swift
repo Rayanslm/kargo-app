@@ -96,7 +96,7 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     }
 }
 
-enum StatutRetour: String, Codable, CaseIterable, Identifiable {
+enum StatutRetour: String, Codable, CaseIterable, Identifiable, Hashable {
     case aPreparer
     case expedie
     case recu
