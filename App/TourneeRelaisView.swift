@@ -15,10 +15,11 @@ struct TourneeRelaisView: View {
             }
             return "sans-adresse"
         }
-        return grouped.map { key, values in
-            (id: key, colis: values.sorted {
+        return grouped.map { entry in
+            let values = entry.value.sorted {
                 ($0.dateLimiteRetrait ?? .distantFuture) < ($1.dateLimiteRetrait ?? .distantFuture)
-            })
+            }
+            return (id: entry.key, colis: values)
         }.sorted { $0.id < $1.id }
     }
 
@@ -37,7 +38,7 @@ struct TourneeRelaisView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(groupes.enumerated()), id: \.element.id) { index, groupe in
+                    ForEach(groupes, id: \.id) { groupe in
                         Section {
                             ForEach(groupe.colis) { colis in
                                 VStack(alignment: .leading, spacing: 5) {
@@ -77,7 +78,7 @@ struct TourneeRelaisView: View {
                                     .foregroundStyle(.secondary)
                             }
                         } header: {
-                            Text("Étape \(index + 1) · \(groupe.colis.first?.noteRelais ?? "Point relais")")
+                            Text(groupe.colis.first?.noteRelais ?? "Point relais")
                         }
                     }
                 }
