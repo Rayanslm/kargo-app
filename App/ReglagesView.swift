@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import AppIntents
+import LocalAuthentication
 
 struct ReglagesView: View {
     @Environment(KargoStore.self) private var store
@@ -10,6 +11,7 @@ struct ReglagesView: View {
     @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
+    @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
 
     @State private var liveManager = LiveActivityManager.shared
 
@@ -74,6 +76,26 @@ struct ReglagesView: View {
                                 Text(acc.nom)
                             }
                             .tag(acc.rawValue)
+                        }
+                    }
+                }
+
+                Section("Confidentialité") {
+                    Toggle(isOn: $verrouillageFaceID) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Verrouiller Kargo avec Face ID")
+                            Text("Face ID ou code iPhone à chaque retour dans l’application")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: verrouillageFaceID) { _, active in
+                        guard active else { return }
+                        let contexte = LAContext()
+                        var erreur: NSError?
+                        if !contexte.canEvaluatePolicy(.deviceOwnerAuthentication, error: &erreur) {
+                            verrouillageFaceID = false
+                            store.afficherBandeau("Configure Face ID ou un code iPhone avant d’activer le verrouillage Kargo.")
                         }
                     }
                 }

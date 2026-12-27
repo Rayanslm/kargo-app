@@ -55,6 +55,7 @@ targets:
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.rayanslm.kargo.refresh]
         NSLocalNetworkUsageDescription: Kargo utilise le réseau local uniquement si tu actives le serveur personnel hérité.
+        NSFaceIDUsageDescription: Kargo utilise Face ID ou le code de l’iPhone pour protéger l’accès à tes colis.
         NSCameraUsageDescription: Kargo utilise la caméra pour scanner les codes-barres et QR codes de tes colis.
         NSLocationWhenInUseUsageDescription: Kargo affiche ta position sur la carte interactive à côté de tes colis et points relais.
         NSCalendarsWriteOnlyAccessUsageDescription: Kargo ajoute la date de livraison estimée de tes colis à ton calendrier Apple.

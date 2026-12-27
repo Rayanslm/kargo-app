@@ -57,6 +57,8 @@ struct ColisListView: View {
     @State private var gmailCandidats: [GmailParcelDTO] = []
     @State private var gmailScanned = 0
     @State private var afficherApercuGmail = false
+    @State private var gmailErreur: String?
+    @State private var afficherAlerteGmail = false
 
     private var animKargo: Animation? {
         reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.84)
@@ -216,11 +218,11 @@ struct ColisListView: View {
                 }
             }
         }
-        .sheet(isPresented: $afficherAjout) {
+        .sheet(isPresented: $afficherAjout, onDismiss: {
+            champRechercheActif = false
+            numeroPreRempliAjout = ""
+        }) {
             AjouterColisView(numeroInitial: numeroPreRempliAjout)
-        }
-        .onChange(of: afficherAjout) { _, ouvert in
-            if !ouvert { numeroPreRempliAjout = "" }
         }
         .task {
             await detecterPressePapiersSilencieusement()
@@ -235,6 +237,12 @@ struct ColisListView: View {
         }
         .sheet(item: $colisGuichet) { c in
             GuichetPassView(colis: c)
+        }
+        .alert("Synchronisation Gmail impossible", isPresented: $afficherAlerteGmail) {
+            Button("Réessayer") { Task { await lancerApercuGmail() } }
+            Button("Fermer", role: .cancel) {}
+        } message: {
+            Text(gmailErreur ?? "La connexion Gmail n’a pas abouti.")
         }
         .onChange(of: colisHero.map(\.id), initial: true) { _, ids in
             if ids.isEmpty {
@@ -378,11 +386,11 @@ struct ColisListView: View {
                             if store.enSyncGmail {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: "envelope")
+                                Image(systemName: gmailErreur == nil ? "envelope" : "exclamationmark.envelope.fill")
                                     .font(.system(size: 15, weight: .medium))
                             }
                         }
-                        .foregroundStyle(KargoPalette.encre)
+                        .foregroundStyle(gmailErreur == nil ? KargoPalette.encre : KargoPalette.ambre)
                         .frame(width: 38, height: 38)
                         .contentShape(.circle)
                     }
@@ -1085,6 +1093,8 @@ struct ColisListView: View {
     // MARK: - Gmail & Pastille état moteur / serveur
 
     private func lancerApercuGmail() async {
+        guard !store.enSyncGmail else { return }
+        gmailErreur = nil
         do {
             let scan = try await store.analyserGmail(days: 45)
             gmailCandidats = scan.parcels
@@ -1092,7 +1102,8 @@ struct ColisListView: View {
             afficherApercuGmail = true
         } catch {
             KargoHaptics.error()
-            store.afficherBandeau(error.localizedDescription)
+            gmailErreur = error.localizedDescription
+            afficherAlerteGmail = true
         }
     }
 

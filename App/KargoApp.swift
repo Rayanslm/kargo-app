@@ -2,6 +2,7 @@ import SwiftUI
 import UserNotifications
 import BackgroundTasks
 import AppIntents
+import LocalAuthentication
 
 extension Notification.Name {
     static let kargoOpenParcel = Notification.Name("kargoOpenParcel")
@@ -125,7 +126,10 @@ struct KargoApp: App {
     @AppStorage("kargo_accent_migration_color_refresh_v1") private var accentMigration125 = false
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
+    @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
     @State private var afficherOnboarding = false
+    @State private var appVerrouille = UserDefaults.standard.bool(forKey: "kargo_app_lock_face_id_v1")
+    @State private var authentificationEnCours = false
 
     private var accent: KargoAccent {
         KargoAccent(rawValue: accentRaw) ?? .ocean
@@ -148,6 +152,54 @@ struct KargoApp: App {
         return apparence.colorScheme
     }
 
+    private func authentifierFaceID() {
+        guard verrouillageFaceID else { appVerrouille = false; return }
+        let contexte = LAContext()
+        var erreur: NSError?
+        guard contexte.canEvaluatePolicy(.deviceOwnerAuthentication, error: &erreur) else {
+            appVerrouille = true
+            return
+        }
+        authentificationEnCours = true
+        Task { @MainActor in
+            do {
+                let valide = try await contexte.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Déverrouiller Kargo pour accéder à tes colis.")
+                appVerrouille = !valide
+            } catch {
+                appVerrouille = true
+            }
+            authentificationEnCours = false
+        }
+    }
+
+    private var ecranVerrouillage: some View {
+        ZStack {
+            KargoGlassBackground().ignoresSafeArea()
+            VStack(spacing: 18) {
+                Image(systemName: "faceid")
+                    .font(.system(size: 54, weight: .light))
+                    .foregroundStyle(Color.accentColor)
+                Text("Kargo est verrouillé")
+                    .font(.title2.weight(.bold))
+                Text("Authentifie-toi avec Face ID ou le code de ton iPhone pour consulter tes colis.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
+                Button { authentifierFaceID() } label: {
+                    if authentificationEnCours { ProgressView().frame(maxWidth: .infinity) }
+                    else { Label("Déverrouiller", systemImage: "lock.open.fill").frame(maxWidth: .infinity) }
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(authentificationEnCours)
+                .frame(maxWidth: 260)
+            }
+            .padding(28)
+        }
+        .transition(.opacity)
+    }
+
     static func planifierRefreshArrierePlan() {
         let request = BGAppRefreshTaskRequest(identifier: refreshTaskIdentifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
@@ -156,9 +208,12 @@ struct KargoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RacineView()
-                .environment(store)
-                .preferredColorScheme(colorSchemeEffectif)
+            ZStack {
+                RacineView()
+                    .environment(store)
+                    .preferredColorScheme(colorSchemeEffectif)
+                if appVerrouille { ecranVerrouillage.zIndex(10) }
+            }
                 .fullScreenCover(isPresented: $afficherOnboarding) {
                     OnboardingView()
                         .tint(KargoPalette.bleuApple)
@@ -173,6 +228,7 @@ struct KargoApp: App {
                         }
                         accentMigration125 = true
                     }
+                    if verrouillageFaceID { authentifierFaceID() }
                     KargoShortcutsProvider.updateAppShortcutParameters()
                     if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {
                         afficherOnboarding = true
@@ -213,9 +269,11 @@ struct KargoApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
+                        if verrouillageFaceID { appVerrouille = true }
                         store.flusherSauvegarde()
                         Self.planifierRefreshArrierePlan()
                     } else if phase == .active {
+                        if verrouillageFaceID && appVerrouille { authentifierFaceID() }
                         LiveActivityManager.shared.rafraichirEtat()
                         Task {
                             await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)

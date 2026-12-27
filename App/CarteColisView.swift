@@ -27,6 +27,7 @@ struct CarteColisView: View {
     @State private var selectionCarteId: UUID?
     @State private var mapSelectionTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
+    @State private var afficherTournee = false
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
     @Namespace private var selectionCarteScope
@@ -174,6 +175,7 @@ struct CarteColisView: View {
                     if !geolocalises.isEmpty {
                         GlassEffectContainer(spacing: 8) {
                             VStack(spacing: 8) {
+                                boutonCluster("list.bullet.rectangle.portrait", label: "Mode Tournée") { afficherTournee = true }
                                 if let sel = colisSelectionne, selectionId != nil {
                                     boutonCluster("scope", label: "Centrer précisément") { centrerPrecisement(sel) }
                                 }
@@ -198,6 +200,9 @@ struct CarteColisView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ouvrirDetailId) { id in
                 ColisDetailView(colisId: id)
+            }
+            .sheet(isPresented: $afficherTournee) {
+                TourneeRelaisView()
             }
             .onDisappear {
                 mapSelectionTask?.cancel()
