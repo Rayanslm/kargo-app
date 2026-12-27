@@ -2,9 +2,8 @@
 """Publie atomiquement Kargo.ipa et source.json dans la release SideStore latest."""
 import json
 import os
-import sys
+import subprocess
 import urllib.parse
-import urllib.request
 
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 REPO = os.environ.get("REPO_SLUG", "Rayanslm/kargo-app")
@@ -42,26 +41,39 @@ headers = {
 }
 base = f"https://api.github.com/repos/{REPO}"
 
-def api(url, method="GET", payload=None, content_type=None):
-    h = dict(headers)
-    data = payload
+def request_bytes(url, method="GET", payload=None, content_type=None, extra_headers=None):
+    command = ["curl", "--fail", "--silent", "--show-error", "--location",
+               "--max-time", "300", "--request", method, url]
+    for key, value in headers.items():
+        command.extend(["--header", f"{key}: {value}"])
+    if extra_headers:
+        for key, value in extra_headers.items():
+            command.extend(["--header", f"{key}: {value}"])
+    body = payload
     if isinstance(payload, (dict, list)):
-        data = json.dumps(payload).encode()
-        h["Content-Type"] = "application/json"
+        body = json.dumps(payload).encode()
+        command.extend(["--header", "Content-Type: application/json"])
     elif content_type:
-        h["Content-Type"] = content_type
-    req = urllib.request.Request(url, data=data, headers=h, method=method)
-    with urllib.request.urlopen(req, timeout=300) as response:
-        raw = response.read()
-        return json.loads(raw.decode()) if raw else {}
+        command.extend(["--header", f"Content-Type: {content_type}"])
+    if body is not None:
+        command.extend(["--data-binary", "@-"])
+    result = subprocess.run(command, input=body, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        detail = result.stderr.decode(errors="replace").strip()
+        raise RuntimeError(f"GitHub API request failed ({result.returncode}): {detail}")
+    return result.stdout
+
+def api(url, method="GET", payload=None, content_type=None):
+    raw = request_bytes(url, method, payload, content_type)
+    return json.loads(raw.decode()) if raw else {}
 
 release = api(f"{base}/releases/tags/{TAG}")
 assets = {a["name"]: a for a in release.get("assets", [])}
 if not {"Kargo.ipa", "source.json"}.issubset(assets):
     raise SystemExit("La release latest ne contient pas déjà Kargo.ipa et source.json : arrêt sans publication.")
 old_source_url = assets["source.json"]["browser_download_url"]
-with urllib.request.urlopen(old_source_url, timeout=60) as response:
-    old_source = json.loads(response.read().decode())
+old_source = json.loads(request_bytes(old_source_url).decode())
 old = old_source["apps"][0]["versions"][0]
 def version_tuple(value):
     return tuple(int(part) for part in str(value).split("."))
