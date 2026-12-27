@@ -41,13 +41,14 @@ headers = {
 }
 base = f"https://api.github.com/repos/{REPO}"
 
-def request_bytes(url, method="GET", payload=None, content_type=None, extra_headers=None):
+def request_bytes(url, method="GET", payload=None, content_type=None, extra_headers=None, authenticated=True):
     command = ["curl", "--silent", "--show-error", "--location",
                "--proto-redir", "=https", "--max-time", "300",
-               "--write-out", "\n__KARGO_HTTP_STATUS__:%{http_code}",
+               "--write-out", "__KARGO_HTTP_STATUS__%{http_code}",
                "--request", method, url]
     for key, value in headers.items():
-        command.extend(["--header", f"{key}: {value}"])
+        if authenticated or key.lower() != "authorization":
+            command.extend(["--header", f"{key}: {value}"])
     if extra_headers:
         for key, value in extra_headers.items():
             command.extend(["--header", f"{key}: {value}"])
@@ -64,9 +65,11 @@ def request_bytes(url, method="GET", payload=None, content_type=None, extra_head
     if result.returncode:
         detail = result.stderr.decode(errors="replace").strip()
         raise RuntimeError(f"curl transport failed ({result.returncode}): {detail}")
-    marker = b"\n__KARGO_HTTP_STATUS__:"
+    marker = b"__KARGO_HTTP_STATUS__"
     if marker not in result.stdout:
-        raise RuntimeError("Réponse GitHub sans code HTTP exploitable.")
+        tail = result.stdout[-500:].decode(errors="replace")
+        detail = result.stderr.decode(errors="replace").strip()
+        raise RuntimeError(f"Réponse HTTP absente ou incomplète (curl={result.returncode}) ; sortie={tail!r} ; stderr={detail!r}")
     response_body, status_raw = result.stdout.rsplit(marker, 1)
     try:
         status = int(status_raw.strip())
@@ -94,7 +97,7 @@ assets = {a["name"]: a for a in release.get("assets", [])}
 if not {"Kargo.ipa", "source.json"}.issubset(assets):
     raise SystemExit("La release latest ne contient pas déjà Kargo.ipa et source.json : arrêt sans publication.")
 old_source_url = assets["source.json"]["browser_download_url"]
-old_source = json.loads(request_bytes(old_source_url).decode())
+old_source = json.loads(request_bytes(old_source_url, authenticated=False).decode())
 old_app = old_source["apps"][0]
 old_versions = old_app.get("versions")
 if isinstance(old_versions, list) and old_versions:
