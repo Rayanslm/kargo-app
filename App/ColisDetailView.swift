@@ -106,7 +106,7 @@ struct ColisDetailView: View {
 
     private func texteReclamation(_ c: Colis) -> String {
         let date = (c.dateDernierEvenement ?? c.derniereMaj)
-            .formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).dateTime.day().month(.wide).year().hour().minute())
+            .formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide).year().hour().minute())
         let evenement = c.dernierEvenement?.titre ?? c.statutEffectif.libelle
         var lignes = [
             "Bonjour,",
