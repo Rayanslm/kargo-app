@@ -30,7 +30,7 @@ struct KargoLiveActivity: Widget {
         case .exception: return Color(uiColor: .systemRed)
         case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
         default:
-            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color.white
+            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color(uiColor: .systemBlue)
         }
     }
 
@@ -39,7 +39,7 @@ struct KargoLiveActivity: Widget {
         case .exception: return Color(uiColor: .systemRed)
         case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
         default:
-            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color.white.opacity(0.42)
+            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color(uiColor: .systemBlue).opacity(0.42)
         }
     }
 
@@ -86,7 +86,7 @@ struct KargoLiveActivity: Widget {
             )
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .activityBackgroundTint(Color(uiColor: .secondarySystemGroupedBackground))
-            .activitySystemActionForegroundColor(.white)
+            .activitySystemActionForegroundColor(.primary)
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
@@ -264,7 +264,7 @@ private struct KargoLockScreenLiveView: View {
     }
 
     private var fondIcone: Color {
-        estNeutre ? Color.white.opacity(0.18) : accent
+        estNeutre ? accent.opacity(0.16) : accent
     }
 
     var body: some View {
