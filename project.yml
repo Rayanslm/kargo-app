@@ -118,6 +118,17 @@ targets:
       - ShareExtension
     info:
       path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Kargo
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        NSExtension:
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
     entitlements:
       path: ShareExtension/KargoShareExtension.entitlements
     settings:
