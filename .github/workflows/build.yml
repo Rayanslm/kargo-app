@@ -111,7 +111,12 @@ jobs:
           xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 -exportPath "$RUNTIME_DIR" || DOWNLOAD_STATUS=$?
           RUNTIME_BUNDLE="$(find "$RUNTIME_DIR" -maxdepth 3 -type d -name '*.exportedBundle' -print -quit)"
           RUNTIME_DMG="$(find "$RUNTIME_DIR" -maxdepth 3 -type f -name '*.dmg' -print -quit)"
-          if [ -n "$RUNTIME_BUNDLE" ]; then
+          # xcodebuild -downloadPlatform installe parfois déjà le runtime,
+          # même lorsqu'il exporte aussi un .exportedBundle. Éviter un doublon.
+          RUNTIME_LIST="$(xcrun simctl list runtimes available)"
+          if echo "$RUNTIME_LIST" | grep -qE '^iOS 27\.3 \('; then
+            echo "Runtime iOS 27.3 déjà installé par Xcode; aucune seconde installation."
+          elif [ -n "$RUNTIME_BUNDLE" ]; then
             echo "Paquet exporté détecté malgré le statut du téléchargement ($DOWNLOAD_STATUS) : $RUNTIME_BUNDLE"
             sudo xcrun simctl runtime add "$RUNTIME_BUNDLE"
           elif [ -n "$RUNTIME_DMG" ]; then
