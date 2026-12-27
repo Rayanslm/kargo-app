@@ -526,11 +526,11 @@ struct ColisDetailView: View {
                 }
                 Spacer()
                 if let dateEvenement = c.dateDernierEvenement {
-                    Text("Dernier événement \\(dateEvenement.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                    Text("Dernier événement \(dateEvenement.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 } else {
-                    Text("Données consultées \\(c.derniereMaj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                    Text("Données consultées \(c.derniereMaj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
