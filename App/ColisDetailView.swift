@@ -104,6 +104,25 @@ struct ColisDetailView: View {
         return lignes.joined(separator: "\n")
     }
 
+    private func texteReclamation(_ c: Colis) -> String {
+        let date = (c.dateDernierEvenement ?? c.derniereMaj)
+            .formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).dateTime.day().month(.wide).year().hour().minute())
+        let evenement = c.dernierEvenement?.titre ?? c.statutEffectif.libelle
+        var lignes = [
+            "Bonjour,",
+            "",
+            "Je souhaite obtenir une vérification concernant mon colis dont le suivi n’évolue plus.",
+            "Transporteur : \(c.transporteur.nom)",
+            "Numéro de suivi : \(c.numeroSuivi)",
+            "Dernier événement : \(evenement)",
+            "Date du dernier événement : \(date)"
+        ]
+        if !c.lieuExactAffiche.isEmpty { lignes.append("Dernier lieu connu : \(c.lieuExactAffiche)") }
+        if let url = c.urlOfficielle { lignes.append("Lien de suivi : \(url.absoluteString)") }
+        lignes += ["", "Pouvez-vous vérifier l’acheminement et m’indiquer la marche à suivre ?", "", "Cordialement"]
+        return lignes.joined(separator: "\n")
+    }
+
     private func ouvrirDansPlans(_ c: Colis, mode: ModeTrajet = .pied) {
         guard let coord = c.coordonneeActuelle else { return }
         KargoLocationManager.ouvrirDansPlans(coord: coord, nom: c.lieuExactAffiche, mode: mode)
@@ -544,6 +563,14 @@ struct ColisDetailView: View {
                     Text("Dernières données locales affichées — actualisation directe indisponible pour l'instant.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                }
+                if Date().timeIntervalSince(c.dateDernierEvenement ?? c.derniereMaj) >= 72 * 3600 {
+                    ShareLink(item: texteReclamation(c)) {
+                        Label("Préparer une réclamation", systemImage: "doc.text")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Prépare un message avec le transporteur, le numéro de suivi et le dernier événement connu.")
                 }
             }
         }
