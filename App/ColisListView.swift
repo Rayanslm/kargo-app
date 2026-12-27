@@ -73,7 +73,7 @@ struct ColisListView: View {
     }
 
     private var incidentsActifs: [Colis] {
-        store.colisActifs.filter { $0.statut == .exception }
+        store.colisActifs.filter { $0.statutEffectif == .exception }
     }
 
     private var retractationsUrgentes: [Colis] {
@@ -291,7 +291,7 @@ struct ColisListView: View {
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if !rechercheActive {
-                        heroCarteAppleTV(estSplit: estSplit)
+                        cartePrioritaireRetrait(estSplit: estSplit)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 136)
@@ -467,6 +467,16 @@ struct ColisListView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(KargoPalette.encre.opacity(0.08))
+                        .frame(height: 0.5)
+                }
+                .ignoresSafeArea(edges: .top)
+        }
     }
 
     private var barreRechercheOuverte: some View {
@@ -494,6 +504,39 @@ struct ColisListView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+    }
+
+    // MARK: - Carte de retrait prioritaire
+
+    @ViewBuilder
+    private func cartePrioritaireRetrait(estSplit: Bool) -> some View {
+        if let retrait = store.colisActifs
+            .filter(\.estDisponibleRetrait)
+            .sorted(by: {
+                let a = $0.dateLimiteRetrait ?? .distantFuture
+                let b = $1.dateLimiteRetrait ?? .distantFuture
+                return a == b ? $0.derniereMaj > $1.derniereMaj : a < b
+            }).first {
+            VStack(alignment: .leading, spacing: 9) {
+                Label("À retirer", systemImage: "shippingbox.and.arrow.down.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(retrait.statutEffectif.couleur)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                Button {
+                    ouvrirColis(retrait.id, estSplit: estSplit)
+                } label: {
+                    carteColis(retrait, estSelectionne: estSplit && splitSelectionId == retrait.id)
+                        .padding(.horizontal, 1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ouvrir le colis \(retrait.nom), disponible au point relais")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+            .kargoContentCard(cornerRadius: KargoRayon.primaire)
+        }
     }
 
     // MARK: - Hero Carte MapKit plein écran façon Apple TV avec fondu dégradé
