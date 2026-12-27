@@ -1,0 +1,82 @@
+name: Publish Kargo 3.0.131 to SideStore
+
+on:
+  push:
+    branches:
+      - feat/kargo-3.0-ios27.3
+    paths:
+      - .github/workflows/publish-kargo-3.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: macos-latest
+    steps:
+      - name: Download validated IPA from build #127
+        uses: actions/download-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: dist
+          repository: Rayanslm/kargo-app
+          run-id: 52112611583
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify IPA version and generate SideStore source
+        run: |
+          set -euo pipefail
+          IPA="$(find dist -name '*.ipa' -type f | head -n 1)"
+          test -n "$IPA"
+          rm -rf extracted
+          mkdir extracted
+          unzip -q "$IPA" -d extracted
+          PLIST="$(find extracted/Payload -name Info.plist -print -quit)"
+          test -n "$PLIST"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          test "$VERSION" = "3.0.131"
+          test "$BUILD" = "131"
+          test "$BUNDLE" = "com.rayanslm.kargo"
+          SIZE=$(stat -f%z "$IPA")
+          cat > source.json <<EOF
+          {
+            "name": "Kargo",
+            "identifier": "com.rayanslm.kargo",
+            "apps": [
+              {
+                "name": "Kargo",
+                "bundleIdentifier": "com.rayanslm.kargo",
+                "developerName": "Rayanslm",
+                "subtitle": "Suivi de colis",
+                "localizedDescription": "Suivi multi-transporteurs avec Live Activities.",
+                "iconURL": "https://raw.githubusercontent.com/Rayanslm/kargo-app/main/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                "tintColor": "#2F80ED",
+                "category": "utilities",
+                "version": "$VERSION",
+                "versionDate": "2026-12-27T14:00:00+01:00",
+                "versionDescription": "Correctifs Dynamic Island et Apple Watch, présentation adaptée iPhone et iPad.",
+                "downloadURL": "https://github.com/Rayanslm/kargo-app/releases/download/latest/Kargo.ipa",
+                "size": $SIZE,
+                "buildVersion": "$BUILD"
+              }
+            ]
+          }
+          EOF
+          python3 -m json.tool source.json >/dev/null
+          echo "Verified $BUNDLE $VERSION ($BUILD), $SIZE bytes"
+          shasum -a 256 "$IPA"
+
+      - name: Publish IPA and SideStore manifest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Kargo latest
+          files: |
+            dist/Kargo.ipa
+            source.json
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: false
