@@ -102,16 +102,26 @@ jobs:
           set -euo pipefail
           RUNTIME_DIR="$RUNNER_TEMP/ios-27.3-runtime"
           mkdir -p "$RUNTIME_DIR"
+          echo "Préparation des composants Xcode..."
+          xcodebuild -runFirstLaunch
           echo "Téléchargement du runtime iOS 27.3 pour Xcode sélectionné :"
-          xcodebuild -downloadPlatform iOS -buildVersion 27.3 -exportPath "$RUNTIME_DIR"
+          # Sur certains runners, CoreSimulator échoue après l'export tout en
+          # ayant réellement créé le paquet .exportedBundle. Ne pas perdre ce paquet.
+          DOWNLOAD_STATUS=0
+          xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 -exportPath "$RUNTIME_DIR" || DOWNLOAD_STATUS=$?
+          RUNTIME_BUNDLE="$(find "$RUNTIME_DIR" -maxdepth 3 -type d -name '*.exportedBundle' -print -quit)"
           RUNTIME_DMG="$(find "$RUNTIME_DIR" -maxdepth 3 -type f -name '*.dmg' -print -quit)"
-          if [ -z "$RUNTIME_DMG" ]; then
-            echo "::error::Le téléchargement n'a produit aucun fichier .dmg de runtime iOS 27.3."
-            find "$RUNTIME_DIR" -maxdepth 3 -type f -print
+          if [ -n "$RUNTIME_BUNDLE" ]; then
+            echo "Paquet exporté détecté malgré le statut du téléchargement ($DOWNLOAD_STATUS) : $RUNTIME_BUNDLE"
+            xcrun simctl runtime add "$RUNTIME_BUNDLE"
+          elif [ -n "$RUNTIME_DMG" ]; then
+            echo "Installation du runtime depuis l'image : $RUNTIME_DMG"
+            xcodebuild -importPlatform "$RUNTIME_DMG"
+          else
+            echo "::error::Aucun paquet .exportedBundle ni fichier .dmg de runtime iOS 27.3."
+            find "$RUNTIME_DIR" -maxdepth 4 -print
             exit 1
           fi
-          echo "Installation du runtime : $RUNTIME_DMG"
-          xcodebuild -importPlatform "$RUNTIME_DMG"
           xcrun simctl list runtimes available
           python3 - <<'PY'
           import subprocess, sys
