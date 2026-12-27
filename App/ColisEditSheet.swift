@@ -94,7 +94,7 @@ struct ColisEditSheet: View {
                 } header: {
                     Text("Point relais & retrait")
                 } footer: {
-                    Text("Kargo géocode automatiquement l'adresse du point relais pour l'épingler exactement sur la carte, et envoie un rappel la veille à 18h avec ton code de retrait.")
+                    Text("Kargo géocode l'adresse du point relais et peut programmer deux rappels locaux : J-2 à 10 h et le dernier jour à 9 h.")
                 }
 
                 Section {

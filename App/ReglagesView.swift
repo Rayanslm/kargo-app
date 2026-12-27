@@ -12,6 +12,8 @@ struct ReglagesView: View {
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
+    @AppStorage("kargo_rappels_proximite_v1") private var rappelsProximite = false
+    @AppStorage("kargo_alertes_blocage_v1") private var alertesBlocage = true
 
     @State private var liveManager = LiveActivityManager.shared
 
@@ -127,6 +129,32 @@ struct ReglagesView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+
+                    Toggle("Alerte si un colis reste bloqué 3 jours", isOn: $alertesBlocage)
+                        .onChange(of: alertesBlocage) { _, _ in
+                            Task {
+                                for colis in store.colis { await NotificationsManager.shared.programmerAlerteBlocage(colis: colis) }
+                            }
+                        }
+
+                    Toggle("Rappel à proximité d’un point relais", isOn: $rappelsProximite)
+                        .onChange(of: rappelsProximite) { _, active in
+                            if active {
+                                Task {
+                                    let ok = await NotificationsManager.shared.demanderAutorisation()
+                                    guard ok else {
+                                        rappelsProximite = false
+                                        store.afficherBandeau("Autorise les notifications dans Réglages iOS › Kargo.")
+                                        return
+                                    }
+                                    let message = KargoLocationManager.shared.configurerRappelsProximite(colis: store.colis, actif: true)
+                                    store.afficherBandeau(message)
+                                }
+                            } else {
+                                let message = KargoLocationManager.shared.configurerRappelsProximite(colis: store.colis, actif: false)
+                                store.afficherBandeau(message)
+                            }
+                        }
 
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
                         .onChange(of: notifsActives) { _, actif in

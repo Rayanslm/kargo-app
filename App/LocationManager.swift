@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import MapKit
+import UserNotifications
 import Observation
 
 enum ModeTrajet: String, CaseIterable {
@@ -107,6 +108,35 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
 
     var estRefuse: Bool {
         autorisation == .denied || autorisation == .restricted
+    }
+
+    func configurerRappelsProximite(colis: [Colis], actif: Bool) -> String {
+        let prefixe = "kargo-relay-"
+        for region in manager.monitoredRegions where region.identifier.hasPrefix(prefixe) {
+            manager.stopMonitoring(for: region)
+        }
+        guard actif else { return "Rappels de proximité désactivés." }
+        guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else {
+            return "Les rappels de proximité ne sont pas disponibles sur cet appareil."
+        }
+        guard manager.authorizationStatus == .authorizedAlways else {
+            manager.requestAlwaysAuthorization()
+            return "Autorise la position « Toujours » dans iOS pour recevoir un rappel à l’approche d’un relais. Kargo utilise des zones géographiques, pas un suivi GPS continu."
+        }
+        let rayonMax = manager.maximumRegionMonitoringDistance
+        guard rayonMax > 0 else { return "Le suivi des zones géographiques est indisponible." }
+        var ajoutes = 0
+        for colisActif in colis where colisActif.estDisponibleRetrait && !colisActif.archive {
+            guard let coord = colisActif.coordonneePointRelais ?? colisActif.coordonneeActuelle else { continue }
+            let region = CLCircularRegion(center: coord, radius: min(150, rayonMax), identifier: "\(prefixe)\(colisActif.id.uuidString)")
+            region.notifyOnEntry = true
+            region.notifyOnExit = false
+            manager.startMonitoring(for: region)
+            ajoutes += 1
+        }
+        return ajoutes == 0
+            ? "Aucun colis à retirer avec une position de relais enregistrée."
+            : "\(ajoutes) zone(s) de retrait surveillée(s) à faible consommation."
     }
 
     func demanderEtLocaliser() {
@@ -235,6 +265,9 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
             self.autorisation = status
             if self.estAutorise {
                 self.erreurMessage = nil
+                if status == .authorizedAlways && UserDefaults.standard.bool(forKey: "kargo_rappels_proximite_v1") {
+                    _ = self.configurerRappelsProximite(colis: KargoStore.shared.colis, actif: true)
+                }
                 if self.demandeEnAttente || self.dernierePosition == nil {
                     self.demandeEnAttente = false
                     self.enLocalisation = true
@@ -245,6 +278,15 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
                 self.enLocalisation = false
                 self.erreurMessage = "Autorise la localisation dans Réglages iOS › Kargo."
             }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
+        guard region.identifier.hasPrefix("kargo-relay-"),
+              let id = UUID(uuidString: String(region.identifier.dropFirst("kargo-relay-".count))) else { return }
+        Task { @MainActor in
+            guard let colis = KargoStore.shared.colis.first(where: { $0.id == id }) else { return }
+            await NotificationsManager.shared.notifierProximiteRelais(colis: colis)
         }
     }
 

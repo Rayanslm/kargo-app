@@ -37,6 +37,45 @@ final class NotificationsManager {
         UNUserNotificationCenter.current().add(req)
     }
 
+    func notifierProximiteRelais(colis: Colis) async {
+        let enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        guard enabled, colis.estDisponibleRetrait, !colis.archive else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Point relais à proximité · \(colis.nom)"
+        content.body = colis.noteRelais ?? "Tu approches du point de retrait de \(colis.transporteur.nom). Pense à prendre ton code."
+        content.sound = .default
+        content.userInfo = ["colisId": colis.id.uuidString]
+        let request = UNNotificationRequest(
+            identifier: "kargo-proximity-\(colis.id.uuidString)-\(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    func programmerAlerteBlocage(colis: Colis) async {
+        let centre = UNUserNotificationCenter.current()
+        let identifier = "kargo-stalled-\(colis.id.uuidString)"
+        centre.removePendingNotificationRequests(withIdentifiers: [identifier])
+        let active = UserDefaults.standard.object(forKey: "kargo_alertes_blocage_v1") as? Bool ?? true
+        guard active, !colis.archive, !colis.estDemo, colis.estActif, !colis.estDisponibleRetrait else { return }
+        let dernierMouvement = colis.dernierEvenement?.date ?? colis.derniereMaj
+        let echeance = dernierMouvement.addingTimeInterval(72 * 3600)
+        let token = String(Int(dernierMouvement.timeIntervalSince1970))
+        let marker = "kargo-stalled-sent-\(colis.id.uuidString)"
+        if echeance <= Date(), UserDefaults.standard.string(forKey: marker) == token { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Colis sans nouveau scan · \(colis.nom)"
+        content.body = "Aucun événement depuis 3 jours (\(colis.transporteur.nom)). Vérifie le suivi ou contacte le transporteur."
+        content.sound = .default
+        content.userInfo = ["colisId": colis.id.uuidString]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, echeance.timeIntervalSinceNow), repeats: false)
+        do {
+            try await centre.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            if echeance <= Date() { UserDefaults.standard.set(token, forKey: marker) }
+        } catch { }
+    }
+
     func notifierDecalageIA(colis: Colis, libelle: String, iso: String) {
         let enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
         guard enabled else { return }

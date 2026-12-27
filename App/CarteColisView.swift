@@ -88,13 +88,23 @@ struct CarteColisView: View {
                             )
                     }
 
-                    if let coord = c.coordonneeActuelle {
+                    let cluster = geolocalises.filter { autre in
+                        guard let coordCourante = c.coordonneeActuelle,
+                              let autreCoord = autre.coordonneeActuelle else { return false }
+                        let distance = CLLocation(latitude: coordCourante.latitude, longitude: coordCourante.longitude)
+                            .distance(from: CLLocation(latitude: autreCoord.latitude, longitude: autreCoord.longitude))
+                        return distance <= 85
+                    }
+                    if let coord = c.coordonneeActuelle, cluster.first?.id == c.id {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
-                                selectionId = c.id
-                                centrerPrecisement(c)
+                                let indexActuel = cluster.firstIndex(where: { $0.id == selectionId }) ?? -1
+                                let prochain = cluster[(indexActuel + 1) % cluster.count]
+                                selectionId = prochain.id
+                                selectionCarteId = prochain.id
+                                centrerPrecisement(prochain)
                             } label: {
                                 ZStack {
                                     if selectionCarteId == c.id {
@@ -111,6 +121,16 @@ struct CarteColisView: View {
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
                                         .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
+                                }
+                                .overlay(alignment: .topTrailing) {
+                                    if cluster.count > 1 {
+                                        Text("\(cluster.count)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(.white)
+                                            .padding(4)
+                                            .background(KargoPalette.emeraude, in: Circle())
+                                            .offset(x: 5, y: -5)
+                                    }
                                 }
                                 .scaleEffect(selectionCarteId == c.id ? 1.18 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)

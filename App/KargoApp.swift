@@ -241,6 +241,10 @@ struct KargoApp: App {
                     }
                     await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)
                     await store.synchroniserGmailSilencieusementSiConnecte()
+                    for colis in store.colis { await NotificationsManager.shared.programmerAlerteBlocage(colis: colis) }
+                    if UserDefaults.standard.bool(forKey: "kargo_rappels_proximite_v1") {
+                        _ = KargoLocationManager.shared.configurerRappelsProximite(colis: store.colis, actif: true)
+                    }
                 }
                 .onChange(of: verrouillageFaceID) { _, active in
                     if active {
@@ -293,6 +297,10 @@ struct KargoApp: App {
                         Task {
                             await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)
                             await store.synchroniserGmailSilencieusementSiConnecte()
+                            for colis in store.colis { await NotificationsManager.shared.programmerAlerteBlocage(colis: colis) }
+                            if UserDefaults.standard.bool(forKey: "kargo_rappels_proximite_v1") {
+                                _ = KargoLocationManager.shared.configurerRappelsProximite(colis: store.colis, actif: true)
+                            }
                         }
                     }
                 }
