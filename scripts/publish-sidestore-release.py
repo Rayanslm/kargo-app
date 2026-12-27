@@ -44,7 +44,7 @@ base = f"https://api.github.com/repos/{REPO}"
 def request_bytes(url, method="GET", payload=None, content_type=None, extra_headers=None):
     command = ["curl", "--silent", "--show-error", "--location",
                "--proto-redir", "=https", "--max-time", "300",
-               "--write-out", "\\n__KARGO_HTTP_STATUS__:%{http_code}",
+               "--write-out", "\n__KARGO_HTTP_STATUS__:%{http_code}",
                "--request", method, url]
     for key, value in headers.items():
         command.extend(["--header", f"{key}: {value}"])
@@ -64,7 +64,7 @@ def request_bytes(url, method="GET", payload=None, content_type=None, extra_head
     if result.returncode:
         detail = result.stderr.decode(errors="replace").strip()
         raise RuntimeError(f"curl transport failed ({result.returncode}): {detail}")
-    marker = b"\\n__KARGO_HTTP_STATUS__:"
+    marker = b"\n__KARGO_HTTP_STATUS__:"
     if marker not in result.stdout:
         raise RuntimeError("Réponse GitHub sans code HTTP exploitable.")
     response_body, status_raw = result.stdout.rsplit(marker, 1)
