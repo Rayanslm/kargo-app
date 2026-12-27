@@ -1,0 +1,67 @@
+import Foundation
+import WatchConnectivity
+
+@MainActor
+final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
+    static let shared = KargoWatchConnectivityManager()
+
+    private var session: WCSession?
+
+    private override init() {
+        super.init()
+    }
+
+    func activer() {
+        guard WCSession.isSupported else { return }
+        let current = WCSession.default
+        current.delegate = self
+        session = current
+        if current.activationState == .notActivated {
+            current.activate()
+        } else if current.activationState == .activated {
+            transmettre(WidgetSnapshot.charger())
+        }
+    }
+
+    func synchroniser(_ snapshot: WidgetSnapshot) {
+        guard WCSession.isSupported else { return }
+        if session == nil { activer() }
+        transmettre(snapshot)
+    }
+
+    private func transmettre(_ snapshot: WidgetSnapshot) {
+        guard let session, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled else { return }
+
+        let payload = KargoWatchPayload(
+            updatedAt: snapshot.misAJour,
+            activeCount: snapshot.nbActifs,
+            deliveredCount: snapshot.nbLivres,
+            parcels: snapshot.items.prefix(5).map {
+                KargoWatchParcel(
+                    id: $0.id,
+                    name: $0.nom,
+                    carrier: $0.transporteur,
+                    status: $0.statutRaw,
+                    statusLabel: $0.statutLibelle,
+                    progress: min(1, max(0, $0.progression)),
+                    location: $0.lieu,
+                    eta: $0.etaIA ?? $0.eta
+                )
+            }
+        )
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        session.transferUserInfo(["payload": data])
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        transmettre(WidgetSnapshot.charger())
+    }
+
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    func sessionDidDeactivate(_ session: WCSession) {
+        session.activate()
+    }
+}
