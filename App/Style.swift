@@ -363,7 +363,8 @@ struct KargoCarrierMonogram: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !KargoAnim.estEnTestUI)
             }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(transporteur.nom)
     }
 }
 
