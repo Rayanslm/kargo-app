@@ -97,6 +97,8 @@ enum KargoPalette {
         switch statut {
         case .outForDelivery, .delivered:
             return emeraude
+        case .readyForPickup:
+            return cyan
         case .exception:
             return carmin
         case .ordered, .shipped, .inTransit:
