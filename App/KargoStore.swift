@@ -165,7 +165,7 @@ final class KargoStore {
     }
 
     var colisLivres: [Colis] {
-        colis.filter { !$0.archive && $0.statut == .delivered }.sorted { $0.derniereMaj > $1.derniereMaj }
+        colis.filter { !$0.archive && $0.statutEffectif == .delivered }.sorted { $0.derniereMaj > $1.derniereMaj }
     }
 
     var colisArchives: [Colis] {
@@ -173,15 +173,15 @@ final class KargoStore {
     }
 
     var nbEnLivraison: Int {
-        colisActifs.filter { $0.statut == .outForDelivery }.count
+        colisActifs.filter { $0.statutEffectif == .outForDelivery }.count
     }
 
     var nbEnTransit: Int {
-        colisActifs.filter { $0.statut == .inTransit || $0.statut == .shipped || $0.statut == .ordered }.count
+        colisActifs.filter { $0.statutEffectif == .inTransit || $0.statutEffectif == .shipped || $0.statutEffectif == .ordered }.count
     }
 
     var nbIncidents: Int {
-        colisActifs.filter { $0.statut == .exception }.count
+        colisActifs.filter { $0.statutEffectif == .exception }.count
     }
 
     var aDesDemos: Bool {
@@ -299,7 +299,7 @@ final class KargoStore {
                 statutLibelle: c.statutEffectif.libelle,
                 progression: c.progression,
                 lieu: c.lieuExactAffiche,
-                eta: c.etaTexte ?? "",
+                eta: c.estDisponibleRetrait ? "À retirer" : (c.etaTexte ?? ""),
                 codeRetrait: c.codeRetrait,
                 relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
                 relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
@@ -328,8 +328,8 @@ final class KargoStore {
                 nom: c.nom,
                 transporteur: c.transporteur.nom,
                 symbole: c.transporteur.symbole,
-                statutRaw: c.statut.rawValue,
-                statutLibelle: c.statut.libelle,
+                statutRaw: c.statutEffectif.rawValue,
+                statutLibelle: c.statutEffectif.libelle,
                 progression: c.progression,
                 lieu: c.lieuExactAffiche,
                 eta: c.etaTexte ?? "",
@@ -1037,15 +1037,20 @@ final class KargoStore {
                     estTransfert: ev.is_handoff
                 )
             }
+            if let dernier = colis[i].dernierEvenement {
+                colis[i].statut = colis[i].statutEffectif
+                colis[i].progression = colis[i].statutEffectif.progressionDefaut
+                colis[i].lieuActuel = dernier.lieu
+            }
         }
-        if colis[i].statut == .delivered && colis[i].dateLivraison == nil {
+        if colis[i].statutEffectif == .delivered && colis[i].dateLivraison == nil {
             colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
         }
-        if colis[i].statut == .delivered {
+        if colis[i].statutEffectif == .delivered {
             colis[i].suiviLivreur = nil
         }
         let finalUpdated = colis[i]
-        if finalUpdated.statut == .delivered {
+        if finalUpdated.statutEffectif == .delivered {
             NotificationsManager.shared.annulerRappelRetrait(colisId: finalUpdated.id)
         }
         sauvegarder()
@@ -1093,16 +1098,17 @@ final class KargoStore {
 
     /// Applique un historique obtenu directement depuis un transporteur public.
     private func appliquerEvenementsLocaux(_ events: [EtapeColis], index: Int, ancienStatut: StatutColis) {
+        guard let dernier = events.max(by: { $0.date < $1.date }) else { return }
         colis[index].etapes = events
-        colis[index].statut = events[0].statut
-        colis[index].progression = events[0].statut.progressionDefaut
-        colis[index].lieuActuel = events[0].lieu
+        colis[index].statut = dernier.statut
+        colis[index].progression = dernier.statut.progressionDefaut
+        colis[index].lieuActuel = dernier.lieu
         colis[index].derniereMaj = Date()
-        if colis[index].statut == .delivered && colis[index].dateLivraison == nil {
+        if colis[index].statutEffectif == .delivered && colis[index].dateLivraison == nil {
             colis[index].dateLivraison = events.first(where: { $0.statut == .delivered })?.date ?? Date()
         }
         let updated = colis[index]
-        if updated.statut == .delivered {
+        if updated.statutEffectif == .delivered {
             NotificationsManager.shared.annulerRappelRetrait(colisId: updated.id)
         }
         sauvegarder()

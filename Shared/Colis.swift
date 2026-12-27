@@ -648,13 +648,13 @@ struct Colis: Identifiable, Codable, Hashable {
     }
 
     var dateLivraisonReelle: Date? {
-        guard statut == .delivered else { return nil }
+        guard statutEffectif == .delivered else { return nil }
         return dateLivraison ?? etapes.first(where: { $0.statut == .delivered })?.date ?? derniereMaj
     }
 
     /// Date limite légale de rétractation (14 jours après livraison pour un colis hors retour).
     var dateLimiteRetractation: Date? {
-        guard !estRetour, let liv = dateLivraison ?? (statut == .delivered ? dateLivraisonReelle : nil) else {
+        guard !estRetour, let liv = dateLivraison ?? (statutEffectif == .delivered ? dateLivraisonReelle : nil) else {
             return nil
         }
         return Calendar.current.date(byAdding: .day, value: 14, to: liv)

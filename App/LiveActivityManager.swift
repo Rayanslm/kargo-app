@@ -342,9 +342,9 @@ final class LiveActivityManager {
 
     private static func scorePrioriteAuto(_ c: Colis) -> Int {
         var s = 0
-        if c.statut == .outForDelivery { s += 100 }
-        if c.suiviLivreur?.coordonnee != nil { s += 50 }
-        if c.suiviLivreur?.arretsRestants != nil { s += 20 }
+        if c.statutEffectif == .outForDelivery { s += 100 }
+        if c.afficheSuiviLivreur && c.suiviLivreur?.coordonnee != nil { s += 50 }
+        if c.afficheSuiviLivreur && c.suiviLivreur?.arretsRestants != nil { s += 20 }
         if c.coordonneeActuelle != nil { s += 15 }
         if c.aUnCodeRetrait { s += 10 }
         return s
