@@ -42,8 +42,10 @@ headers = {
 base = f"https://api.github.com/repos/{REPO}"
 
 def request_bytes(url, method="GET", payload=None, content_type=None, extra_headers=None):
-    command = ["curl", "--fail", "--silent", "--show-error", "--location",
-               "--max-time", "300", "--request", method, url]
+    command = ["curl", "--silent", "--show-error", "--location",
+               "--proto-redir", "=https", "--max-time", "300",
+               "--write-out", "\\n__KARGO_HTTP_STATUS__:%{http_code}",
+               "--request", method, url]
     for key, value in headers.items():
         command.extend(["--header", f"{key}: {value}"])
     if extra_headers:
@@ -61,8 +63,27 @@ def request_bytes(url, method="GET", payload=None, content_type=None, extra_head
                             stderr=subprocess.PIPE, check=False)
     if result.returncode:
         detail = result.stderr.decode(errors="replace").strip()
-        raise RuntimeError(f"GitHub API request failed ({result.returncode}): {detail}")
-    return result.stdout
+        raise RuntimeError(f"curl transport failed ({result.returncode}): {detail}")
+    marker = b"\\n__KARGO_HTTP_STATUS__:"
+    if marker not in result.stdout:
+        raise RuntimeError("Réponse GitHub sans code HTTP exploitable.")
+    response_body, status_raw = result.stdout.rsplit(marker, 1)
+    try:
+        status = int(status_raw.strip())
+    except ValueError:
+        raise RuntimeError("Code HTTP GitHub illisible.")
+    if status >= 400:
+        detail = response_body.decode(errors="replace").strip()
+        try:
+            parsed = json.loads(detail)
+            detail = parsed.get("message", detail)
+            errors = parsed.get("errors")
+            if errors:
+                detail += f" | détails: {json.dumps(errors, ensure_ascii=False)}"
+        except (ValueError, AttributeError):
+            detail = detail[:1200]
+        raise RuntimeError(f"GitHub HTTP {status} sur {method} {urllib.parse.urlparse(url).hostname}: {detail}")
+    return response_body
 
 def api(url, method="GET", payload=None, content_type=None):
     raw = request_bytes(url, method, payload, content_type)
