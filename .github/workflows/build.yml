@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -100,6 +100,7 @@ jobs:
         timeout-minutes: 18
         run: |
           set -euo pipefail
+          exec > >(tee -a runtime-install.log) 2>&1
           RUNTIME_DIR="$RUNNER_TEMP/ios-27.3-runtime"
           mkdir -p "$RUNTIME_DIR"
           echo "Préparation des composants Xcode..."
@@ -136,6 +137,14 @@ jobs:
               sys.exit(1)
           print("Runtime simulateur iOS 27.3 confirmé.")
           PY
+
+      - name: Archiver le diagnostic runtime iOS 27.3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-runtime-${{ github.run_attempt }}
+          path: runtime-install.log
+          if-no-files-found: warn
 
       - name: Exécuter KargoTests sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
         id: ios273-tests
@@ -190,6 +199,16 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
 
+      - name: Archiver les journaux des tests iOS 27.3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-tests-${{ github.run_attempt }}
+          path: |
+            unit-tests.log
+            dd-tests/Logs/Test/*.xcresult
+          if-no-files-found: warn
+
       - name: Compiler Kargo Release (version 2.1 ou 3.0 selon la branche)
         run: |
           set -o pipefail
@@ -207,6 +226,16 @@ jobs:
             build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
           test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Archiver les journaux de compilation Release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-release-${{ github.run_attempt }}
+          path: |
+            build.log
+            build-tests.log
+          if-no-files-found: warn
 
       - name: Signaler les erreurs de compilation
         if: failure()
