@@ -1902,10 +1902,11 @@ private struct KargoHeroMapPage: View {
                         .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
-                        let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.8) / 3.8
-                        let angle = phase * 2.0 * .pi
-                        ZStack {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
+                        Group {
+                            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.8) / 3.8
+                            let angle = phase * 2.0 * .pi
+                            ZStack {
                             Circle()
                                 .stroke(couleurTrajetHero.opacity(0.20), style: StrokeStyle(lineWidth: 1.2, dash: [4, 7]))
                                 .frame(width: 154, height: 154)
@@ -1926,8 +1927,9 @@ private struct KargoHeroMapPage: View {
                                     x: reduceMotion ? 76 : cos(angle) * 76,
                                     y: reduceMotion ? 0 : sin(angle) * 34
                                 )
+                            }
+                            .frame(width: 190, height: 190)
                         }
-                        .frame(width: 190, height: 190)
                     }
                     .offset(y: -70)
                 }
