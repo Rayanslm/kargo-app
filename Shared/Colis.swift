@@ -513,15 +513,18 @@ struct Colis: Identifiable, Codable, Hashable {
         let texte = (dernierEvenement.titre + " " + dernierEvenement.detail)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .lowercased()
-        if (texte.contains("disponible") && (texte.contains("relais") || texte.contains("locker") || texte.contains("consigne") || texte.contains("bureau de poste")))
-            || (texte.contains("mis a disposition") && (texte.contains("relais") || texte.contains("consigne")))
+        let disponibleAuRetrait =
+            (texte.contains("disponible") && (texte.contains("relais") || texte.contains("locker") || texte.contains("consigne") || texte.contains("bureau de poste") || texte.contains("point de retrait")))
+            || (texte.contains("mis a disposition") && (texte.contains("relais") || texte.contains("consigne") || texte.contains("locker") || texte.contains("bureau de poste")))
             || texte.contains("a retirer")
             || texte.contains("ready for pickup")
             || texte.contains("ready for collection")
             || texte.contains("available for pickup")
-            || texte.contains("available for collection") {
-            return .readyForPickup
-        }
+            || texte.contains("available for collection")
+            || texte.contains("available at the parcel shop")
+            || texte.contains("delivered to the parcel shop")
+            || texte.contains("delivered to the locker")
+        if disponibleAuRetrait { return .readyForPickup }
         return dernierEvenement.statut
     }
 
@@ -659,7 +662,7 @@ struct Colis: Identifiable, Codable, Hashable {
     /// Indique si ce colis actif est prévu en livraison pour la journée (Live Activity automatique).
     func estLivraisonAujourdhui(maintenant: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard estActif else { return false }
-        if statut == .outForDelivery {
+        if statutEffectif == .outForDelivery {
             return true
         }
         if let est = dateLivraisonEstimee, calendar.isDate(est, inSameDayAs: maintenant) {
@@ -697,7 +700,7 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var dateLivraisonReelle: Date? {
         guard statutEffectif == .delivered else { return nil }
-        return dateLivraison ?? etapes.first(where: { $0.statut == .delivered })?.date ?? derniereMaj
+        return dateLivraison ?? etapes.filter { $0.statut == .delivered }.max(by: { $0.date < $1.date })?.date ?? dernierEvenement?.date ?? derniereMaj
     }
 
     /// Date limite légale de rétractation (14 jours après livraison pour un colis hors retour).
