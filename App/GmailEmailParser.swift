@@ -612,13 +612,16 @@ enum GmailEmailParser {
 
         if !subject.isEmpty || !body.isEmpty || !html.isEmpty {
             let combinedBody = body.isEmpty ? textParam : body
+            // Un e-mail structuré reste soumis aux mêmes critères qu'un message Gmail.
+            // Le mode permissif est réservé au texte brut collé manuellement : sinon un
+            // bulletin d'horaires La Poste peut transformer un identifiant de page en colis.
             return parseMessage(
                 sender: sender,
                 subject: subject.isEmpty ? "E-mail importé" : subject,
                 bodyText: combinedBody,
                 htmlBody: html,
                 emailDate: Date(),
-                permissiveForPaste: true
+                permissiveForPaste: false
             )
         }
 
@@ -806,10 +809,21 @@ enum GmailEmailParser {
                   knownTrackingHosts.contains(where: { host.contains($0) }) else {
                 continue
             }
+            let isLaPosteHost = host == "laposte.fr" || host.hasSuffix(".laposte.fr")
+            let path = comps.path.lowercased()
+            let isLaPosteTrackingPage = path.contains("/outils/suivre-vos-envois")
+                || path.contains("/suivi") || path.contains("/tracking") || path.contains("/suivre")
+            // Les pages bureau/agence La Poste ont parfois des paramètres numériques
+            // nommés `code` ou `id`. Seul un vrai code Colissimo sur une page de suivi
+            // officielle est accepté comme preuve de colis.
             for item in comps.queryItems ?? [] {
                 guard urlTrackingParams.contains(item.name.lowercased()), let val = item.value else { continue }
                 for part in val.components(separatedBy: CharacterSet(charactersIn: ",; \t\n")) {
                     let code = Transporteur.normaliser(part)
+                    if isLaPosteHost {
+                        guard isLaPosteTrackingPage,
+                              code.range(of: #"^[6789][A-Z]\d{11}$"#, options: .regularExpression) != nil else { continue }
+                    }
                     if !code.isEmpty && !looksLikeFalsePositive(code) {
                         results.append(code)
                     }

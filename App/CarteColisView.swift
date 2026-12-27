@@ -29,6 +29,7 @@ struct CarteColisView: View {
     @State private var ouvrirDetailId: UUID?
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
+    @Namespace private var selectionCarteScope
 
     private var geolocalises: [Colis] {
         store.colisActifs.filter { colis in
@@ -532,6 +533,10 @@ struct CarteColisView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .transition(.asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                    removal: .opacity
+                ))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -539,15 +544,33 @@ struct CarteColisView: View {
         // Une surface non interactive évite le contour système qui déborde au toucher prolongé.
         // Le clipping suit exactement le même rayon que le verre et le carrousel garde 16 pt de marge.
         .kargoGlassCard(cornerRadius: KargoRayon.secondaire, interactive: false)
+        .overlay {
+            if estActif {
+                RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.055))
+                    .matchedGeometryEffect(id: "kargo-selected-map-card", in: selectionCarteScope)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                .strokeBorder(estActif ? Color.accentColor.opacity(0.34) : .clear, lineWidth: 1)
+                .animation(KargoAnim.swipe(reduceMotion), value: estActif)
+                .allowsHitTesting(false)
+        }
         .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
-        .shadow(color: .black.opacity(0.055), radius: 8, y: 3)
+        .shadow(color: .black.opacity(estActif ? 0.085 : 0.045), radius: estActif ? 11 : 7, y: estActif ? 4 : 2)
+        .scaleEffect(estActif ? 1.0 : 0.985)
         .contentShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
+        .animation(KargoAnim.swipe(reduceMotion), value: estActif)
         .onTapGesture {
             KargoHaptics.selection()
             if estActif {
                 ouvrirDetailId = c.id
             } else {
-                selectionId = c.id
+                withAnimation(KargoAnim.swipe(reduceMotion)) {
+                    selectionId = c.id
+                }
             }
         }
     }

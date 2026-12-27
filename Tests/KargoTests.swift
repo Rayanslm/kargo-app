@@ -595,6 +595,28 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(res[0].carrier, "colissimo")
         XCTAssertEqual(res[0].pickup_code, "739204")
 
+        // Un bulletin d'horaires d'un bureau La Poste ne doit jamais devenir un colis,
+        // même si la page officielle contient un identifiant numérique nommé `code`.
+        var horaires = URLComponents(string: "kargo://import-email")!
+        horaires.queryItems = [
+            URLQueryItem(name: "sender", value: "La Poste <notifications@laposte.fr>"),
+            URLQueryItem(name: "subject", value: "Votre bureau de La Poste adapte ses horaires"),
+            URLQueryItem(name: "body", value: "Retrouvez les horaires de votre bureau. Ouverture de 09h00 à 12h00 et de 14h00 à 17h00. Adresse : 57100."),
+            URLQueryItem(name: "html", value: "<a href=\"https://www.laposte.fr/bureaux-de-poste/57100?code=57100001\">Voir les horaires</a>")
+        ]
+        XCTAssertTrue(GmailEmailParser.parseImportEmailURL(try XCTUnwrap(horaires.url)).isEmpty)
+
+        // Un vrai lien de suivi La Poste avec un code Colissimo reconnu reste importable.
+        var suiviLaPoste = URLComponents(string: "kargo://import-email")!
+        suiviLaPoste.queryItems = [
+            URLQueryItem(name: "sender", value: "La Poste <suivi@laposte.fr>"),
+            URLQueryItem(name: "subject", value: "Suivi de votre envoi"),
+            URLQueryItem(name: "body", value: "Consultez les étapes de votre envoi."),
+            URLQueryItem(name: "html", value: "<a href=\"https://www.laposte.fr/outils/suivre-vos-envois?code=6A12345678902\">Suivre mon colis</a>")
+        ]
+        let suiviRes = GmailEmailParser.parseImportEmailURL(try XCTUnwrap(suiviLaPoste.url))
+        XCTAssertEqual(suiviRes.first?.tracking_number, "6A12345678902")
+
         // Fallback presse-papiers quand kargo://import-email est appelé sans paramètres
         let bareURL = URL(string: "kargo://import-email")!
         let clipboard = "Objet : Expédition UPS\nNuméro de suivi : 1Z999AA10123456784"
@@ -617,6 +639,11 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(courbe.count, 33)
         XCTAssertEqual(try XCTUnwrap(courbe.first).latitude, shanghai.latitude, accuracy: 0.0001)
         XCTAssertEqual(try XCTUnwrap(courbe.last).longitude, roissy.longitude, accuracy: 0.0001)
+        let capEst = KargoHeroRouteGeometry.angle(sur: [
+            CLLocationCoordinate2D(latitude: 0, longitude: 0),
+            CLLocationCoordinate2D(latitude: 0, longitude: 1)
+        ], a: 0.5)
+        XCTAssertEqual(capEst, .pi / 2, accuracy: 0.001, "Le colis doit s'orienter dans le sens du trajet")
 
         let miTrajet = KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.0, a: 0.5)
         XCTAssertGreaterThanOrEqual(miTrajet.count, 2)

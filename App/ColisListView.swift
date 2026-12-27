@@ -1352,6 +1352,22 @@ enum KargoHeroRouteGeometry {
         point(sur: courbe, longueursCumulees: longueursCumulees(courbe), a: t)
     }
 
+    /// Orientation du colis sur la tangente locale du trajet (nord = 0°, est = 90°).
+    static func angle(sur courbe: [CLLocationCoordinate2D], a t: Double) -> Double {
+        guard courbe.count >= 2 else { return 0 }
+        let cum = longueursCumulees(courbe)
+        let cible = min(max(t, 0.0), 1.0)
+        var index = 1
+        while index < cum.count - 1 && cum[index] < cible { index += 1 }
+        let avant = courbe[max(0, index - 1)]
+        let apres = courbe[min(courbe.count - 1, index + 1)]
+        let latitudeMoyenne = (avant.latitude + apres.latitude) * 0.5 * .pi / 180
+        let deltaEst = (apres.longitude - avant.longitude) * cos(latitudeMoyenne)
+        let deltaNord = apres.latitude - avant.latitude
+        guard abs(deltaEst) + abs(deltaNord) > 1e-10 else { return 0 }
+        return atan2(deltaEst, deltaNord)
+    }
+
     static func point(
         sur courbe: [CLLocationCoordinate2D],
         longueursCumulees cum: [Double],
@@ -1608,6 +1624,7 @@ private struct KargoHeroMapPage: View {
         let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.16), a: t) : []
         let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.09), a: t) : []
         let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: cum, a: t) : nil
+        let angleVoyageur = KargoHeroRouteGeometry.angle(sur: courbe, a: t)
         let opacitePointe = fondu * (1.0 - KargoHeroRouteGeometry.smoothstep(0.90, 1.0, t))
 
         Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
@@ -1707,8 +1724,9 @@ private struct KargoHeroMapPage: View {
                                 .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 1.8))
                                 .overlay {
                                     Image(systemName: "shippingbox.fill")
-                                        .font(.system(size: 11, weight: .bold))
+                                        .font(.system(size: 12, weight: .bold))
                                         .foregroundStyle(.white.opacity(opacitePointe))
+                                        .rotationEffect(.radians(angleVoyageur))
                                 }
                                 .shadow(color: couleurTrace.opacity(0.32 * opacitePointe), radius: 7, y: 2)
                                 .scaleEffect(0.94 + 0.06 * pulse)
