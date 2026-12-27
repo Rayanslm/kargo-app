@@ -252,7 +252,13 @@ jobs:
           test -f Payload/Kargo.app/Info.plist
           test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
-          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          else
+            bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          fi
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
