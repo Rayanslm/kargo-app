@@ -96,6 +96,36 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     }
 }
 
+enum StatutRetour: String, Codable, CaseIterable, Identifiable {
+    case aPreparer
+    case expedie
+    case recu
+    case remboursementEnAttente
+    case rembourse
+
+    var id: String { rawValue }
+
+    var libelle: String {
+        switch self {
+        case .aPreparer: return "À préparer"
+        case .expedie: return "Expédié"
+        case .recu: return "Reçu par le vendeur"
+        case .remboursementEnAttente: return "Remboursement en attente"
+        case .rembourse: return "Remboursé"
+        }
+    }
+
+    var symbole: String {
+        switch self {
+        case .aPreparer: return "shippingbox"
+        case .expedie: return "shippingbox.fill"
+        case .recu: return "checkmark.seal"
+        case .remboursementEnAttente: return "clock"
+        case .rembourse: return "eurosign.circle.fill"
+        }
+    }
+}
+
 struct EtapeColis: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var date: Date
@@ -306,6 +336,10 @@ struct Colis: Identifiable, Codable, Hashable {
     var rappelRetractationActif: Bool = false
     var suiviLivreur: SuiviLivreur? = nil
     var photoTransporteur: PreuvePhotoTransporteur? = nil
+    var dateLimiteRenvoi: Date? = nil
+    var dateEnvoiRetour: Date? = nil
+    var statutRetour: StatutRetour = .aPreparer
+    var dateRemboursement: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, numeroSuivi, nom, marchand, transporteurId, statut, progression
@@ -313,6 +347,7 @@ struct Colis: Identifiable, Codable, Hashable {
         case sourceEmail, estDemo, archive, dateAjout, derniereMaj, noteServeur
         case codeRetrait, noteRelais, pickupLat, pickupLon, dateLimiteRetrait, rappelRetraitActif, dateLivraisonEstimee
         case estRetour, colisOrigineId, preuveDepotFichier, preuveType, dateLivraison, rappelRetractationActif, suiviLivreur, photoTransporteur
+        case dateLimiteRenvoi, dateEnvoiRetour, statutRetour, dateRemboursement
     }
 
     init(
@@ -349,7 +384,11 @@ struct Colis: Identifiable, Codable, Hashable {
         dateLivraison: Date? = nil,
         rappelRetractationActif: Bool = false,
         suiviLivreur: SuiviLivreur? = nil,
-        photoTransporteur: PreuvePhotoTransporteur? = nil
+        photoTransporteur: PreuvePhotoTransporteur? = nil,
+        dateLimiteRenvoi: Date? = nil,
+        dateEnvoiRetour: Date? = nil,
+        statutRetour: StatutRetour = .aPreparer,
+        dateRemboursement: Date? = nil
     ) {
         self.id = id
         self.numeroSuivi = numeroSuivi
@@ -385,6 +424,10 @@ struct Colis: Identifiable, Codable, Hashable {
         self.rappelRetractationActif = rappelRetractationActif
         self.suiviLivreur = suiviLivreur
         self.photoTransporteur = photoTransporteur
+        self.dateLimiteRenvoi = dateLimiteRenvoi
+        self.dateEnvoiRetour = dateEnvoiRetour
+        self.statutRetour = statutRetour
+        self.dateRemboursement = dateRemboursement
     }
 
     init(from decoder: Decoder) throws {
@@ -423,6 +466,10 @@ struct Colis: Identifiable, Codable, Hashable {
         rappelRetractationActif = try c.decodeIfPresent(Bool.self, forKey: .rappelRetractationActif) ?? false
         suiviLivreur = try c.decodeIfPresent(SuiviLivreur.self, forKey: .suiviLivreur)
         photoTransporteur = try c.decodeIfPresent(PreuvePhotoTransporteur.self, forKey: .photoTransporteur)
+        dateLimiteRenvoi = try c.decodeIfPresent(Date.self, forKey: .dateLimiteRenvoi)
+        dateEnvoiRetour = try c.decodeIfPresent(Date.self, forKey: .dateEnvoiRetour)
+        statutRetour = try c.decodeIfPresent(StatutRetour.self, forKey: .statutRetour) ?? .aPreparer
+        dateRemboursement = try c.decodeIfPresent(Date.self, forKey: .dateRemboursement)
     }
 
     var transporteur: Transporteur {

@@ -75,6 +75,8 @@ targets:
     dependencies:
       - target: KargoWidget
         embed: true
+      - target: KargoShareExtension
+        embed: true
 
   KargoWidget:
     type: app-extension
@@ -107,6 +109,24 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
+
+  KargoShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+    info:
+      path: ShareExtension/Info.plist
+    entitlements:
+      path: ShareExtension/KargoShareExtension.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: KargoShareExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.share
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
 
   KargoTests:
     type: bundle.unit-test

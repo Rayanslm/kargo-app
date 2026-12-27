@@ -19,6 +19,13 @@ struct ColisEditSheet: View {
     @State private var estRetour: Bool
     @State private var colisOrigineId: UUID?
     @State private var rappelRetractationActif: Bool
+    @State private var statutRetour: StatutRetour
+    @State private var aDateLimiteRenvoi: Bool
+    @State private var dateLimiteRenvoi: Date
+    @State private var aDateEnvoiRetour: Bool
+    @State private var dateEnvoiRetour: Date
+    @State private var aDateRemboursement: Bool
+    @State private var dateRemboursement: Date
     @State private var photoSelection: PhotosPickerItem?
     @State private var preuvePreview: UIImage?
     @State private var enSauvegarde = false
@@ -37,6 +44,13 @@ struct ColisEditSheet: View {
         _estRetour = State(initialValue: colis.estRetour)
         _colisOrigineId = State(initialValue: colis.colisOrigineId)
         _rappelRetractationActif = State(initialValue: colis.rappelRetractationActif)
+        _statutRetour = State(initialValue: colis.statutRetour)
+        _aDateLimiteRenvoi = State(initialValue: colis.dateLimiteRenvoi != nil)
+        _dateLimiteRenvoi = State(initialValue: colis.dateLimiteRenvoi ?? Date())
+        _aDateEnvoiRetour = State(initialValue: colis.dateEnvoiRetour != nil)
+        _dateEnvoiRetour = State(initialValue: colis.dateEnvoiRetour ?? Date())
+        _aDateRemboursement = State(initialValue: colis.dateRemboursement != nil)
+        _dateRemboursement = State(initialValue: colis.dateRemboursement ?? Date())
         _preuvePreview = State(initialValue: PreuveDepotStorage.charger(nomFichier: colis.preuveDepotFichier))
     }
 
@@ -86,6 +100,25 @@ struct ColisEditSheet: View {
                 Section {
                     Toggle("Colis retour", isOn: $estRetour)
                     if estRetour {
+                        Picker("État du retour", selection: $statutRetour) {
+                            ForEach(StatutRetour.allCases) { statut in
+                                Label(statut.libelle, systemImage: statut.symbole).tag(statut)
+                            }
+                        }
+                        Toggle("Date limite de renvoi", isOn: $aDateLimiteRenvoi)
+                        if aDateLimiteRenvoi {
+                            DatePicker("À renvoyer avant le", selection: $dateLimiteRenvoi, displayedComponents: .date)
+                        }
+                        Toggle("Date d’envoi du retour", isOn: $aDateEnvoiRetour)
+                        if aDateEnvoiRetour {
+                            DatePicker("Envoyé le", selection: $dateEnvoiRetour, displayedComponents: .date)
+                        }
+                        if statutRetour == .remboursementEnAttente || statutRetour == .rembourse {
+                            Toggle("Date du remboursement", isOn: $aDateRemboursement)
+                            if aDateRemboursement {
+                                DatePicker("Remboursé le", selection: $dateRemboursement, displayedComponents: .date)
+                            }
+                        }
                         Picker("Colis d'origine", selection: $colisOrigineId) {
                             Text("Aucun").tag(UUID?.none)
                             ForEach(candidatsOrigine) { orig in
@@ -197,7 +230,11 @@ struct ColisEditSheet: View {
                                 rappelRetraitActif: aUneDateLimite && rappelRetraitActif,
                                 estRetour: estRetour,
                                 colisOrigineId: estRetour ? colisOrigineId : nil,
-                                rappelRetractationActif: (!estRetour && colis.estDansFenetreRetractation) ? rappelRetractationActif : nil
+                                rappelRetractationActif: (!estRetour && colis.estDansFenetreRetractation) ? rappelRetractationActif : nil,
+                                dateLimiteRenvoi: estRetour && aDateLimiteRenvoi ? dateLimiteRenvoi : nil,
+                                dateEnvoiRetour: estRetour && aDateEnvoiRetour ? dateEnvoiRetour : nil,
+                                statutRetour: estRetour ? statutRetour : nil,
+                                dateRemboursement: estRetour && aDateRemboursement ? dateRemboursement : nil
                             )
                             enSauvegarde = false
                             dismiss()

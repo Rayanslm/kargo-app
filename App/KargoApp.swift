@@ -242,6 +242,14 @@ struct KargoApp: App {
                     await LiveActivityManager.shared.synchroniserAutoActivation(colis: store.colis)
                     await store.synchroniserGmailSilencieusementSiConnecte()
                 }
+                .onChange(of: verrouillageFaceID) { _, active in
+                    if active {
+                        appVerrouille = true
+                        authentifierFaceID()
+                    } else {
+                        appVerrouille = false
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .kargoOpenParcel)) { note in
                     if let uuid = note.object as? UUID {
                         store.colisSelectionnePourDetail = uuid
@@ -263,6 +271,13 @@ struct KargoApp: App {
                         }
                     case "import-email":
                         _ = store.traiterDeepLinkImportEmail(url, pressePapiers: UIPasteboard.general.string)
+                    case "import-shared":
+                        let defaults = UserDefaults(suiteName: "group.com.rayanslm.kargo")
+                        let contenu = defaults?.string(forKey: "kargo_share_import_pending")
+                        defaults?.removeObject(forKey: "kargo_share_import_pending")
+                        if let contenu {
+                            _ = store.traiterDeepLinkImportEmail(URL(string: "kargo://import-email")!, pressePapiers: contenu)
+                        }
                     default:
                         break
                     }

@@ -994,6 +994,30 @@ struct ColisDetailView: View {
                 .buttonStyle(.glass)
             }
 
+            if c.estRetour {
+                Divider()
+                VStack(alignment: .leading, spacing: 9) {
+                    Label("Suivi du retour", systemImage: "arrow.uturn.left.circle.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(KargoPalette.indigo)
+                    Label(c.statutRetour.libelle, systemImage: c.statutRetour.symbole)
+                        .font(.subheadline.weight(.semibold))
+                    if let limite = c.dateLimiteRenvoi {
+                        LabeledContent("Date limite de renvoi", value: limite.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide).year()))
+                    }
+                    if let envoi = c.dateEnvoiRetour {
+                        LabeledContent("Retour envoyé le", value: envoi.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide).year()))
+                    }
+                    if let remboursement = c.dateRemboursement {
+                        LabeledContent("Remboursement", value: remboursement.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide).year()))
+                    } else if c.statutRetour == .remboursementEnAttente {
+                        Text("En attente de confirmation du remboursement par le vendeur.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
             // SOUS-BLOC C : Colis d'origine / Retours liés
             if origine != nil || !retoursLies.isEmpty || (!c.estRetour && (c.statutEffectif == .delivered || c.estDansFenetreRetractation)) {
                 Divider()

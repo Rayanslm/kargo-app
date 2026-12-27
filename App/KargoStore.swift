@@ -1575,7 +1575,11 @@ final class KargoStore {
         rappelRetraitActif: Bool,
         estRetour: Bool? = nil,
         colisOrigineId: UUID? = nil,
-        rappelRetractationActif: Bool? = nil
+        rappelRetractationActif: Bool? = nil,
+        dateLimiteRenvoi: Date? = nil,
+        dateEnvoiRetour: Date? = nil,
+        statutRetour: StatutRetour? = nil,
+        dateRemboursement: Date? = nil
     ) async {
         guard let i = colis.firstIndex(where: { $0.id == id }) else { return }
         let propreNom = nom.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1597,7 +1601,16 @@ final class KargoStore {
             colis[i].colisOrigineId = estRetour ? colisOrigineId : nil
             if estRetour {
                 colis[i].rappelRetractationActif = false
+                colis[i].dateLimiteRenvoi = dateLimiteRenvoi
+                colis[i].dateEnvoiRetour = dateEnvoiRetour
+                colis[i].statutRetour = statutRetour ?? .aPreparer
+                colis[i].dateRemboursement = dateRemboursement
                 NotificationsManager.shared.annulerRappelRetractation(colisId: id)
+            } else {
+                colis[i].dateLimiteRenvoi = nil
+                colis[i].dateEnvoiRetour = nil
+                colis[i].statutRetour = .aPreparer
+                colis[i].dateRemboursement = nil
             }
         }
         if let rappelRetractationActif, !colis[i].estRetour {
