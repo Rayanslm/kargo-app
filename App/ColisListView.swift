@@ -331,10 +331,6 @@ struct ColisListView: View {
                             }
                         }
 
-                        if store.aDesDemos {
-                            banniereDemos
-                                .padding(.top, 10)
-                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 22)
@@ -638,6 +634,11 @@ struct ColisListView: View {
 
     @ViewBuilder
     private func bannieresPrioritaires(estSplit: Bool) -> some View {
+        if store.aDesDemos {
+            banniereDemos
+                .padding(.bottom, 8)
+        }
+
         if lienPressePapiersDetecte {
             HStack(spacing: 8) {
                 Image(systemName: "link.badge.plus")
@@ -1056,7 +1057,13 @@ struct ColisListView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
-                    if let eta = c.compteAReboursETA {
+                    if c.estDisponibleRetrait {
+                        Label("À retirer", systemImage: "shippingbox.and.arrow.down.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(c.statutEffectif.couleur)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else if let eta = c.compteAReboursETA {
                         Text(eta)
                             .contentTransition(.numericText())
                             .font(.caption.weight(.semibold).monospacedDigit())
