@@ -1902,7 +1902,7 @@ private struct KargoHeroMapPage: View {
                         .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
+                    TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
                         let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.8) / 3.8
                         let angle = phase * 2.0 * .pi
                         ZStack {
