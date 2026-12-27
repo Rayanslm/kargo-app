@@ -700,7 +700,7 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var dateLivraisonReelle: Date? {
         guard statutEffectif == .delivered else { return nil }
-        return dateLivraison ?? etapes.filter { $0.statut == .delivered }.max(by: { $0.date < $1.date })?.date ?? dernierEvenement?.date ?? derniereMaj
+        return dateLivraison ?? etapes.filter { $0.statut == .delivered }.max(by: { $0.date < $1.date })?.date
     }
 
     /// Date limite légale de rétractation (14 jours après livraison pour un colis hors retour).
