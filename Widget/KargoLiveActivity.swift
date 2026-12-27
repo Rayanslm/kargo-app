@@ -51,10 +51,6 @@ struct KargoLiveActivity: Widget {
         KargoLiveActivityFormatter.badgeCourt(pour: state, pin: pin, pct: pct)
     }
 
-    private static func compactTrailingText(pour state: KargoActivityAttributes.ContentState, pct: Int) -> String {
-        KargoLiveActivityFormatter.compactTrailingText(pour: state, pct: pct)
-    }
-
     private static func deepLinkURL(colisId: String, pin: String?) -> URL? {
         if pin != nil {
             return URL(string: "kargo://guichet/\(colisId)")
@@ -89,7 +85,7 @@ struct KargoLiveActivity: Widget {
                 carteImage: carteImage
             )
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
-            .activityBackgroundTint(Color.black.opacity(0.86))
+            .activityBackgroundTint(Color(uiColor: .secondarySystemGroupedBackground))
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let a = context.attributes
@@ -101,7 +97,6 @@ struct KargoLiveActivity: Widget {
             let accent = Self.accent(pour: s)
             let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
-            let trailingCourt = Self.compactTrailingText(pour: s, pct: pct)
             let carteImage = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichierDynamicIsland)
                 ?? KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
             let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
@@ -216,24 +211,13 @@ struct KargoLiveActivity: Widget {
                     .padding(.top, 4)
                 }
             } compactLeading: {
-                Image(systemName: icone)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(neutre ? .white : accent)
-                    .padding(.leading, 2)
+                KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
             } compactTrailing: {
-                HStack(spacing: 4) {
-                    if s.estLivraisonAujourdhui || s.statut == .outForDelivery {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 5, height: 5)
-                    }
-                    Text(trailingCourt)
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                .padding(.trailing, 2)
+                KargoIslandTrailing(
+                    pct: pct,
+                    accent: accent,
+                    estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
+                )
             } minimal: {
                 Gauge(value: max(prog, 0.08)) {
                     Image(systemName: icone)
@@ -246,6 +230,7 @@ struct KargoLiveActivity: Widget {
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
         }
+        // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
     }
 }
@@ -283,7 +268,18 @@ private struct KargoLockScreenLiveView: View {
     }
 
     var body: some View {
-        if let carteImage {
+        if activityFamily == .small {
+            KargoWatchLiveView(
+                state: state,
+                badge: badge,
+                pct: pct,
+                prog: prog,
+                icone: icone,
+                accent: accent,
+                carteImage: carteImage,
+                numeroSuivi: numeroSuivi
+            )
+        } else if let carteImage {
             ZStack(alignment: .bottom) {
                 // 1. Vraie carte MapKit bord à bord
                 Image(uiImage: carteImage)
@@ -396,17 +392,17 @@ private struct KargoLockScreenLiveView: View {
                 HStack(spacing: 12) {
                     Image(systemName: icone)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(accent)
                         .frame(width: 36, height: 36)
                         .background(fondIcone, in: .rect(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.nom)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                         Text("\(state.transporteurNom) · \(state.statutLibelle)")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.72))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 6)
@@ -430,16 +426,154 @@ private struct KargoLockScreenLiveView: View {
                         .foregroundStyle(accent)
                     Text(state.lieuActuel.isEmpty ? numeroSuivi : state.lieuActuel)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.80))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
                     Text("\(pct) %")
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(14)
         }
+    }
+}
+
+/// Présentation dédiée à la Smart Stack : carte en premier, puis statut et progression.
+/// Apple recommande une mise en page watchOS spécifique plutôt que de réutiliser
+/// les deux régions compactes de la Dynamic Island.
+private struct KargoWatchLiveView: View {
+    let state: KargoActivityAttributes.ContentState
+    let badge: String
+    let pct: Int
+    let prog: Double
+    let icone: String
+    let accent: Color
+    let carteImage: UIImage?
+    let numeroSuivi: String
+
+    private var lieu: String {
+        let value = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? numeroSuivi : value
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                Image(systemName: icone)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: 27, height: 27)
+                    .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.nom)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(state.transporteurNom)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 3)
+                Text("\(pct)%")
+                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(accent)
+            }
+
+            if let carteImage {
+                Image(uiImage: carteImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .clipped()
+                    .overlay(alignment: .bottomLeading) {
+                        LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
+                            .overlay(alignment: .bottomLeading) {
+                                Label(lieu, systemImage: "location.fill")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8)
+                                    .padding(.bottom, 6)
+                            }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "location.fill")
+                        .foregroundStyle(accent)
+                    Text(lieu)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .font(.system(size: 10, weight: .medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 9)
+                .background(.quaternary.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            HStack(spacing: 7) {
+                KargoLiveProgressBar(progression: prog, accent: accent)
+                Text(badge)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(.regularMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(accent.opacity(0.22), lineWidth: 1)
+                }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+private struct KargoIslandLeading: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
+    let icone: String
+    let accent: Color
+    let neutre: Bool
+
+    var body: some View {
+        Image(systemName: icone)
+            .font(.system(size: widthLimitee ? 11 : 12, weight: .semibold))
+            .foregroundStyle(neutre ? .white : accent)
+            .padding(.leading, 2)
+    }
+}
+
+private struct KargoIslandTrailing: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
+    let pct: Int
+    let accent: Color
+    let estLivraisonAujourdhui: Bool
+
+    var body: some View {
+        HStack(spacing: widthLimitee ? 2 : 4) {
+            if estLivraisonAujourdhui && !widthLimitee {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 5, height: 5)
+            }
+            Text("\(pct)%")
+                .font(.system(size: widthLimitee ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.trailing, 2)
     }
 }
 
@@ -453,7 +587,7 @@ private struct KargoLiveProgressBar: View {
             let p = min(max(progression, 0.06), 1.0)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(.white.opacity(0.20))
+                    .fill(.quaternary)
                     .frame(height: 4)
                 Capsule()
                     .fill(
