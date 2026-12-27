@@ -1,0 +1,81 @@
+name: Publier Kargo 3.0.124 sur SideStore
+on:
+  push:
+    branches:
+      - feat/kargo-3.0-ios27.3
+    paths:
+      - .github/workflows/publish-kargo-3.yml
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    name: Publier l'artefact validé #120
+    runs-on: ubuntu-latest
+    steps:
+      - name: Télécharger exactement l'artefact de la build #120
+        uses: actions/download-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: release-files
+          repository: ${{ github.repository }}
+          run-id: 52042793465
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Vérifier l'IPA et préparer le manifeste SideStore 3.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-files/Kargo.ipa
+          test -s release-files/source.json
+          python3 - <<'PY'
+          import json, os, plistlib, zipfile
+          ipa = "release-files/Kargo.ipa"
+          manifest_path = "release-files/source.json"
+          with zipfile.ZipFile(ipa) as z:
+              plist = plistlib.loads(z.read("Payload/Kargo.app/Info.plist"))
+          expected = {"CFBundleIdentifier": "com.rayanslm.kargo", "CFBundleShortVersionString": "3.0.124", "CFBundleVersion": "124"}
+          for key, value in expected.items():
+              actual = plist.get(key)
+              if actual != value:
+                  raise SystemExit(f"IPA refusée : {key}={actual!r}, attendu {value!r}")
+          with open(manifest_path, encoding="utf-8") as f:
+              data = json.load(f)
+          app = data["apps"][0]
+          version = app["versions"][0]
+          if app.get("bundleIdentifier") != expected["CFBundleIdentifier"]:
+              raise SystemExit("Bundle ID du manifeste incohérent.")
+          if version.get("version") != expected["CFBundleShortVersionString"] or str(version.get("buildVersion")) != expected["CFBundleVersion"]:
+              raise SystemExit("Version/build du manifeste incohérents avec l'IPA.")
+          description = "Kargo 3.0 (iOS 27.3) — correction des faux colis issus des alertes horaires La Poste, orientation animée du colis et transitions de sélection sur la carte."
+          data["subtitle"] = "Mises à jour de Kargo 3.0 (iOS 27.3 autonome)"
+          data["description"] = description
+          app["subtitle"] = "Kargo 3.0 · Carte animée · 73 transporteurs · Gmail"
+          app["localizedDescription"] = description
+          version["localizedDescription"] = description
+          version["downloadURL"] = "https://github.com/Rayanslm/kargo-app/releases/download/latest/Kargo.ipa"
+          version["size"] = os.path.getsize(ipa)
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\\n")
+          print("IPA vérifiée :", expected)
+          print("Taille IPA :", os.path.getsize(ipa))
+          print("Manifeste SideStore 3.0 préparé.")
+          PY
+          python3 -m json.tool release-files/source.json >/dev/null
+      - name: Mettre à jour la release SideStore latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Kargo 3.0.124 — dernière version (iOS 27.3)
+          body: |
+            Kargo 3.0.124 (build 124), compilée avec Xcode 27.3 et validée sur le runtime simulateur iOS 27.3 exact.
+
+            Correctifs : faux positifs des alertes horaires La Poste, orientation du colis le long du trajet et transitions animées lors du changement de colis.
+
+            Publication basée exclusivement sur l'artefact validé du workflow #120.
+          files: |
+            release-files/Kargo.ipa
+            release-files/source.json
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
