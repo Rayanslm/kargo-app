@@ -355,6 +355,7 @@ final class KargoStore {
             codeRetraitPrioritaire: codeRetraitPrioritaire
         )
         WidgetSnapshot.sauvegarder(snap)
+        KargoWatchConnectivityManager.shared.synchroniser(snap)
         if reloadImmediat {
             widgetReloadDebouncedTask?.cancel()
             widgetReloadDebouncedTask = nil
