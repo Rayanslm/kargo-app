@@ -12,7 +12,7 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
     }
 
     func activer() {
-        guard WCSession.isSupported else { return }
+        guard WCSession.isSupported() else { return }
         let current = WCSession.default
         current.delegate = self
         session = current
@@ -24,7 +24,7 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
     }
 
     func synchroniser(_ snapshot: WidgetSnapshot) {
-        guard WCSession.isSupported else { return }
+        guard WCSession.isSupported() else { return }
         if session == nil { activer() }
         transmettre(snapshot)
     }
@@ -54,14 +54,16 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
         session.transferUserInfo(["payload": data])
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         guard activationState == .activated else { return }
-        transmettre(WidgetSnapshot.charger())
+        Task { @MainActor [weak self] in
+            self?.transmettre(WidgetSnapshot.charger())
+        }
     }
 
-    func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
 
-    func sessionDidDeactivate(_ session: WCSession) {
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
     }
 }
