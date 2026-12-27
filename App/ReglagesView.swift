@@ -12,7 +12,6 @@ struct ReglagesView: View {
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
 
     @State private var liveManager = LiveActivityManager.shared
-    @State private var testNotifMessage: String?
 
     private var versionComplete: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -134,19 +133,6 @@ struct ReglagesView: View {
                         Task { await LiveActivityManager.shared.rafraichirToutes(colis: store.colis) }
                     }
 
-                    Button {
-                        Task {
-                            testNotifMessage = await NotificationsManager.shared.envoyerTestNotification()
-                        }
-                    } label: {
-                        Label("Tester une notification (3s)", systemImage: "bell.badge.fill")
-                    }
-
-                    if let testNotifMessage {
-                        Text(testNotifMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 } header: {
                     Text("Live Activity & notifications")
                 }
@@ -178,7 +164,7 @@ struct ReglagesView: View {
                 }
 
                 Section("À propos") {
-                    LabeledContent("Application", value: "Kargo 2.1")
+                    LabeledContent("Application", value: "Kargo")
                     LabeledContent("Mode", value: store.modeAutonome ? "Autonome (local)" : "Serveur personnel")
                     LabeledContent("Transporteurs supportés", value: "\(Transporteur.tous.count)")
                     LabeledContent("Version", value: versionComplete)
@@ -192,6 +178,7 @@ struct ReglagesView: View {
 
 struct ReglagesAvancesView: View {
     @Environment(KargoStore.self) private var store
+    @State private var testNotifMessage: String?
 
     // Clés locales (Trousseau iOS)
     @State private var localLaposteKey = ""
@@ -230,6 +217,21 @@ struct ReglagesAvancesView: View {
         let diagCloud = CloudSyncService.diagnostic()
 
         Form {
+            Section("Développeur") {
+                Button {
+                    Task {
+                        testNotifMessage = await NotificationsManager.shared.envoyerTestNotification()
+                    }
+                } label: {
+                    Label("Tester une notification (3 s)", systemImage: "bell.badge.fill")
+                }
+                if let testNotifMessage {
+                    Text(testNotifMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             // 1. Couverture locale des 73 transporteurs
             Section {
                 LabeledContent("Catalogue complet", value: "\(couv.total) transporteurs")
