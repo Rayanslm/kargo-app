@@ -1806,9 +1806,11 @@ private struct KargoHeroMapPage: View {
                             .frame(width: 36, height: 36)
                             .overlay(Circle().stroke(.white, lineWidth: 2.4))
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-                        Image(systemName: estRelais ? "lock.open.fill" : colis.transporteur.symbole)
+                        Image(systemName: route.count < 2 ? "shippingbox.fill" : (estRelais ? "lock.open.fill" : colis.transporteur.symbole))
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white)
+                            .rotationEffect(.degrees(route.count < 2 && animerParcours ? sin(etat.phaseHaloSeul * 2 * .pi) * 10 : 0))
+                            .scaleEffect(route.count < 2 && animerParcours ? (0.92 + 0.12 * soloEchelle) : 1)
                     }
                 }
             }
@@ -1900,8 +1902,34 @@ private struct KargoHeroMapPage: View {
                         .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    KargoCarrierMonogram(transporteur: colis.transporteur, couleurAccent: couleurTrajetHero, taille: 64, estLive: colis.statut == .outForDelivery)
-                        .offset(y: -70)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
+                        let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.8) / 3.8
+                        let angle = phase * 2.0 * .pi
+                        ZStack {
+                            Circle()
+                                .stroke(couleurTrajetHero.opacity(0.20), style: StrokeStyle(lineWidth: 1.2, dash: [4, 7]))
+                                .frame(width: 154, height: 154)
+                            Circle()
+                                .fill(couleurTrajetHero.opacity(0.09))
+                                .frame(width: 94, height: 94)
+                                .scaleEffect(reduceMotion ? 1 : 0.94 + 0.06 * sin(angle))
+                            KargoCarrierMonogram(transporteur: colis.transporteur, couleurAccent: couleurTrajetHero, taille: 64, estLive: colis.statut == .outForDelivery)
+                            Image(systemName: "shippingbox.fill")
+                                .font(.system(size: 25, weight: .bold))
+                                .foregroundStyle(couleurTrajetHero)
+                                .padding(9)
+                                .background(KargoPalette.surface, in: Circle())
+                                .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
+                                .shadow(color: couleurTrajetHero.opacity(0.24), radius: 9, y: 3)
+                                .rotationEffect(.degrees(reduceMotion ? 0 : sin(angle) * 12))
+                                .offset(
+                                    x: reduceMotion ? 76 : cos(angle) * 76,
+                                    y: reduceMotion ? 0 : sin(angle) * 34
+                                )
+                        }
+                        .frame(width: 190, height: 190)
+                    }
+                    .offset(y: -70)
                 }
                 .allowsHitTesting(false)
             }
