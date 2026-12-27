@@ -4,7 +4,7 @@ import UIKit
 struct RacineView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
@@ -13,9 +13,9 @@ struct RacineView: View {
     private var teinteContenu: Color {
         guard let acc = KargoAccent(rawValue: accentRaw) else { return KargoPalette.encre }
         switch acc {
-        case .monochrome, .cobalt:
-            return KargoPalette.encre
-        case .indigo, .emeraude, .ocean:
+        case .monochrome:
+            return KargoPalette.cyan
+        case .cobalt, .indigo, .emeraude, .ocean:
             return acc.couleur
         }
     }

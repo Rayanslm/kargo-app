@@ -121,13 +121,13 @@ struct KargoApp: App {
     @UIApplicationDelegateAdaptor(KargoAppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
     @State private var afficherOnboarding = false
 
     private var accent: KargoAccent {
-        KargoAccent(rawValue: accentRaw) ?? .monochrome
+        KargoAccent(rawValue: accentRaw) ?? .ocean
     }
 
     private var apparence: KargoApparence {
@@ -164,6 +164,11 @@ struct KargoApp: App {
                         .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {
+                    // Migration visuelle : remplacer l'ancien accent monochrome par Océan.
+                    // L'utilisateur peut ensuite choisir librement une autre palette dans Réglages.
+                    if accentRaw == KargoAccent.monochrome.rawValue {
+                        accentRaw = KargoAccent.ocean.rawValue
+                    }
                     KargoShortcutsProvider.updateAppShortcutParameters()
                     if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {
                         afficherOnboarding = true

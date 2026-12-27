@@ -505,33 +505,45 @@ struct ColisListView: View {
             let total = items.count
             VStack(spacing: 0) {
                 ZStack(alignment: .bottom) {
-                    TabView(selection: $heroSelectedId) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, c in
-                            let estPageActive = (heroSelectedId ?? items.first?.id) == c.id
-                            KargoHeroMapPage(
-                                colis: c,
-                                index: idx,
-                                total: total,
-                                hauteur: hauteurHero,
-                                estSelectionnee: estPageActive,
-                                onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
-                                onGuichet: {
-                                    KargoHaptics.impact(.light)
-                                    colisGuichet = c
-                                },
-                                onCopier: {
-                                    UIPasteboard.general.string = c.numeroSuivi
-                                    KargoHaptics.success()
-                                    store.afficherBandeau("Numéro copié !")
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, c in
+                                let estPageActive = (heroSelectedId ?? items.first?.id) == c.id
+                                KargoHeroMapPage(
+                                    colis: c,
+                                    index: idx,
+                                    total: total,
+                                    hauteur: hauteurHero,
+                                    estSelectionnee: estPageActive,
+                                    onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
+                                    onGuichet: {
+                                        KargoHaptics.impact(.light)
+                                        colisGuichet = c
+                                    },
+                                    onCopier: {
+                                        UIPasteboard.general.string = c.numeroSuivi
+                                        KargoHaptics.success()
+                                        store.afficherBandeau("Numéro copié !")
+                                    }
+                                )
+                                .containerRelativeFrame(.horizontal)
+                                .frame(height: hauteurHero)
+                                .scrollTransition(.interactive, axis: .horizontal) { page, phase in
+                                    page
+                                        .scaleEffect(phase.isIdentity ? 1.0 : 0.94)
+                                        .opacity(phase.isIdentity ? 1.0 : 0.72)
                                 }
-                            )
-                            .tag(Optional(c.id))
-                            .accessibilityIdentifier("hero-card-\(idx)")
+                                .id(c.id)
+                                .accessibilityIdentifier("hero-card-\(idx)")
+                            }
                         }
+                        .scrollTargetLayout()
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $heroSelectedId)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                     .frame(height: hauteurHero)
-                    .animation(KargoAnim.swipe(reduceMotion), value: heroSelectedId)
                     .accessibilityIdentifier("hero-carousel")
 
                     // Indicateurs de pagination Apple TV (━ • •) fondus en pied du Hero
@@ -1438,22 +1450,23 @@ enum KargoHeroRouteGeometry {
     }
 
     /// Calcule un cycle continu soyeux et fondu (apparition douce → trajet traversé → halo d'arrivée → fondu de sortie).
-    static func etatAnimationFondue(temps: TimeInterval, dureeCycle: TimeInterval = 5.2) -> KargoHeroAnimationState {
+    static func etatAnimationFondue(temps: TimeInterval, dureeCycle: TimeInterval = 8.4) -> KargoHeroAnimationState {
         let d = max(dureeCycle, 1.0)
         let brut = temps.truncatingRemainder(dividingBy: d)
         let u = (brut < 0 ? brut + d : brut) / d
 
-        // Progression du trajet de 0 → 1 avec accélération/décélération organique (0.04 → 0.76)
-        let tLineaire = min(max((u - 0.04) / 0.72, 0.0), 1.0)
+        // Déplacement continu sur la route confirmée, puis courte pause à l'arrivée.
+        // La majeure partie du cycle est consacrée au mouvement pour éviter l'effet de saut.
+        let tLineaire = min(max((u - 0.06) / 0.72, 0.0), 1.0)
         let progression = smoothstep(0.0, 1.0, tLineaire)
 
-        // Enveloppe de fondu d'entrée et de sortie pour zéro coupure ni flash brutal
-        let fonduEntree = smoothstep(0.0, 0.14, u)
-        let fonduSortie = 1.0 - smoothstep(0.80, 0.98, u)
+        // Entrée douce, maintien du trajet complet, puis fondu avant le cycle suivant.
+        let fonduEntree = smoothstep(0.0, 0.10, u)
+        let fonduSortie = 1.0 - smoothstep(0.90, 0.995, u)
         let opaciteGlobale = fonduEntree * fonduSortie
 
-        // Respiration douce du marqueur d'arrivée quand l'onde atteint la position actuelle
-        let pulseArrivee = smoothstep(0.66, 0.80, u) * (1.0 - smoothstep(0.82, 0.98, u))
+        // Respiration du marqueur d'arrivée pendant la pause finale.
+        let pulseArrivee = smoothstep(0.76, 0.84, u) * (1.0 - smoothstep(0.90, 0.98, u))
 
         // Pour les colis n'ayant qu'un seul point GPS, onde concentrique lente et fondue
         let phaseHaloSeul = u
@@ -1714,21 +1727,21 @@ private struct KargoHeroMapPage: View {
                                         ],
                                         center: .center,
                                         startRadius: 3,
-                                        endRadius: 23
+                                        endRadius: 31
                                     )
                                 )
-                                .frame(width: 46, height: 46)
+                                .frame(width: 62, height: 62)
                             Circle()
                                 .fill(couleurTrace.opacity(0.98 * opacitePointe))
-                                .frame(width: 25, height: 25)
-                                .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 1.8))
+                                .frame(width: 34, height: 34)
+                                .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 2.2))
                                 .overlay {
                                     Image(systemName: "shippingbox.fill")
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.system(size: 15, weight: .bold))
                                         .foregroundStyle(.white.opacity(opacitePointe))
                                         .rotationEffect(.radians(angleVoyageur))
                                 }
-                                .shadow(color: couleurTrace.opacity(0.32 * opacitePointe), radius: 7, y: 2)
+                                .shadow(color: couleurTrace.opacity(0.48 * opacitePointe), radius: 12, y: 3)
                                 .scaleEffect(0.94 + 0.06 * pulse)
                         }
                     }
@@ -1766,16 +1779,16 @@ private struct KargoHeroMapPage: View {
                                 .scaleEffect(0.95 + 0.35 * pulse)
                         }
                         Circle()
-                            .fill(KargoPalette.encre.opacity(0.15 + 0.07 * pulse))
-                            .frame(width: 52, height: 52)
+                            .fill(couleurTrace.opacity(0.16 + 0.10 * pulse))
+                            .frame(width: 58, height: 58)
                         Circle()
-                            .fill(KargoPalette.encre)
-                            .frame(width: 32, height: 32)
-                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.4))
+                            .fill(couleurTrace)
+                            .frame(width: 36, height: 36)
+                            .overlay(Circle().stroke(.white, lineWidth: 2.4))
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
                         Image(systemName: estRelais ? "lock.open.fill" : colis.transporteur.symbole)
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(KargoPalette.encreInverse)
+                            .foregroundStyle(.white)
                     }
                 }
             }
@@ -1828,7 +1841,7 @@ private struct KargoHeroMapPage: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animerParcours)) { context in
                         let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                         let etat = animerParcours
-                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 5.2)
+                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 8.4)
                             : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
                         carteLiveHero(etat: etat, geom: geom)
                     }
@@ -1963,10 +1976,10 @@ private struct KargoHeroMapPage: View {
                             Text("Ouvrir")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(KargoPalette.encreInverse)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 26)
                         .frame(height: 44)
-                        .background(KargoPalette.encre, in: .capsule)
+                        .background(couleurTrajetHero, in: .capsule)
                     }
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
@@ -1977,7 +1990,7 @@ private struct KargoHeroMapPage: View {
                         Button(action: onGuichet) {
                             Image(systemName: "qrcode")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(KargoPalette.encre)
+                                .foregroundStyle(couleurTrajetHero)
                                 .frame(width: 44, height: 44)
                                 .contentShape(.circle)
                         }
@@ -1988,7 +2001,7 @@ private struct KargoHeroMapPage: View {
                         Button(action: onOuvrir) {
                             Image(systemName: "camera.fill")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(KargoPalette.encre)
+                                .foregroundStyle(couleurTrajetHero)
                                 .frame(width: 44, height: 44)
                                 .contentShape(.circle)
                         }
@@ -2000,7 +2013,7 @@ private struct KargoHeroMapPage: View {
                     Button(action: onCopier) {
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(KargoPalette.encre)
+                            .foregroundStyle(couleurTrajetHero)
                             .frame(width: 44, height: 44)
                             .contentShape(.circle)
                     }

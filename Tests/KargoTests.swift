@@ -651,20 +651,20 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(queue.count, 2)
         XCTAssertTrue(KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.5, a: 0.5).isEmpty)
 
-        let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: 5.2)
+        let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: 8.4)
         XCTAssertEqual(debut.opaciteGlobale, 0.0, accuracy: 0.001)
         XCTAssertEqual(debut.progression, 0.0, accuracy: 0.001)
 
-        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 2.2, dureeCycle: 5.2)
+        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 3.5, dureeCycle: 8.4)
         XCTAssertGreaterThan(milieu.opaciteGlobale, 0.95)
         XCTAssertGreaterThan(milieu.progression, 0.4)
         XCTAssertLessThan(milieu.progression, 0.85)
 
-        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 4.05, dureeCycle: 5.2)
+        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 7.0, dureeCycle: 8.4)
         XCTAssertEqual(arrivee.progression, 1.0, accuracy: 0.001)
         XCTAssertGreaterThan(arrivee.pulseArrivee, 0.5)
 
-        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 5.15, dureeCycle: 5.2)
+        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 8.39, dureeCycle: 8.4)
         XCTAssertEqual(fin.opaciteGlobale, 0.0, accuracy: 0.001)
     }
 

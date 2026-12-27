@@ -8,7 +8,7 @@ struct ReglagesView: View {
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
     @AppStorage(KargoReglagesPartages.liveActivityAutoJourKey) private var liveActivityAutoJour = true
     @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
 
     @State private var liveManager = LiveActivityManager.shared
