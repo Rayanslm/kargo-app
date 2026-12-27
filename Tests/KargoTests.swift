@@ -282,6 +282,48 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(colis.dateDernierEvenement, recent)
     }
 
+    func testClassificationDisponibleEnPointRelaisNEstPasEnLivraison() {
+        let formulations = [
+            "Disponible en point relais",
+            "Votre colis est disponible au point relais",
+            "Mis à disposition au relais",
+            "Prêt à être retiré",
+            "Ready for pickup",
+            "Available for collection",
+            "Delivered to the parcel shop",
+            "Available at the locker"
+        ]
+        for texte in formulations {
+            XCTAssertEqual(DirectTrackingEngine.classifyStatus(texte).status, .readyForPickup, "Statut incorrect pour : \\(texte)")
+        }
+    }
+
+    func testClassificationLivreurResteDistincteDuRetrait() {
+        XCTAssertEqual(DirectTrackingEngine.classifyStatus("En cours de livraison").status, .outForDelivery)
+        XCTAssertEqual(DirectTrackingEngine.classifyStatus("Out for delivery with courier").status, .outForDelivery)
+        XCTAssertEqual(DirectTrackingEngine.classifyStatus("Retiré au point relais").status, .delivered)
+    }
+
+    func testStatutEffectifUtiliseLeDernierEvenementChronologique() {
+        let ancien = Date(timeIntervalSince1970: 1_700_000_000)
+        let recent = Date(timeIntervalSince1970: 1_700_003_600)
+        let colis = Colis(
+            numeroSuivi: "6A12345678902",
+            nom: "Colis en transit",
+            marchand: "Boutique",
+            transporteurId: "colissimo",
+            statut: .delivered,
+            progression: 1,
+            lieuActuel: "Ancien lieu",
+            etapes: [
+                EtapeColis(date: ancien, titre: "Livré", detail: "", lieu: "Ancien lieu", statut: .delivered),
+                EtapeColis(date: recent, titre: "En transit", detail: "Arrivé sur plateforme", lieu: "Nouveau lieu", statut: .inTransit)
+            ]
+        )
+        XCTAssertEqual(colis.statutEffectif, .inTransit)
+        XCTAssertEqual(colis.dernierEvenement?.lieu, "Nouveau lieu")
+    }
+
     // MARK: - 5. Parseur Gmail & collage manuel
 
     func testExtractionEmailColleAvecPinEtLivreur() {
