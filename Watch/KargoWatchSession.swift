@@ -10,19 +10,19 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
             payload = try? JSONDecoder().decode(KargoWatchPayload.self, from: data)
         }
         super.init()
-        guard WCSession.isSupported else { return }
+        guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
 
-    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         guard let data = userInfo["payload"] as? Data,
               let next = try? JSONDecoder().decode(KargoWatchPayload.self, from: data) else { return }
-        DispatchQueue.main.async {
+        Task { @MainActor [weak self] in
             UserDefaults.standard.set(data, forKey: KargoWatchPayload.storageKey)
-            self.payload = next
+            self?.payload = next
         }
     }
 }
@@ -38,16 +38,13 @@ struct KargoWatchHomeView: View {
                         Section {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(payload.activeCount) colis actifs")
-                                        .font(.headline)
+                                    Text("\(payload.activeCount) colis actifs").font(.headline)
                                     Text("\(payload.deliveredCount) livrés au total")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .font(.caption2).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "shippingbox.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(.blue)
+                                    .font(.title2).foregroundStyle(.blue)
                             }
                         }
                         Section("Mes colis") {
@@ -61,11 +58,9 @@ struct KargoWatchHomeView: View {
                                             Spacer(minLength: 3)
                                             Circle().fill(color(for: parcel.status)).frame(width: 7, height: 7)
                                         }
-                                        Text(parcel.statusLabel)
-                                            .font(.caption)
+                                        Text(parcel.statusLabel).font(.caption)
                                             .foregroundStyle(color(for: parcel.status))
-                                        ProgressView(value: parcel.progress)
-                                            .tint(color(for: parcel.status))
+                                        ProgressView(value: parcel.progress).tint(color(for: parcel.status))
                                     }
                                     .padding(.vertical, 3)
                                 }
@@ -74,15 +69,10 @@ struct KargoWatchHomeView: View {
                     }
                 } else {
                     VStack(spacing: 8) {
-                        Image(systemName: "shippingbox")
-                            .font(.largeTitle)
-                            .foregroundStyle(.blue)
-                        Text("Aucun colis synchronisé")
-                            .font(.headline)
+                        Image(systemName: "shippingbox").font(.largeTitle).foregroundStyle(.blue)
+                        Text("Aucun colis synchronisé").font(.headline)
                         Text("Ouvre Kargo sur ton iPhone pour envoyer tes suivis à l’Apple Watch.")
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
+                            .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }
                     .padding()
                 }
@@ -109,25 +99,19 @@ private struct KargoWatchParcelView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: "shippingbox.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.blue)
+                Image(systemName: "shippingbox.fill").font(.largeTitle).foregroundStyle(.blue)
                 Text(parcel.name).font(.headline)
                 Text(parcel.carrier).font(.caption).foregroundStyle(.secondary)
-                Text(parcel.statusLabel).font(.title3.weight(.semibold))
-                    .foregroundStyle(color)
+                Text(parcel.statusLabel).font(.title3.weight(.semibold)).foregroundStyle(color)
                 ProgressView(value: parcel.progress).tint(color)
                 if !parcel.location.isEmpty {
-                    Label(parcel.location, systemImage: "mappin.and.ellipse")
-                        .font(.caption)
+                    Label(parcel.location, systemImage: "mappin.and.ellipse").font(.caption)
                 }
                 if !parcel.eta.isEmpty {
-                    Label(parcel.eta, systemImage: "clock")
-                        .font(.caption)
+                    Label(parcel.eta, systemImage: "clock").font(.caption)
                 }
                 Text("Mis à jour \(updatedAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
