@@ -23,14 +23,19 @@ expected = source_info.get("NSExtension")
 if not isinstance(expected, dict) or not expected.get("NSExtensionPointIdentifier"):
     raise SystemExit("ShareExtension/Info.plist ne contient pas un dictionnaire NSExtension valide.")
 
+changed = False
 if not isinstance(built_info.get("NSExtension"), dict) or not built_info["NSExtension"].get("NSExtensionPointIdentifier"):
     built_info["NSExtension"] = expected
+    changed = True
+if built_info.get("CFBundlePackageType") != "XPC!":
     built_info["CFBundlePackageType"] = "XPC!"
+    changed = True
+if changed:
     with target.open("wb") as f:
         plistlib.dump(built_info, f, sort_keys=False)
-    print("NSExtension réparé dans le produit compilé : " + str(target))
+    print("Métadonnées de placeholder réparées : " + str(target))
 else:
-    print("NSExtension valide dans le produit compilé : " + str(target))
+    print("Métadonnées de placeholder déjà valides : " + str(target))
 
 with target.open("rb") as f:
     verified = plistlib.load(f)
