@@ -74,7 +74,19 @@ if not {"Kargo.ipa", "source.json"}.issubset(assets):
     raise SystemExit("La release latest ne contient pas déjà Kargo.ipa et source.json : arrêt sans publication.")
 old_source_url = assets["source.json"]["browser_download_url"]
 old_source = json.loads(request_bytes(old_source_url).decode())
-old = old_source["apps"][0]["versions"][0]
+old_app = old_source["apps"][0]
+old_versions = old_app.get("versions")
+if isinstance(old_versions, list) and old_versions:
+    old = old_versions[0]
+else:
+    # Migration depuis l'ancien manifeste Kargo 2.x, qui ne publiait pas
+    # la liste AltStore/SideStore "versions" dans apps[0].
+    old = {
+        "version": old_app.get("version") or old_source.get("version") or "2.1.0",
+        "buildVersion": old_app.get("buildVersion") or old_source.get("buildVersion") or 0,
+    }
+    print(f"Ancien manifeste sans tableau versions : migration depuis {old['version']} (build {old['buildVersion']}).")
+
 def version_tuple(value):
     return tuple(int(part) for part in str(value).split("."))
 if version_tuple(VERSION) <= version_tuple(old["version"]):
