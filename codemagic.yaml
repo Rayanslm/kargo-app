@@ -303,7 +303,12 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
+      groups:
+        - kargo_release
       xcode: '27.3'
+      vars:
+        REPO_SLUG: "Rayanslm/kargo-app"
+        RELEASE_TAG: "latest"
     triggering:
       events:
         - push
@@ -362,12 +367,17 @@ workflows:
           set -euo pipefail
           KARGO_BUILD_NUMBER=$((3000 + BUILD_NUMBER))
           KARGO_VERSION="3.0.$KARGO_BUILD_NUMBER"
+          {
+            echo "KARGO_BUILD=$KARGO_BUILD_NUMBER"
+            echo "KARGO_VERSION=$KARGO_VERSION"
+          } >> "$CM_ENV"
           xcodebuild -project Kargo.xcodeproj -target Kargo \
             -configuration Release \
             SYMROOT="$CM_BUILD_DIR/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$KARGO_VERSION" CURRENT_PROJECT_VERSION="$KARGO_BUILD_NUMBER" \
             build 2>&1 | tee "$CM_BUILD_DIR/build.log"
+          grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/build.log"
           test -x "$CM_BUILD_DIR/build/Release-iphoneos/Kargo.app/Kargo"
       - name: Créer et vérifier l'IPA candidate SideStore
         script: |
@@ -380,8 +390,23 @@ workflows:
           bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
-          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist
-          /usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist
+          PLIST_VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)"
+          PLIST_BUILD="$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)"
+          test "$PLIST_VERSION" = "$KARGO_VERSION"
+          test "$PLIST_BUILD" = "$KARGO_BUILD"
+      - name: Générer, valider et publier automatiquement sur GitHub SideStore
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          export REPO="$REPO_SLUG"
+          export TAG="$RELEASE_TAG"
+          export IPA="Kargo.ipa"
+          export VERSION="$KARGO_VERSION"
+          export BUILD="$KARGO_BUILD"
+          export COMMIT_MSG="Kargo 3.0 — corrections du statut point relais, chronologie des événements, date réelle de livraison et affichage précis de la dernière mise à jour."
+          python3 scripts/generate-source.py
+          python3 scripts/validate-source.py source.json Kargo.ipa
+          python3 scripts/publish-sidestore-release.py
     artifacts:
       - Kargo.ipa
       - build.log
