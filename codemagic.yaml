@@ -313,10 +313,39 @@ workflows:
           source: true
       cancel_previous_builds: false
     scripts:
-      - name: Vérifier Xcode et générer le projet
+      - name: Vérifier Xcode, installer XcodeGen et générer le projet
         script: |
           set -euo pipefail
           xcodebuild -version
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
+            fi
+          fi
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip \
+              -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp
+            if [[ -x /tmp/xcodegen/bin/xcodegen ]]; then
+              mkdir -p "$HOME/.local/bin" "$HOME/.local/share"
+              cp /tmp/xcodegen/bin/xcodegen "$HOME/.local/bin/xcodegen"
+              if [[ -d /tmp/xcodegen/share/xcodegen ]]; then
+                cp -R /tmp/xcodegen/share/xcodegen "$HOME/.local/share/xcodegen"
+              fi
+              export PATH="$HOME/.local/bin:$PATH"
+            else
+              (cd /tmp/xcodegen && PREFIX=/usr/local ./install.sh) \
+                || (mkdir -p /usr/local/bin /usr/local/share \
+                    && cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen \
+                    && cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
+            fi
+          fi
+
+          command -v xcodegen
+          xcodegen --version
           xcodegen generate
       - name: Compiler KargoTests
         script: |
