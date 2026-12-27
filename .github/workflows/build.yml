@@ -113,7 +113,7 @@ jobs:
           RUNTIME_DMG="$(find "$RUNTIME_DIR" -maxdepth 3 -type f -name '*.dmg' -print -quit)"
           if [ -n "$RUNTIME_BUNDLE" ]; then
             echo "Paquet exporté détecté malgré le statut du téléchargement ($DOWNLOAD_STATUS) : $RUNTIME_BUNDLE"
-            xcrun simctl runtime add "$RUNTIME_BUNDLE"
+            sudo xcrun simctl runtime add "$RUNTIME_BUNDLE"
           elif [ -n "$RUNTIME_DMG" ]; then
             echo "Installation du runtime depuis l'image : $RUNTIME_DMG"
             xcodebuild -importPlatform "$RUNTIME_DMG"
@@ -260,7 +260,7 @@ jobs:
     # avec previews_only=true, ou automatiquement sur les branches verify/.
     if: (github.event_name == 'workflow_dispatch' && inputs.previews_only == true) || startsWith(github.ref, 'refs/heads/verify/') || (github.ref == 'refs/heads/feat/kargo-3.0-ios27.3' && contains(github.event.head_commit.message, 'visual QA'))
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -334,7 +334,7 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build-uitests.log
 
       - name: Capturer les écrans Kargo sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
-        timeout-minutes: 10
+        timeout-minutes: 18
         run: |
           set -o pipefail
           rm -f /tmp/kargo-previews/*.png
