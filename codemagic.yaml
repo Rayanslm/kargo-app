@@ -452,4 +452,5 @@ workflows:
       - Kargo.ipa
       - build.log
       - build-tests.log
+      - unit-tests.log
       - build/Release-iphoneos/Kargo.app/**
