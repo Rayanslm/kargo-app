@@ -180,7 +180,7 @@ enum LiveActivityMapRenderer {
             cg.strokePath()
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.10).cgColor)
             cg.setLineWidth(compact ? 5 : 7)
-            for fraction: CGFloat in [0.28, 0.72] {
+            for fraction in [CGFloat(0.28), CGFloat(0.72)] {
                 cg.move(to: CGPoint(x: 0, y: taille.height * fraction))
                 cg.addLine(to: CGPoint(x: taille.width, y: taille.height * (fraction - 0.12)))
             }
