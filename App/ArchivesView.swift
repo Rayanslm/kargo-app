@@ -83,7 +83,7 @@ struct ArchivesView: View {
                                         HStack(alignment: .top, spacing: 12) {
                                             KargoCarrierMonogram(
                                                 transporteur: item.transporteur,
-                                                couleurAccent: KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.statut.couleur),
+                                                couleurAccent: KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.statutEffectif.couleur),
                                                 taille: 42
                                             )
                                             VStack(alignment: .leading, spacing: 4) {
@@ -96,7 +96,7 @@ struct ArchivesView: View {
                                                         .multilineTextAlignment(.leading)
                                                         .layoutPriority(1)
                                                     Spacer(minLength: 4)
-                                                    StatutBadge(statut: item.statut, compact: true)
+                                                    StatutBadge(statut: item.statutEffectif, compact: true)
                                                         .fixedSize(horizontal: true, vertical: false)
                                                 }
                                                 Text("\(item.transporteur.nom) · \(item.marchand)")
