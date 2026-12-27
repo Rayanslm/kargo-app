@@ -122,6 +122,7 @@ struct KargoApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
+    @AppStorage("kargo_accent_migration_color_refresh_v1") private var accentMigration125 = false
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
     @State private var afficherOnboarding = false
@@ -166,8 +167,11 @@ struct KargoApp: App {
                 .task {
                     // Migration visuelle : remplacer l'ancien accent monochrome par Océan.
                     // L'utilisateur peut ensuite choisir librement une autre palette dans Réglages.
-                    if accentRaw == KargoAccent.monochrome.rawValue {
-                        accentRaw = KargoAccent.ocean.rawValue
+                    if !accentMigration125 {
+                        if accentRaw == KargoAccent.monochrome.rawValue {
+                            accentRaw = KargoAccent.ocean.rawValue
+                        }
+                        accentMigration125 = true
                     }
                     KargoShortcutsProvider.updateAppShortcutParameters()
                     if !onboardingDone && !ProcessInfo.processInfo.arguments.contains("--screenshot-tab") && !ProcessInfo.processInfo.arguments.contains("--uitest") {

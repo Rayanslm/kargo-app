@@ -572,7 +572,7 @@ struct BarreEtapes: View {
     private let etapes: [StatutColis] = [.ordered, .shipped, .inTransit, .outForDelivery, .delivered]
 
     var body: some View {
-        let fillColor: Color = statut == .exception ? KargoPalette.carmin : KargoPalette.encre
+        let fillColor: Color = statut.couleur
         VStack(spacing: 8) {
             GeometryReader { geo in
                 let w = geo.size.width

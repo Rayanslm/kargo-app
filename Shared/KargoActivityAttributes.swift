@@ -125,11 +125,14 @@ enum KargoLiveActivityMapStore {
         let racine: URL?
         if let baseURL {
             racine = baseURL
-        } else if let gid = WidgetSnapshot.appGroupActif(),
-                  let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gid) {
-            racine = groupURL
         } else {
-            racine = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            // Ne jamais écrire dans Caches : le conteneur est propre à chaque processus et
+            // l'extension WidgetKit ne pourrait pas lire une carte créée par l'app (et inversement).
+            guard let gid = WidgetSnapshot.appGroupActif(),
+                  let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gid) else {
+                return nil
+            }
+            racine = groupURL
         }
         guard let dir = racine?.appendingPathComponent(nomDossier, isDirectory: true) else { return nil }
         if !FileManager.default.fileExists(atPath: dir.path) {

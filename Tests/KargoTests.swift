@@ -966,6 +966,18 @@ final class KargoTests: XCTestCase {
         XCTAssertTrue(manager.estOperationCourante(jetonB, verifierGlobale: true))
     }
 
+    func testAppGroupLiveActivityResoutSuffixeSideStorePourExtension() {
+        let base = WidgetSnapshot.candidatsAppGroup(bundleIdentifier: "com.rayanslm.kargo")
+        XCTAssertTrue(base.contains("group.com.rayanslm.kargo"))
+
+        let appSignee = WidgetSnapshot.candidatsAppGroup(bundleIdentifier: "com.rayanslm.kargo.TEAM123")
+        XCTAssertTrue(appSignee.contains("group.com.rayanslm.kargo.TEAM123"))
+
+        let extensionSignee = WidgetSnapshot.candidatsAppGroup(bundleIdentifier: "com.rayanslm.kargo.widget.TEAM123")
+        XCTAssertTrue(extensionSignee.contains("group.com.rayanslm.kargo.TEAM123"))
+        XCTAssertFalse(extensionSignee.contains("group.com.rayanslm.kargo.widget.TEAM123"))
+    }
+
     func testLiveActivityMapStoreQuotaEtEviction() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("kargo_map_quota_\(UUID().uuidString)", isDirectory: true)

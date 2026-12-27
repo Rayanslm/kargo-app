@@ -131,6 +131,7 @@ struct KargoLiveActivity: Widget {
                         }
                     }
                     .padding(.leading, 2)
+                    .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -149,6 +150,7 @@ struct KargoLiveActivity: Widget {
                             .foregroundStyle(.white.opacity(0.66))
                     }
                     .padding(.trailing, 2)
+                    .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
@@ -244,12 +246,14 @@ struct KargoLiveActivity: Widget {
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
         }
+        .supplementalActivityFamilies([.small, .medium])
     }
 }
 
 // MARK: - Écran verrouillé (iPhone 18 Pro Max & iOS 27.3.1 Liquid Glass)
 
 private struct KargoLockScreenLiveView: View {
+    @Environment(\.activityFamily) private var activityFamily
     let colisId: String
     let numeroSuivi: String
     let state: KargoActivityAttributes.ContentState
@@ -261,6 +265,14 @@ private struct KargoLockScreenLiveView: View {
     let estNeutre: Bool
     let badge: String
     let carteImage: UIImage?
+
+    private var hauteurCarte: CGFloat {
+        switch activityFamily {
+        case .medium: return 158
+        case .small: return 112
+        @unknown default: return 152
+        }
+    }
 
     private var fondBadge: Color {
         estNeutre ? Color.black.opacity(0.62) : accent.opacity(0.92)
@@ -278,7 +290,7 @@ private struct KargoLockScreenLiveView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 152)
+                    .frame(height: hauteurCarte)
                     .clipped()
 
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
@@ -377,7 +389,7 @@ private struct KargoLockScreenLiveView: View {
                 .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 152)
+            .frame(height: hauteurCarte)
         } else {
             // Repli architectural sobre si aucune coordonnée GPS n'est encore connue
             VStack(alignment: .leading, spacing: 10) {

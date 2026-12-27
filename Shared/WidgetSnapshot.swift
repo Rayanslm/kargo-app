@@ -205,34 +205,43 @@ struct WidgetSnapshot: Codable {
         codeRetraitPrioritaire = try c.decodeIfPresent(WidgetColisItem.self, forKey: .codeRetraitPrioritaire)
     }
 
-    /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).
-    static func appGroupActif() -> String? {
+    /// Construit les identifiants possibles en normalisant aussi le bundle de l'extension.
+    /// SideStore peut ajouter le suffixe d'équipe après `.widget` :
+    /// `com.rayanslm.kargo.widget.<suffixe>` doit alors résoudre le même groupe que l'app.
+    static func candidatsAppGroup(bundleIdentifier bid: String?) -> [String] {
         var candidats: [String] = [baseAppGroup]
+        guard let bid, !bid.isEmpty else { return candidats }
 
-        if let bid = Bundle.main.bundleIdentifier {
-            let appBid = bid.hasSuffix(".widget")
-                ? String(bid.dropLast(".widget".count))
-                : bid
-            let appGroupFromBid = "group.\(appBid)"
-            if !candidats.contains(appGroupFromBid) {
-                candidats.append(appGroupFromBid)
-            }
-            if let range = appBid.range(of: "com.rayanslm.kargo.") {
-                let suffix = String(appBid[range.upperBound...])
-                if !suffix.isEmpty {
-                    let g1 = "\(baseAppGroup).\(suffix)"
-                    if !candidats.contains(g1) { candidats.append(g1) }
-                }
-            }
-            let parts = appBid.split(separator: ".").map(String.init)
-            if let last = parts.last, last != "kargo" {
-                let g2 = "\(baseAppGroup).\(last)"
-                if !candidats.contains(g2) { candidats.append(g2) }
-            }
+        var appBid = bid
+        if appBid.hasPrefix("com.rayanslm.kargo.widget.") {
+            appBid = appBid.replacingOccurrences(of: "com.rayanslm.kargo.widget.", with: "com.rayanslm.kargo.", options: [], range: appBid.startIndex..<appBid.endIndex)
+        } else if appBid.hasSuffix(".widget") {
+            appBid = String(appBid.dropLast(".widget".count))
         }
 
+        let derive: [String] = ["group.\(appBid)"]
+        for candidate in derive where !candidats.contains(candidate) {
+            candidats.append(candidate)
+        }
+        if let range = appBid.range(of: "com.rayanslm.kargo.") {
+            let suffix = String(appBid[range.upperBound...])
+            if !suffix.isEmpty {
+                let group = "\(baseAppGroup).\(suffix)"
+                if !candidats.contains(group) { candidats.append(group) }
+            }
+        }
+        let parts = appBid.split(separator: ".").map(String.init)
+        if let last = parts.last, last != "kargo" {
+            let group = "\(baseAppGroup).\(last)"
+            if !candidats.contains(group) { candidats.append(group) }
+        }
+        return candidats
+    }
+
+    /// Résout dynamiquement l'App Group compatible SideStore (suffixe d'équipe ajouté lors de la re-signature).
+    static func appGroupActif() -> String? {
         let fm = FileManager.default
-        for gid in candidats {
+        for gid in candidatsAppGroup(bundleIdentifier: Bundle.main.bundleIdentifier) {
             if fm.containerURL(forSecurityApplicationGroupIdentifier: gid) != nil {
                 return gid
             }
