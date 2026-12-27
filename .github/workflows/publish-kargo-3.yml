@@ -32,7 +32,7 @@ jobs:
           rm -rf extracted
           mkdir extracted
           unzip -q "$IPA" -d extracted
-          PLIST="$(find extracted/Payload -name Info.plist -print -quit)"
+          PLIST="$(find extracted/Payload -maxdepth 2 -name Info.plist -print -quit)"
           test -n "$PLIST"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
