@@ -502,7 +502,7 @@ struct Colis: Identifiable, Codable, Hashable {
 
     var lieuExactAffiche: String {
         if let relay = coordonneePointRelais,
-           (statut == .outForDelivery || aUnCodeRetrait || (latitude == nil && longitude == nil)),
+           (statutEffectif == .outForDelivery || estDisponibleRetrait || (latitude == nil && longitude == nil)),
            let note = noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
             _ = relay
             return note

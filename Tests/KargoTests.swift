@@ -219,6 +219,32 @@ final class KargoTests: XCTestCase {
         XCTAssertFalse(pred.etapes.isEmpty)
     }
 
+    func testStatutEffectifSuitLeDernierEvenementEtMasqueLeSuiviLivreurAuRelais() {
+        let ancien = Date(timeIntervalSince1970: 1_700_000_000)
+        let recent = Date(timeIntervalSince1970: 1_700_003_600)
+        let colis = Colis(
+            numeroSuivi: "6A12345678901",
+            nom: "Colis relais",
+            marchand: "Boutique",
+            transporteurId: "colissimo",
+            statut: .outForDelivery,
+            progression: 0.85,
+            lieuActuel: "Centre de distribution",
+            etapes: [
+                EtapeColis(date: recent, titre: "Disponible en point relais", detail: "Votre colis est disponible au point relais.", lieu: "Relais", statut: .outForDelivery),
+                EtapeColis(date: ancien, titre: "En cours de livraison", detail: "Colis dans la tournée.", lieu: "Ville", statut: .outForDelivery)
+            ],
+            codeRetrait: "482910",
+            noteRelais: "12 rue du Relais"
+        )
+
+        XCTAssertEqual(colis.statutEffectif, .readyForPickup)
+        XCTAssertTrue(colis.estDisponibleRetrait)
+        XCTAssertFalse(colis.afficheSuiviLivreur)
+        XCTAssertFalse(colis.affichePredictionLivraison)
+        XCTAssertEqual(colis.dateDernierEvenement, recent)
+    }
+
     // MARK: - 5. Parseur Gmail & collage manuel
 
     func testExtractionEmailColleAvecPinEtLivreur() {

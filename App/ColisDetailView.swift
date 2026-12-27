@@ -145,36 +145,30 @@ struct ColisDetailView: View {
 
         ScrollView {
             VStack(spacing: 16) {
-                // 1. Mini-carte MapKit conditionnelle en tête si position réelle connue
-                if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
-                    carteMapKitEnTete(c, coord: coord)
-                }
-
-                // 2. Carte Statut Boarding-Pass
-                carteStatutBoardingPass(c)
-
-                // 3. Coffre-fort Retrait (PIN + QR Code CoreImage + Itinéraire)
+                // Priorité retrait : PIN, QR, adresse et échéance.
                 if estRelaisBanner {
                     coffreFortRetrait(c)
                 }
 
-                // 4. Suivi livreur en direct
+                // Historique puis preuves : ordre demandé pour la fiche.
+                carteHistorique(c)
+                cartePreuvesEtRetours(c)
+
+                // Le reste des informations vient après les éléments essentiels.
+                if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
+                    carteMapKitEnTete(c, coord: coord)
+                }
+                carteStatutBoardingPass(c)
+
                 if c.estActif && c.afficheSuiviLivreur && (c.suiviLivreur?.aInfosUtiles == true || c.statutEffectif == .outForDelivery) {
                     carteSuiviLivreurContenu(c)
                 }
 
-                // 4. Historique chronologique
-                carteHistorique(c)
-
-                // 5. Preuves et retours
-                cartePreuvesEtRetours(c)
-
-                // 6. Comparatif ETA Transporteur vs Prédiction IA
                 if c.affichePredictionLivraison {
                     carteIA(c)
                 }
 
-                // 7. Actions rapides Liquid Glass
+                // Actions rapides Liquid Glass
                 barreActionsRapides(c)
 
                 // 8. Numéro de suivi
@@ -351,7 +345,7 @@ struct ColisDetailView: View {
     @ViewBuilder
     private func carteMapKitEnTete(_ c: Colis, coord: CLLocationCoordinate2D) -> some View {
         let route = c.itineraire
-        let coordLivreur = c.suiviLivreur?.coordonnee
+        let coordLivreur = c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil
         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
 
         Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
