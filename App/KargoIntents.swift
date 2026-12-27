@@ -119,7 +119,7 @@ private enum KargoIntentLoader {
                 return KargoIntentParcelSummary(
                     nom: best.nom,
                     transporteur: best.transporteur.nom,
-                    statut: best.statut.libelle,
+                    statut: best.statutEffectif.libelle,
                     lieu: best.lieuExactAffiche,
                     adresseRelais: best.noteRelais,
                     eta: best.compteAReboursETA,
@@ -196,7 +196,7 @@ private enum KargoIntentLoader {
 
     private static func prioriteSnapshot(_ item: WidgetColisItem) -> Int {
         let hasPin = !(item.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-        if item.statut == .outForDelivery && hasPin { return 0 }
+        if item.statut == StatutColis.readyForPickup || (item.statut == .outForDelivery && hasPin) { return 0 }
         if item.statut == .outForDelivery { return 1 }
         if hasPin { return 2 }
         if item.statut == .exception { return 3 }
