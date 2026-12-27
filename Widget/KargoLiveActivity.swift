@@ -103,49 +103,54 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(neutre ? Color.white.opacity(0.14) : accent.opacity(0.22))
-                                .frame(width: 34, height: 34)
+                                .frame(width: 30, height: 30)
                             Image(systemName: icone)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(neutre ? .white : accent)
                         }
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(s.nom)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.78)
                                 .truncationMode(.tail)
-                            Text("\(s.transporteurNom) · \(s.statutLibelle)")
+                            Text(s.transporteurNom)
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.78)
                                 .truncationMode(.tail)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
+                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 2)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .trailing, spacing: 3) {
                         Text(badge)
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(fondBadge, in: .capsule)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.82)
+                            .minimumScaleFactor(0.72)
                             .truncationMode(.tail)
-                            .frame(maxWidth: 104, alignment: .trailing)
-                        Text("\(pct) %")
-                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(pct)%")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.66))
                     }
+                    .frame(maxWidth: 92, alignment: .trailing)
                     .padding(.trailing, 2)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
@@ -307,42 +312,45 @@ private struct KargoLockScreenLiveView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         HStack(spacing: 5) {
-                            Circle()
-                                .fill(accent)
-                                .frame(width: 6, height: 6)
-                            Text(state.estLivraisonAujourdhui ? "LIVRAISON DU JOUR" : state.statutLibelle.uppercased())
+                            Image(systemName: state.estLivraisonAujourdhui ? "calendar.badge.clock" : icone)
                                 .font(.system(size: 10, weight: .bold))
-                                .tracking(0.5)
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(.white.opacity(0.95))
+                            Text(state.estLivraisonAujourdhui ? "Aujourd’hui" : state.statutLibelle)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.95))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .truncationMode(.tail)
                         }
                         .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Color.black.opacity(0.55), in: .capsule)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.58), in: .capsule)
                         .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Spacer(minLength: 6)
+                        Spacer(minLength: 4)
 
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             if pin != nil {
                                 Image(systemName: "lock.open.fill")
                                     .font(.system(size: 9, weight: .bold))
+                            } else {
+                                Image(systemName: "clock")
+                                    .font(.system(size: 9, weight: .bold))
                             }
                             Text(badge)
-                                .font(.caption2.weight(.bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                                .minimumScaleFactor(0.72)
                                 .truncationMode(.tail)
                         }
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
                         .background(fondBadge, in: .capsule)
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(.white.opacity(estNeutre ? 0.20 : 0.0), lineWidth: 0.5)
-                        )
-                        .frame(maxWidth: 138, alignment: .trailing)
+                        .overlay(Capsule().strokeBorder(.white.opacity(estNeutre ? 0.20 : 0.0), lineWidth: 0.5))
+                        .frame(maxWidth: 116, alignment: .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Spacer(minLength: 8)
