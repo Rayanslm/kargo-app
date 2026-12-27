@@ -20,7 +20,7 @@ struct StatsView: View {
     private var tousColis: [Colis] { store.colis }
 
     private var nbLivres: Int {
-        tousColis.filter { $0.statut == .delivered }.count
+        tousColis.filter { $0.statutEffectif == .delivered }.count
     }
 
     private var nbActifs: Int {
