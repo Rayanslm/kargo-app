@@ -968,7 +968,7 @@ final class KargoStore {
 
     private func appliquerReponseServeur(_ res: ServerTrackResponse, colisId: UUID) async {
         guard let i = colis.firstIndex(where: { $0.id == colisId }) else { return }
-        let ancien = colis[i].statut
+        let ancien = colis[i].statutEffectif
         colis[i].transporteurId = res.carrier
         colis[i].urlSuivi = res.tracking_url
         colis[i].derniereMaj = Date()
@@ -1047,7 +1047,7 @@ final class KargoStore {
             colis[i].suiviLivreur = nil
         }
         if colis[i].statutEffectif == .delivered && colis[i].dateLivraison == nil {
-            colis[i].dateLivraison = colis[i].etapes.first(where: { $0.statut == .delivered })?.date ?? Date()
+            colis[i].dateLivraison = colis[i].etapes.filter { $0.statut == .delivered }.max(by: { $0.date < $1.date })?.date ?? colis[i].dateDernierEvenement ?? Date()
         }
         if colis[i].statutEffectif == .delivered {
             colis[i].suiviLivreur = nil
@@ -1108,7 +1108,7 @@ final class KargoStore {
         colis[index].lieuActuel = dernier.lieu
         colis[index].derniereMaj = Date()
         if colis[index].statutEffectif == .delivered && colis[index].dateLivraison == nil {
-            colis[index].dateLivraison = events.first(where: { $0.statut == .delivered })?.date ?? Date()
+            colis[index].dateLivraison = events.filter { $0.statut == .delivered }.max(by: { $0.date < $1.date })?.date ?? dernier.date
         }
         let updated = colis[index]
         if updated.statutEffectif == .delivered {
