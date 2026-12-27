@@ -109,12 +109,12 @@ actor DirectTrackingEngine {
     )
 
     private static let deliveredRx = try? NSRegularExpression(
-        pattern: #"(?<!\w)(?:livr[eé]e?s?|delivered|successfully\s+delivered|delivered\s+to\s+recipient|remis\s+au\s+destinataire|remis\s+en\s+main\s+propre|remis\s+dans\s+la\s+bo[iî]te|distribu[eé]e?(?:\s+au\s+destinataire)?|sign[eé]\s+par|signed\s+by|picked\s+up\s+by\s+recipient|retir[eé]\s+par\s+le\s+destinataire|colis\s+retir[eé])(?!\w)"#,
+        pattern: #"(?<!\w)(?:livr[eé]e?s?|delivered|successfully\s+delivered|delivered\s+to\s+recipient|remis\s+au\s+destinataire|remis\s+en\s+main\s+propre|remis\s+dans\s+la\s+bo[iî]te|distribu[eé]e?(?:\s+au\s+destinataire)?|sign[eé]\s+par|signed\s+by|picked\s+up\s+by\s+recipient|retir[eé]\s+par\s+le\s+destinataire|retir[eé]\s+au\s+(?:point\s+relais|relais|locker)|picked\s+up\s+at\s+(?:the\s+)?(?:parcel\s*shop|locker)|colis\s+retir[eé])(?!\w)"#,
         options: [.caseInsensitive]
     )
 
     private static let deliveredToPickupPointRx = try? NSRegularExpression(
-        pattern: #"(?<!\w)(?:available\s+(?:at|in)\s+(?:the\s+)?(?:parcel\s*shop|locker|pick[\s\-]*up\s+point|collection\s+point)|ready\s+for\s+(?:pick[\s\-]*up|collection)|awaiting\s+pick[\s\-]*up|arrived\s+at\s+(?:the\s+)?(?:pick[\s\-]*up|parcel\s*shop|locker)|delivered\s+to\s+(?:the\s+)?(?:parcel\s*shop|locker|parcel\s*locker|pick[\s\-]*up(?:\s+point|\s+location)?|relay|access\s+point|collection\s+point)|deposited\s+in\s+(?:the\s+)?(?:locker|parcel\s*shop)|livr[eé]e?\s+(?:en|au|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|disponible\s+(?:en|au|dans\s+le|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|mis[e]?\s+[àa]\s+disposition(?:\s+(?:au|en|dans\s+le|à\s+la|a\s+la))?\s*(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|pr[eê]t[e]?\s+[àa]\s+[eê]tre\s+retir[eé]e?|[àa]\s+retirer(?:\s+au\s+(?:relais|point\s+relais|locker))?)(?!\w)"#,
+        pattern: #"(?<!\w)(?:available\s+(?:at|in)\s+(?:the\s+)?(?:parcel\s*shop|locker|pick[\s\-]*up\s+point|collection\s+point)|ready\s+for\s+(?:pick[\s\-]*up|collection)|available\s+for\s+(?:pick[\s\-]*up|collection)|awaiting\s+pick[\s\-]*up|arrived\s+at\s+(?:the\s+)?(?:pick[\s\-]*up|parcel\s*shop|locker)|delivered\s+to\s+(?:the\s+)?(?:parcel\s*shop|locker|parcel\s*locker|pick[\s\-]*up(?:\s+point|\s+location)?|relay|access\s+point|collection\s+point)|deposited\s+in\s+(?:the\s+)?(?:locker|parcel\s*shop)|livr[eé]e?\s+(?:en|au|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|disponible\s+(?:en|au|dans\s+le|à\s+la|a\s+la)\s+(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|mis[e]?\s+[àa]\s+disposition(?:\s+(?:au|en|dans\s+le|à\s+la|a\s+la))?\s*(?:point\s+relais|relais|consigne|locker|bureau\s+de\s+poste)|pr[eê]t[e]?\s+[àa]\s+[eê]tre\s+retir[eé]e?|[àa]\s+retirer(?:\s+au\s+(?:relais|point\s+relais|locker))?)(?!\w)"#,
         options: [.caseInsensitive]
     )
 
