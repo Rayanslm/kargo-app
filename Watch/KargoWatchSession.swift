@@ -17,8 +17,16 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
 
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        appliquer(applicationContext)
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard let data = userInfo["payload"] as? Data,
+        appliquer(userInfo)
+    }
+
+    nonisolated private func appliquer(_ contexte: [String: Any]) {
+        guard let data = contexte["payload"] as? Data,
               let next = try? JSONDecoder().decode(KargoWatchPayload.self, from: data) else { return }
         Task { @MainActor [weak self] in
             UserDefaults.standard.set(data, forKey: KargoWatchPayload.storageKey)
