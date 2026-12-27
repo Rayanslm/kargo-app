@@ -379,7 +379,7 @@ workflows:
           if not candidates:
               raise SystemExit("Aucun simulateur iPhone iOS 27.3 disponible pour exécuter KargoTests.")
           candidates.sort()
-          print(candidates[0][2])
+          print(candidates[0][1])
           PY
           )"
           xcodebuild test-without-building \
