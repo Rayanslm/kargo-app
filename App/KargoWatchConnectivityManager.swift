@@ -51,11 +51,22 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
             }
         )
         guard let data = try? JSONEncoder().encode(payload) else { return }
-        session.transferUserInfo(["payload": data])
+        do {
+            try session.updateApplicationContext(["payload": data])
+        } catch {
+            // La prochaine synchronisation renverra le dernier snapshot.
+        }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         guard activationState == .activated else { return }
+        Task { @MainActor [weak self] in
+            self?.transmettre(WidgetSnapshot.charger())
+        }
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        guard session.isPaired, session.isWatchAppInstalled else { return }
         Task { @MainActor [weak self] in
             self?.transmettre(WidgetSnapshot.charger())
         }
