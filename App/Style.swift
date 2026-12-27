@@ -552,12 +552,12 @@ struct KargoRouteRail: View {
                         .minimumScaleFactor(0.85)
                     Image(systemName: colis.estEnPointRelais ? "lock.open.fill" : "mappin.circle.fill")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(KargoPalette.pointStatut(colis.statut))
+                        .foregroundStyle(KargoPalette.pointStatut(colis.statutEffectif))
                 }
                 .layoutPriority(1)
             }
 
-            BarreEtapes(statut: colis.statut, progression: colis.progression)
+            BarreEtapes(statut: colis.statutEffectif, progression: colis.progression)
         }
         .onAppear { affichee = colis.progression }
     }
