@@ -316,7 +316,7 @@ workflows:
         - pattern: feat/kargo-3.0-ios27.3
           include: true
           source: true
-      cancel_previous_builds: true
+      cancel_previous_builds: false
     scripts:
       - name: Vérifier Xcode, installer XcodeGen et générer le projet
         script: |
@@ -393,7 +393,7 @@ workflows:
             2>&1 | tee "$CM_BUILD_DIR/unit-tests.log"
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" "$CM_BUILD_DIR/unit-tests.log"
           python3 - <<'PY'
-          import re
+          import os, re
           log = open(os.path.join(os.environ["CM_BUILD_DIR"], "unit-tests.log"), encoding="utf-8", errors="replace").read()
           passed = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' passed", log)
           skipped = re.findall(r"Test Case '-\[KargoTests\.[^\]]+\]' skipped", log)
@@ -430,7 +430,9 @@ workflows:
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
           test -d Payload/Kargo.app/PlugIns/KargoShareExtension.appex
           test -x Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension
-          bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          test -d Payload/Kargo.app/Watch/KargoWatch.app
+          test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+          KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           PLIST_VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)"
