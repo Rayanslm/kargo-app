@@ -180,8 +180,11 @@ enum LocalAIPredictionEngine {
 
     static func predire(colis c: Colis, force: Bool = false, maintenant: Date = Date()) async -> PredictionIA {
         let hist = HistoriquePredictionsIA.historique(transporteur: c.transporteur.nom)
+        if c.estDisponibleRetrait {
+            return predireLocalement(colis: c, historique: hist, maintenant: maintenant)
+        }
         // Un colis livré est un fait confirmé : aucune réponse générative ne doit réinterpréter son état.
-        if c.statut == .delivered {
+        if c.statutEffectif == .delivered {
             return predireLocalement(colis: c, historique: hist, maintenant: maintenant)
         }
 
@@ -203,7 +206,7 @@ enum LocalAIPredictionEngine {
         let dernierTexte = (etapesTriees.last.map { "\($0.titre) \($0.detail) \($0.lieu)" } ?? c.lieuActuel).lowercased()
 
         // Cas particulier : déjà livré
-        if c.statut == .delivered {
+        if c.statutEffectif == .delivered {
             let liv = c.dateLivraisonReelle ?? maintenant
             return PredictionIA(
                 dateEstimeeIA: "Déjà livré",
@@ -225,7 +228,7 @@ enum LocalAIPredictionEngine {
 
         // 1) Nombre de jours ouvrés restants de base
         var joursBase: Int
-        switch c.statut {
+        switch c.statutEffectif {
         case .outForDelivery:
             joursBase = 0
         case .inTransit:
@@ -244,13 +247,15 @@ enum LocalAIPredictionEngine {
             joursBase = prof.delaiCommandeJours
         case .exception:
             joursBase = max(2, prof.delaiTransitJours + 1)
+        case .readyForPickup:
+            joursBase = 0
         case .delivered:
             joursBase = 0
         }
 
         // Si le transporteur fournit déjà une ETA future crédible, on la pondère
         var etaTransporteurUtilisee = false
-        if let etaDate = c.dateLivraisonPourCalendrier, c.statut != .exception {
+        if let etaDate = c.dateLivraisonPourCalendrier, c.statutEffectif != .exception {
             let deltaJours = cal.dateComponents([.day], from: cal.startOfDay(for: maintenant), to: cal.startOfDay(for: etaDate)).day ?? 0
             if deltaJours >= 0 && deltaJours <= 21 {
                 joursBase = Int((Double(joursBase) * 0.35 + Double(deltaJours) * 0.65).rounded())
@@ -286,12 +291,12 @@ enum LocalAIPredictionEngine {
 
         // 5) Calcul dynamique du score de confiance
         var confiance = 62
-        if c.statut == .outForDelivery { confiance = 90 }
-        else if c.statut == .inTransit && enFrance { confiance = 78 }
-        else if c.statut == .inTransit { confiance = 68 }
-        else if c.statut == .shipped { confiance = 58 }
-        else if c.statut == .ordered { confiance = 46 }
-        else if c.statut == .exception { confiance = 42 }
+        if c.statutEffectif == .outForDelivery { confiance = 90 }
+        else if c.statutEffectif == .inTransit && enFrance { confiance = 78 }
+        else if c.statutEffectif == .inTransit { confiance = 68 }
+        else if c.statutEffectif == .shipped { confiance = 58 }
+        else if c.statutEffectif == .ordered { confiance = 46 }
+        else if c.statutEffectif == .exception { confiance = 42 }
 
         if etapesTriees.count >= 3 { confiance += 6 }
         if etaTransporteurUtilisee { confiance += 7 }
@@ -390,9 +395,9 @@ enum LocalAIPredictionEngine {
         var s: String
         if pretRetrait {
             s = "Le colis semble déjà disponible en point relais ou en cours de dépôt par \(c.transporteur.nom)."
-        } else if c.statut == .outForDelivery {
+        } else if c.statutEffectif == .outForDelivery {
             s = "Colis en tournée de distribution avec \(c.transporteur.nom), arrivée attendue \(libelleDate.lowercased())."
-        } else if c.statut == .exception {
+        } else if c.statutEffectif == .exception {
             s = "Un incident est signalé par \(c.transporteur.nom) ; la livraison est estimée vers \(libelleDate) après régularisation."
         } else if enDouane && !douaneTerminee {
             s = "Colis en cours de dédouanement\(lieu.isEmpty ? "" : " (\(lieu))") ; arrivée estimée \(libelleDate) selon le rythme \(c.transporteur.nom)."
@@ -400,7 +405,7 @@ enum LocalAIPredictionEngine {
             let phase = enFrance ? "sur le réseau France" : "en acheminement international"
             s = "Dernière position enregistrée à \(lieu) (\(phase)) — arrivée estimée \(libelleDate) avec \(c.transporteur.nom)."
         } else {
-            s = "Estimation calculée localement à partir du statut « \(c.statut.libelle) » et du rythme habituel de \(c.transporteur.nom)."
+            s = "Estimation calculée localement à partir du statut « \(c.statutEffectif.libelle) » et du rythme habituel de \(c.transporteur.nom)."
         }
         if let h = historique, h.nbLivraisons >= 2 {
             s += " Calibrée sur tes \(h.nbLivraisons) livraisons passées."
@@ -415,7 +420,7 @@ enum LocalAIPredictionEngine {
         douaneTerminee: Bool,
         dateEstimee: Date
     ) -> String? {
-        if c.statut == .exception {
+        if c.statutEffectif == .exception {
             return "Vérifie l'adresse ou reprogramme le passage depuis le lien de suivi officiel."
         }
         if pretRetrait {
@@ -465,7 +470,7 @@ enum LocalAIPredictionEngine {
                 } else {
                     duree = formaterDuree(max(3600, Date().timeIntervalSince(ev.date)))
                 }
-                let isLast = (i == recents.count - 1) && c.statut != .delivered
+                let isLast = (i == recents.count - 1) && c.statutEffectif != .delivered
                 result.append(EtapeIA(
                     nom: String(ev.titre.prefix(48)),
                     duree: duree,
@@ -477,21 +482,21 @@ enum LocalAIPredictionEngine {
             result.append(EtapeIA(
                 nom: String(unique.titre.prefix(48)),
                 duree: formaterDuree(max(3600, Date().timeIntervalSince(unique.date))),
-                statut: c.statut == .delivered ? "fait" : "en_cours",
+                statut: c.statutEffectif == .delivered ? "fait" : "en_cours",
                 detail: unique.lieu.isEmpty ? c.transporteur.nom : unique.lieu
             ))
         }
 
         // Étapes prévisionnelles restantes
-        if c.statut != .delivered {
+        if c.statutEffectif != .delivered {
             if enDouane {
                 result.append(EtapeIA(nom: "Dédouanement import", duree: "~24 h", statut: "a_venir", detail: "Contrôle douanier et remise au transporteur local"))
             }
-            if c.statut == .ordered || c.statut == .shipped || (c.statut == .inTransit && joursRestants >= 2) {
+            if c.statutEffectif == .ordered || c.statutEffectif == .shipped || (c.statutEffectif == .inTransit && joursRestants >= 2) {
                 let dTri = max(1, joursRestants - 1)
                 result.append(EtapeIA(nom: "Acheminement agence locale", duree: "~\(dTri) j", statut: "a_venir", detail: "Tri vers la plateforme de distribution"))
             }
-            if c.statut != .outForDelivery {
+            if c.statutEffectif != .outForDelivery {
                 result.append(EtapeIA(
                     nom: estRelais ? "Dépôt en point relais" : "Livraison finale",
                     duree: joursRestants <= 1 ? "~12–24 h" : "~24 h",
@@ -522,7 +527,7 @@ enum LocalAIPredictionEngine {
         let resumeColis: [String: Any] = [
             "nom": c.nom,
             "transporteur": c.transporteur.nom,
-            "statut": c.statut.libelle,
+            "statut": c.statutEffectif.libelle,
             "lieuActuel": c.lieuActuel,
             "adresseRelais": c.noteRelais ?? "",
             "marchand": c.marchand,

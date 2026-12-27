@@ -7,6 +7,7 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     case shipped
     case inTransit = "in_transit"
     case outForDelivery = "out_for_delivery"
+    case readyForPickup = "ready_for_pickup"
     case delivered
     case exception
 
@@ -21,7 +22,8 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         case .shipped: return "Expédié"
         case .inTransit: return "En transit"
         case .outForDelivery: return "En livraison"
-        case .delivered: return "Livré"
+        case .readyForPickup: return "À retirer"
+        case .delivered: return "Livré / Retiré"
         case .exception: return "Incident"
         }
     }
@@ -32,6 +34,7 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         case .shipped: return "Expédié"
         case .inTransit: return "Transit"
         case .outForDelivery: return "Livreur"
+        case .readyForPickup: return "Retrait"
         case .delivered: return "Livré"
         case .exception: return "Alerte"
         }
@@ -43,6 +46,7 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         case .shipped: return "shippingbox.fill"
         case .inTransit: return "box.truck.fill"
         case .outForDelivery: return "bicycle"
+        case .readyForPickup: return "shippingbox.and.arrow.down.fill"
         case .delivered: return "checkmark.seal.fill"
         case .exception: return "exclamationmark.triangle.fill"
         }
@@ -54,7 +58,8 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         case .shipped: return 1
         case .inTransit: return 2
         case .outForDelivery: return 3
-        case .delivered: return 4
+        case .readyForPickup: return 4
+        case .delivered: return 5
         case .exception: return 2
         }
     }
@@ -65,6 +70,7 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         case .shipped: return 0.32
         case .inTransit: return 0.58
         case .outForDelivery: return 0.85
+        case .readyForPickup: return 0.95
         case .delivered: return 1.0
         case .exception: return 0.55
         }
@@ -80,6 +86,8 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
             return Color(red: 0.36, green: 0.38, blue: 0.42)
         case .outForDelivery:
             return Color(red: 0.16, green: 0.67, blue: 0.47)
+        case .readyForPickup:
+            return Color(red: 0.20, green: 0.55, blue: 0.88)
         case .delivered:
             return Color(red: 0.16, green: 0.67, blue: 0.47)
         case .exception:
@@ -450,13 +458,37 @@ struct Colis: Identifiable, Codable, Hashable {
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
 
+    var dernierEvenement: EtapeColis? { etapes.max { $0.date < $1.date } }
+
+    /// Statut canonique calculé à partir du dernier événement réel.
+    var statutEffectif: StatutColis {
+        guard let dernierEvenement else { return statut }
+        let texte = (dernierEvenement.titre + " " + dernierEvenement.detail)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            .lowercased()
+        if texte.contains("disponible en point relais")
+            || texte.contains("disponible au point relais")
+            || texte.contains("mis a disposition en relais")
+            || texte.contains("a retirer")
+            || texte.contains("ready for pickup")
+            || texte.contains("available for pickup") {
+            return .readyForPickup
+        }
+        return dernierEvenement.statut
+    }
+
+    var estDisponibleRetrait: Bool { statutEffectif == .readyForPickup }
+    var afficheSuiviLivreur: Bool { statutEffectif == .outForDelivery && !estDisponibleRetrait }
+    var affichePredictionLivraison: Bool { estActif && !estDisponibleRetrait }
+    var dateDernierEvenement: Date? { dernierEvenement?.date }
+
     var estEnPointRelais: Bool {
-        aUnCodeRetrait || !(noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        estDisponibleRetrait || aUnCodeRetrait || !(noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
 
     /// Position la plus précise du colis : privilégie le point relais géocodé s'il est disponible en relais ou sans étape GPS.
     var coordonneeActuelle: CLLocationCoordinate2D? {
-        if let relay = coordonneePointRelais, (statut == .outForDelivery || aUnCodeRetrait || (latitude == nil && longitude == nil)) {
+        if let relay = coordonneePointRelais, (statutEffectif == .outForDelivery || estDisponibleRetrait || (latitude == nil && longitude == nil)) {
             return relay
         }
         if let lat = latitude, let lon = longitude {
@@ -509,7 +541,7 @@ struct Colis: Identifiable, Codable, Hashable {
     }
 
     var estActif: Bool {
-        !archive && statut != .delivered
+        !archive && statutEffectif != .delivered
     }
 
     var donneesAnciennes: Bool {

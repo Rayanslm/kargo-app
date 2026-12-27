@@ -295,8 +295,8 @@ final class KargoStore {
                 nom: c.nom,
                 transporteur: c.transporteur.nom,
                 symbole: c.transporteur.symbole,
-                statutRaw: c.statut.rawValue,
-                statutLibelle: c.statut.libelle,
+                statutRaw: c.statutEffectif.rawValue,
+                statutLibelle: c.statutEffectif.libelle,
                 progression: c.progression,
                 lieu: c.lieuExactAffiche,
                 eta: c.etaTexte ?? "",
@@ -304,11 +304,11 @@ final class KargoStore {
                 relaisLatitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.latitude,
                 relaisLongitude: (c.coordonneePointRelais ?? c.coordonneeActuelle)?.longitude,
                 relaisAdresse: c.noteRelais,
-                etaIA: ia?.dernierLibelle,
-                etaIAISO: ia?.derniereISO,
-                confianceIA: ia?.confiance,
+                etaIA: c.affichePredictionLivraison ? ia?.dernierLibelle : nil,
+                etaIAISO: c.affichePredictionLivraison ? ia?.derniereISO : nil,
+                confianceIA: c.affichePredictionLivraison ? ia?.confiance : nil,
                 dateLimiteRetrait: c.dateLimiteRetrait,
-                dernierEvenement: c.etapes.first?.titre
+                dernierEvenement: c.dernierEvenement?.titre
             )
         }
         let colisAvecCodePrioritaire = colisActifs
@@ -317,8 +317,8 @@ final class KargoStore {
                 let dateA = a.dateLimiteRetrait ?? .distantFuture
                 let dateB = b.dateLimiteRetrait ?? .distantFuture
                 if dateA != dateB { return dateA < dateB }
-                let prioA = (a.estEnPointRelais || a.statut == .outForDelivery) ? 0 : 1
-                let prioB = (b.estEnPointRelais || b.statut == .outForDelivery) ? 0 : 1
+                let prioA = (a.estEnPointRelais || a.statutEffectif == .outForDelivery) ? 0 : 1
+                let prioB = (b.estEnPointRelais || b.statutEffectif == .outForDelivery) ? 0 : 1
                 if prioA != prioB { return prioA < prioB }
                 return a.derniereMaj > b.derniereMaj
             }.first
@@ -1630,6 +1630,30 @@ final class KargoStore {
         } else {
             afficherBandeau("Modifications enregistrées.")
         }
+    }
+
+    /// Confirme le retrait au point relais et archive le colis sans supprimer son historique.
+    func marquerCommeRetire(_ id: UUID) {
+        guard let i = colis.firstIndex(where: { $0.id == id }) else { return }
+        let maintenant = Date()
+        let ancien = colis[i].statutEffectif
+        let lieu = colis[i].noteRelais ?? colis[i].lieuExactAffiche
+        colis[i].statut = .delivered
+        colis[i].progression = 1.0
+        colis[i].dateLivraison = maintenant
+        colis[i].derniereMaj = maintenant
+        colis[i].etapes.insert(EtapeColis(date: maintenant, titre: "Retiré au point relais", detail: "Retrait confirmé manuellement dans Kargo.", lieu: lieu, statut: .delivered), at: 0)
+        colis[i].archive = true
+        let updated = colis[i]
+        NotificationsManager.shared.annulerRappelRetrait(colisId: id)
+        sauvegarder()
+        KargoHaptics.success()
+        NotificationsManager.shared.notifierChangementStatut(colis: updated, ancienStatut: ancien)
+        Task {
+            await LiveActivityManager.shared.desepingler(colisId: id.uuidString)
+            await synchroniserMultiAppareils(silencieux: true)
+        }
+        afficherBandeau("Colis retiré et archivé. Tu peux le restaurer depuis Archives.")
     }
 
     func marquerCommeLivre(_ id: UUID) {

@@ -89,8 +89,8 @@ struct ColisListView: View {
 
     /// Priorité d'affichage pour le tri intelligent (0 = le plus urgent, 5 = livré récent).
     private static func rangPrioriteIntelligente(_ c: Colis) -> Int {
-        if c.statut == .exception { return 0 }
-        if c.statut == .outForDelivery && !c.aUnCodeRetrait && !c.estEnPointRelais { return 1 }
+        if c.statutEffectif == .exception { return 0 }
+        if c.statutEffectif == .outForDelivery && !c.aUnCodeRetrait && !c.estEnPointRelais { return 1 }
         if c.estActif && (c.aUnCodeRetrait || c.estEnPointRelais) { return 2 }
         if c.estActif && c.estRetour { return 3 }
         if c.estDansFenetreRetractation && (c.joursRestantsRetractation ?? 99) < 3 { return 3 }
@@ -889,7 +889,7 @@ struct ColisListView: View {
                 KargoCarrierMonogram(
                     transporteur: c.transporteur,
                     taille: 42,
-                    estLive: c.statut == .outForDelivery
+                    estLive: c.statutEffectif == .outForDelivery
                 )
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -905,7 +905,7 @@ struct ColisListView: View {
 
                         Spacer(minLength: 4)
 
-                        StatutBadge(statut: c.statut, compact: true)
+                        StatutBadge(statut: c.statutEffectif, compact: true)
                             .fixedSize(horizontal: true, vertical: false)
                     }
 
@@ -946,7 +946,7 @@ struct ColisListView: View {
                 }
             }
 
-            KargoMiniRail(progression: c.progression, couleur: c.statut.couleur)
+            KargoMiniRail(progression: c.progression, couleur: c.statutEffectif.couleur)
                 .animation(animKargo, value: c.progression)
 
             HStack(spacing: 8) {
@@ -969,7 +969,7 @@ struct ColisListView: View {
                             .accessibilityLabel("Photo de livraison disponible")
                     }
 
-                    if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
+                    if c.statutEffectif == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(KargoPalette.emeraude)
@@ -983,7 +983,7 @@ struct ColisListView: View {
                         .background(KargoPalette.surfaceSubtile, in: .capsule)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                    } else if c.statut == .outForDelivery, c.urlSuiviLivreurOfficiel != nil {
+                    } else if c.statutEffectif == .outForDelivery, c.urlSuiviLivreurOfficiel != nil {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(KargoPalette.emeraude)
@@ -1017,7 +1017,7 @@ struct ColisListView: View {
                         Text(eta)
                             .contentTransition(.numericText())
                             .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
+                            .foregroundStyle(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }

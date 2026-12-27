@@ -51,6 +51,7 @@ struct ColisDetailView: View {
     @State private var preuveImage: UIImage?
     @State private var podImage: UIImage?
     @State private var confirmerSuppression = false
+    @State private var confirmerRetrait = false
 
     private var colis: Colis? {
         store.colis.first { $0.id == colisId }
@@ -82,7 +83,7 @@ struct ColisDetailView: View {
             "Colis : \(c.nom)",
             "Transporteur : \(c.transporteur.nom)",
             "N° de suivi : \(c.numeroSuivi)",
-            "Statut : \(c.statut.libelle) (\(pourcentage(c.progression)) %)",
+            "Statut : \(c.statutEffectif.libelle) (\(pourcentage(c.progression)) %)",
         ]
         if let pin = c.codeRetrait, !pin.isEmpty {
             lignes.append("Code de retrait : \(pin)")
@@ -139,15 +140,13 @@ struct ColisDetailView: View {
 
     @ViewBuilder
     private func contenu(_ c: Colis) -> some View {
-        let estRelaisBanner = c.aUnCodeRetrait
-            || !(c.noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-            || c.dateLimiteRetrait != nil
-            || (c.statut == .outForDelivery && c.estEnPointRelais)
+        let estRelaisBanner = c.estDisponibleRetrait
+            || (c.estEnPointRelais && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait || c.dateLimiteRetrait != nil))
 
         ScrollView {
             VStack(spacing: 16) {
                 // 1. Mini-carte MapKit conditionnelle en tête si position réelle connue
-                if let coord = c.suiviLivreur?.coordonnee ?? c.coordonneeActuelle {
+                if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
                     carteMapKitEnTete(c, coord: coord)
                 }
 
@@ -160,15 +159,18 @@ struct ColisDetailView: View {
                 }
 
                 // 4. Suivi livreur en direct
-                if c.estActif && (c.statut == .outForDelivery || (c.suiviLivreur?.aInfosUtiles == true)) {
+                if c.estActif && c.afficheSuiviLivreur && (c.suiviLivreur?.aInfosUtiles == true || c.statutEffectif == .outForDelivery) {
                     carteSuiviLivreurContenu(c)
                 }
 
-                // 5. Galerie Preuves (Photo du transporteur POD distincte de la preuve personnelle) & Retours
+                // 4. Historique chronologique
+                carteHistorique(c)
+
+                // 5. Preuves et retours
                 cartePreuvesEtRetours(c)
 
                 // 6. Comparatif ETA Transporteur vs Prédiction IA
-                if c.estActif {
+                if c.affichePredictionLivraison {
                     carteIA(c)
                 }
 
@@ -183,8 +185,6 @@ struct ColisDetailView: View {
                     carteRetractation(c, limite: limite, jours: jours)
                 }
 
-                // 10. Timeline groupée par jour
-                carteHistorique(c)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -283,9 +283,9 @@ struct ColisDetailView: View {
         } message: {
             Text("Colle le lien HTTPS vers la photo de livraison ou la page de preuve du transporteur. Kargo la mettra en cache hors-ligne si possible.")
         }
-        .task(id: "\(c.id)-\(c.statut.rawValue)") {
+        .task(id: "\(c.id)-\(c.statutEffectif.rawValue)") {
             typePreuveSelectionne = c.typePreuveAffiche == .photoTransporteur ? .photoPersonnelle : c.typePreuveAffiche
-            guard c.statut == .outForDelivery, !c.estDemo, !KargoAnim.estEnTestUI else { return }
+            guard c.afficheSuiviLivreur, !c.estDemo, !KargoAnim.estEnTestUI else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(90))
                 guard !Task.isCancelled else { break }
@@ -322,6 +322,15 @@ struct ColisDetailView: View {
                 preuveSelection = nil
             }
         }
+        .confirmationDialog("Confirmer le retrait ?", isPresented: $confirmerRetrait, titleVisibility: .visible) {
+            Button("J’ai récupéré mon colis", role: .destructive) {
+                store.marquerCommeRetire(c.id)
+                dismiss()
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Le colis sera marqué comme retiré puis déplacé dans Archives. Tu pourras le restaurer depuis cet onglet.")
+        }
         .confirmationDialog(
             "Supprimer ce colis ?",
             isPresented: $confirmerSuppression,
@@ -343,13 +352,13 @@ struct ColisDetailView: View {
     private func carteMapKitEnTete(_ c: Colis, coord: CLLocationCoordinate2D) -> some View {
         let route = c.itineraire
         let coordLivreur = c.suiviLivreur?.coordonnee
-        let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
+        let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
 
         Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
             if route.count >= 2 {
                 MapPolyline(coordinates: route)
                     .stroke(
-                        (c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre).opacity(0.85),
+                        (c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre).opacity(0.85),
                         style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round, dash: [6, 5])
                     )
             }
@@ -370,12 +379,12 @@ struct ColisDetailView: View {
                             .fill(KargoPalette.encre.opacity(0.18))
                             .frame(width: 48, height: 48)
                         Circle()
-                            .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
+                            .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .frame(width: 32, height: 32)
                             .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.5))
                         Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
+                            .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
                     }
                 }
             }
@@ -406,7 +415,7 @@ struct ColisDetailView: View {
         .overlay(alignment: .topTrailing) {
             Button {
                 KargoHaptics.impact(.light)
-                let spanVal: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
+                let spanVal: Double = (c.coordonneePointRelais != nil || c.statutEffectif == .outForDelivery) ? 0.008 : 0.08
                 withAnimation(.snappy) {
                     positionCarte = .region(MKCoordinateRegion(
                         center: coord,
@@ -427,7 +436,7 @@ struct ColisDetailView: View {
             HStack(spacing: 7) {
                 Image(systemName: estRelaisPin ? "mappin.circle.fill" : "location.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(estRelaisPin ? Color.accentColor : c.statut.couleur)
+                    .foregroundStyle(estRelaisPin ? Color.accentColor : c.statutEffectif.couleur)
                 Text(c.lieuExactAffiche)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -457,7 +466,7 @@ struct ColisDetailView: View {
 
     @ViewBuilder
     private func carteStatutBoardingPass(_ c: Colis) -> some View {
-        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statut.couleur)
+        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statutEffectif.couleur)
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
@@ -465,7 +474,7 @@ struct ColisDetailView: View {
                     transporteur: c.transporteur,
                     couleurAccent: couleurTransporteur,
                     taille: 46,
-                    estLive: c.statut == .outForDelivery
+                    estLive: c.statutEffectif == .outForDelivery
                 )
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .center, spacing: 8) {
@@ -476,7 +485,7 @@ struct ColisDetailView: View {
                             .minimumScaleFactor(0.85)
                             .layoutPriority(1)
                         Spacer(minLength: 4)
-                        StatutBadge(statut: c.statut, compact: true)
+                        StatutBadge(statut: c.statutEffectif, compact: true)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     Text(c.nom)
@@ -494,7 +503,7 @@ struct ColisDetailView: View {
                 if let countdown = c.compteAReboursETA {
                     Label(countdown, systemImage: "clock.fill")
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(c.statut.couleur)
+                        .foregroundStyle(c.statutEffectif.couleur)
                 } else if let duree = c.dureeDepuisExpedition {
                     Label(duree, systemImage: "calendar")
                         .font(.caption.weight(.medium))
@@ -516,7 +525,7 @@ struct ColisDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("MàJ \(c.derniereMaj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
+                Text("Dernier événement \((c.dateDernierEvenement ?? c.derniereMaj).formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR"))))")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -679,6 +688,18 @@ struct ColisDetailView: View {
                     }
                     Spacer()
                 }
+            }
+
+            if c.estDisponibleRetrait {
+                Button { confirmerRetrait = true } label: {
+                    Label("J’ai récupéré mon colis", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(KargoPalette.emeraude)
+                .accessibilityHint("Confirme le retrait et archive ce colis.")
             }
 
             HStack(spacing: 10) {
@@ -968,7 +989,7 @@ struct ColisDetailView: View {
             }
 
             // SOUS-BLOC C : Colis d'origine / Retours liés
-            if origine != nil || !retoursLies.isEmpty || (!c.estRetour && (c.statut == .delivered || c.estDansFenetreRetractation)) {
+            if origine != nil || !retoursLies.isEmpty || (!c.estRetour && (c.statutEffectif == .delivered || c.estDansFenetreRetractation)) {
                 Divider()
                 if let origine {
                     Button {
@@ -1026,7 +1047,7 @@ struct ColisDetailView: View {
                     .buttonStyle(.plain)
                 }
 
-                if !c.estRetour && (c.statut == .delivered || c.estDansFenetreRetractation || !retoursLies.isEmpty) {
+                if !c.estRetour && (c.statutEffectif == .delivered || c.estDansFenetreRetractation || !retoursLies.isEmpty) {
                     Button {
                         KargoHaptics.impact(.light)
                         afficherCreerRetour = true
@@ -1384,7 +1405,7 @@ struct ColisDetailView: View {
                             item.etape,
                             idx: item.indexGlobal,
                             totalVisibles: visibles.count,
-                            estColisActif: c.statut != .delivered
+                            estColisActif: c.statutEffectif != .delivered
                         )
                     }
                 }
@@ -1522,16 +1543,16 @@ struct ColisDetailView: View {
                     Spacer()
                 }
                 if let maj = drv.dernierePositionDate, drv.coordonnee != nil {
-                    Text("Position GPS du livreur reçue \(maj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR")))) · actualisation auto 90 s.")
+                    Text("Position GPS du livreur reçue \(maj.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "fr_FR")))) · actualisation selon les possibilités d’iOS.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Position GPS temps réel accessible sur la carte officielle \(c.transporteur.nom) · actualisation auto toutes les 90 s.")
+                    Text("Position GPS temps réel accessible sur la carte officielle \(c.transporteur.nom) · actualisation selon les possibilités d’iOS.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("Colis en cours de livraison. Kargo actualise les étapes toutes les 90 s ; ouvre la carte officielle \(c.transporteur.nom) pour suivre le véhicule en direct.")
+                Text("Colis en cours de livraison. Kargo actualise les étapes lorsque l’application peut s’exécuter ; ouvre la carte officielle \(c.transporteur.nom) pour suivre le véhicule en direct.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1593,7 +1614,7 @@ struct ColisDetailView: View {
                     Label("Ouvrir dans Plans", systemImage: "map")
                 }
             }
-            if c.statut != .delivered {
+            if c.statutEffectif != .delivered {
                 Button {
                     store.marquerCommeLivre(c.id)
                 } label: {

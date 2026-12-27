@@ -33,6 +33,7 @@ struct CarteColisView: View {
 
     private var geolocalises: [Colis] {
         store.colisActifs.filter { colis in
+            if colis.estDisponibleRetrait { return colis.coordonneePointRelais != nil || colis.coordonneeActuelle != nil }
             if colis.coordonneeActuelle != nil { return true }
             guard let suivi = colis.suiviLivreur,
                   suivi.coordonnee != nil,
@@ -59,7 +60,7 @@ struct CarteColisView: View {
                     let route = c.itineraire
                     let isSelected = selectionCarteId == nil || selectionCarteId == c.id
                     let gpsLivreurFiable: CLLocationCoordinate2D? = {
-                        guard let suivi = c.suiviLivreur,
+                        guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
                               let coord = suivi.coordonnee,
                               let date = suivi.dernierePositionDate,
                               Date().timeIntervalSince(date) >= 0,
@@ -87,7 +88,7 @@ struct CarteColisView: View {
                     }
 
                     if let coord = c.coordonneeActuelle {
-                        let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
+                        let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
@@ -97,18 +98,18 @@ struct CarteColisView: View {
                                 ZStack {
                                     if selectionCarteId == c.id {
                                         Circle()
-                                            .fill((estRelaisPin ? Color.accentColor : c.statut.couleur).opacity(0.13))
+                                            .fill((estRelaisPin ? Color.accentColor : c.statutEffectif.couleur).opacity(0.13))
                                             .frame(width: 46, height: 46)
                                             .blur(radius: 1.5)
                                     }
                                     Circle()
-                                        .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
+                                        .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
+                                        .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
                                 }
                                 .scaleEffect(selectionCarteId == c.id ? 1.18 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -348,7 +349,7 @@ struct CarteColisView: View {
         } ?? false) ? c.suiviLivreur?.coordonnee : nil
         guard let coord = gpsRecent ?? c.coordonneeActuelle else { return }
         KargoHaptics.impact(.light)
-        let spanValue: Double = (c.coordonneePointRelais != nil || c.statut == .outForDelivery) ? 0.008 : 0.08
+        let spanValue: Double = (c.coordonneePointRelais != nil || c.statutEffectif == .outForDelivery) ? 0.008 : 0.08
         withAnimation(KargoAnim.camera(reduceMotion)) {
             position = .region(MKCoordinateRegion(
                 center: coord,
@@ -408,7 +409,7 @@ struct CarteColisView: View {
     private func carteCarrousel(_ c: Colis) -> some View {
         let estActif = selectionId == c.id
         let estRelaisPrecis = c.coordonneePointRelais != nil
-        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statut.couleur)
+        let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statutEffectif.couleur)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 11) {
@@ -416,7 +417,7 @@ struct CarteColisView: View {
                     transporteur: c.transporteur,
                     couleurAccent: couleurTransporteur,
                     taille: 38,
-                    estLive: c.statut == .outForDelivery
+                    estLive: c.statutEffectif == .outForDelivery
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -445,7 +446,7 @@ struct CarteColisView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if c.statut == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
+                if c.statutEffectif == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
                     Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -456,7 +457,7 @@ struct CarteColisView: View {
             }
 
             if !estPaysageCompact {
-                KargoMiniRail(progression: c.progression, couleur: c.statut.couleur)
+                KargoMiniRail(progression: c.progression, couleur: c.statutEffectif.couleur)
 
                 HStack(spacing: 8) {
                     Text(c.lieuExactAffiche)
@@ -476,7 +477,7 @@ struct CarteColisView: View {
                     if let eta = c.compteAReboursETA {
                         Text(eta)
                             .font(.caption2.weight(.bold).monospacedDigit())
-                            .foregroundStyle(c.statut.couleur)
+                            .foregroundStyle(c.statutEffectif.couleur)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .layoutPriority(1)

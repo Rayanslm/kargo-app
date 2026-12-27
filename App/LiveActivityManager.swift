@@ -241,7 +241,7 @@ final class LiveActivityManager {
 
     func mettreAJour(colis: Colis) async {
         let colisId = colis.id.uuidString
-        if colis.statut == .delivered || colis.archive {
+        if colis.statutEffectif == .delivered || colis.archive {
             await desepingler(colisId: colisId)
             return
         }
@@ -436,28 +436,27 @@ final class LiveActivityManager {
     ) -> KargoActivityAttributes.ContentState {
         let prog = colis.progression.isFinite ? min(max(colis.progression, 0.0), 1.0) : 0.0
         let dernierTitre = colis.etapes.sorted { $0.date > $1.date }.first?.titre
-        let etaAffichage = colis.suiviLivreur?.creneau
-            ?? colis.compteAReboursETA
-            ?? colis.etaTexte
-            ?? ""
+        let etaAffichage = colis.estDisponibleRetrait
+            ? "À retirer au point relais"
+            : (colis.suiviLivreur?.creneau ?? colis.compteAReboursETA ?? colis.etaTexte ?? "")
         return KargoActivityAttributes.ContentState(
             nom: borner(colis.nom, max: 64),
             transporteurNom: borner(colis.transporteur.nom, max: 36),
             symbole: borner(colis.transporteur.symbole, max: 36),
-            statutRaw: colis.statut.rawValue,
-            statutLibelle: borner(colis.statut.libelle, max: 28),
+            statutRaw: colis.statutEffectif.rawValue,
+            statutLibelle: borner(colis.statutEffectif.libelle, max: 28),
             progression: prog,
             lieuActuel: borner(colis.lieuExactAffiche, max: 96),
             etaTexte: borner(etaAffichage, max: 40),
             derniereMaj: colis.derniereMaj,
             codeRetrait: KargoReglagesPartages.masquerPinVerrouille ? nil : bornerOpt(colis.codeRetrait, max: 20),
-            etaIA: bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 40),
+            etaIA: colis.affichePredictionLivraison ? bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 40) : nil,
             dernierEvenement: bornerOpt(dernierTitre, max: 80),
             carteFichier: bornerOpt(carteFichier, max: 80),
             carteFichierDynamicIsland: bornerOpt(carteFichierDynamicIsland, max: 80),
             carteVersion: carteVersion,
             estLivraisonAujourdhui: colis.estLivraisonAujourdhui,
-            arretsRestants: colis.suiviLivreur?.arretsRestants
+            arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil
         )
     }
 
