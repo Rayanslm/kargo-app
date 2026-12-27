@@ -248,7 +248,7 @@ jobs:
     name: Rendus visuels simulateur Xcode (verify ou demande manuelle)
     # Les aperçus ne bloquent plus chaque push Kargo 3.0 : lancer via workflow_dispatch
     # avec previews_only=true, ou automatiquement sur les branches verify/.
-    if: (github.event_name == 'workflow_dispatch' && inputs.previews_only == true) || startsWith(github.ref, 'refs/heads/verify/')
+    if: (github.event_name == 'workflow_dispatch' && inputs.previews_only == true) || startsWith(github.ref, 'refs/heads/verify/') || (github.ref == 'refs/heads/feat/kargo-3.0-ios27.3' && contains(github.event.head_commit.message, 'visual QA'))
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
