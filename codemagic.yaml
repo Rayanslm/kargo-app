@@ -377,7 +377,7 @@ workflows:
                   if device.get("isAvailable", True) and device.get("name", "").startswith("iPhone"):
                       candidates.append((device["name"] != "iPhone 18 Pro Max", device["udid"]))
           if not candidates:
-              raise SystemExit("Aucun simulateur iPhone iOS 27 disponible pour exécuter KargoTests.")
+              raise SystemExit("Aucun simulateur iPhone iOS 27.3 disponible pour exécuter KargoTests.")
           candidates.sort()
           print(candidates[0][2])
           PY
