@@ -1,6 +1,6 @@
 workflows:
   kargo-3-ios:
-    name: Kargo 3.1 — compilation iOS, tests et IPA SideStore
+    name: Kargo 3.2 — compilation iOS, tests et IPA SideStore
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -14,6 +14,9 @@ workflows:
       events:
         - push
       branch_patterns:
+        - pattern: 'feat/kargo-3.2'
+          include: true
+          source: true
         - pattern: 'feat/kargo-3.1-redesign'
           include: true
           source: true
@@ -109,8 +112,12 @@ workflows:
       - name: Compiler Kargo Release
         script: |
           set -euo pipefail
-          KARGO_BUILD_NUMBER=$((3100 + BUILD_NUMBER))
-          KARGO_VERSION="3.1.$KARGO_BUILD_NUMBER"
+          KARGO_VERSION="$(sed -n 's/^[[:space:]]*MARKETING_VERSION: "\\(.*\\)"/\\1/p' project.yml | head -n 1)"
+          KARGO_BUILD_NUMBER="$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION: "\\?\\([0-9][0-9]*\\)\\?"/\\1/p' project.yml | head -n 1)"
+          if [[ -z "$KARGO_VERSION" || -z "$KARGO_BUILD_NUMBER" ]]; then
+            echo "Impossible de lire la version dans project.yml"
+            exit 1
+          fi
           {
             echo "KARGO_BUILD=$KARGO_BUILD_NUMBER"
             echo "KARGO_VERSION=$KARGO_VERSION"
@@ -153,7 +160,7 @@ workflows:
           export IPA="Kargo.ipa"
           export VERSION="$KARGO_VERSION"
           export BUILD="$KARGO_BUILD"
-          export COMMIT_MSG="Kargo 3.1 — corrections du statut point relais, chronologie des événements, date réelle de livraison et affichage précis de la dernière mise à jour."
+          export COMMIT_MSG="Kargo 3.2 — refonte de la carte, navigation, animations, interface et Dynamic Island."
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
           python3 scripts/publish-sidestore-release.py
