@@ -133,6 +133,9 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
     entitlements:
       path: ShareExtension/KargoShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.rayanslm.kargo
     settings:
       base:
         PRODUCT_NAME: KargoShareExtension
