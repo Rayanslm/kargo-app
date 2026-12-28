@@ -716,7 +716,7 @@ final class KargoTests: XCTestCase {
             URLQueryItem(name: "sender", value: "La Poste <notifications@laposte.fr>"),
             URLQueryItem(name: "subject", value: "Changement des horaires de votre bureau de poste"),
             URLQueryItem(name: "body", value: "Les horaires de votre bureau sont modifiés. Identifiant établissement : 6A12345678901."),
-            URLQueryItem(name: "html", value: "<a href=\\"https://www.laposte.fr/bureaux-de-poste/givet?code=6A12345678901\\">Voir les horaires</a>")
+            URLQueryItem(name: "html", value: "<a href=\"https://www.laposte.fr/bureaux-de-poste/givet?code=6A12345678901\">Voir les horaires</a>")
         ]
         XCTAssertTrue(GmailEmailParser.parseImportEmailURL(try XCTUnwrap(changementHoraires.url)).isEmpty)
 
