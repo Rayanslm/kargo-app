@@ -283,9 +283,11 @@ jobs:
           unzip -tq Kargo.ipa
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             unzip -Z1 Kargo.ipa | grep -Fxq "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch"
+            WATCH_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
             WATCH_COMPANION=$(/usr/libexec/PlistBuddy -c "Print WKCompanionAppBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            test "$WATCH_BUNDLE" = "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp"
             test "$WATCH_COMPANION" = "com.rayanslm.kargo.D9U8KQLD9B"
-            echo "Compagnon Apple Watch présent et relié au bon identifiant iPhone."
+            echo "Bundle Apple Watch préfixé et compagnon relié au bon identifiant iPhone."
           fi
           ls -lh Kargo.ipa
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
