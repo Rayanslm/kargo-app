@@ -1170,4 +1170,14 @@ final class KargoTests: XCTestCase {
         let compact = KargoLiveActivityFormatter.compactTrailingText(pour: longState, pct: 85)
         XCTAssertLessThanOrEqual(compact.count, 7, "Le texte compact Dynamic Island ne doit jamais déborder")
     }
+
+    func testDetectionExtensionWidgetNeConfondPasAvecShareExtension() {
+        let share = URL(fileURLWithPath: "/tmp/KargoShareExtension.appex")
+        let widget = URL(fileURLWithPath: "/tmp/KargoWidget.appex")
+        let autre = URL(fileURLWithPath: "/tmp/AutreExtension.appex")
+
+        XCTAssertFalse(LiveActivityManager.contientExtensionWidget([share, autre]))
+        XCTAssertTrue(LiveActivityManager.contientExtensionWidget([share, widget]))
+        XCTAssertFalse(LiveActivityManager.contientExtensionWidget([]))
+    }
 }
