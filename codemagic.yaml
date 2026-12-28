@@ -56,14 +56,18 @@ workflows:
       - name: Compiler et exécuter KargoTests sur simulateur iOS 27
         script: |
           set -euo pipefail
-          xcodebuild build-for-testing \
+          if ! xcodebuild build-for-testing \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
             -destination "generic/platform=iOS Simulator" \
             -arch arm64 \
             -derivedDataPath "$CM_BUILD_DIR/dd-tests" \
             ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$CM_BUILD_DIR/build-tests.log"
+            2>&1 | tee "$CM_BUILD_DIR/build-tests.log"; then
+            echo "ÉCHEC DE COMPILATION — premières erreurs Xcode/Swift :"
+            grep -n -m 40 -E "error:|warning:|BUILD FAILED|TEST BUILD FAILED" "$CM_BUILD_DIR/build-tests.log" || true
+            exit 1
+          fi
           grep -q "TEST BUILD SUCCEEDED" "$CM_BUILD_DIR/build-tests.log"
           python3 scripts/repair-extension-plist.py "$CM_BUILD_DIR/dd-tests/Build/Products/Debug-iphonesimulator/Kargo.app"
 
@@ -150,7 +154,7 @@ workflows:
           export IPA="Kargo.ipa"
           export VERSION="$KARGO_VERSION"
           export BUILD="$KARGO_BUILD"
-          export COMMIT_MSG="Kargo 3.0 — corrections du statut point relais, chronologie des événements, date réelle de livraison et affichage précis de la dernière mise à jour."
+          export COMMIT_MSG="Kargo 3.1 — corrections du statut point relais, chronologie des événements, date réelle de livraison et affichage précis de la dernière mise à jour."
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
           python3 scripts/publish-sidestore-release.py
