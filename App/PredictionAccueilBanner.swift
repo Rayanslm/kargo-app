@@ -21,10 +21,15 @@ struct PredictionAccueilBanner: View {
     var body: some View {
         Group {
             if let colis = colisCible {
-                contenu(colis)
-                    .task(id: PredictionIACache.signature(colis)) {
-                        await calculer(colis)
-                    }
+                Button {
+                    store.colisSelectionnePourDetail = colis.id
+                } label: {
+                    contenu(colis)
+                }
+                .buttonStyle(.plain)
+                .task(id: PredictionIACache.signature(colis)) {
+                    await calculer(colis)
+                }
             }
         }
     }
