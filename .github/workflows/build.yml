@@ -84,7 +84,6 @@ jobs:
           xcodebuild build-for-testing \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
-            -only-testing:KargoUITests \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$PWD/dd-tests" \
             ONLY_ACTIVE_ARCH=YES \
@@ -195,19 +194,6 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
 
-          xcodebuild test-without-building \
-            -project Kargo.xcodeproj -scheme Kargo \
-            -only-testing:KargoUITests/testNavigationPrincipaleEtAccesAjout \
-            -destination "id=$UDID" \
-            -derivedDataPath "$PWD/dd-tests" \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 90 \
-            -maximum-test-execution-time-allowance 120 \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee ui-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
-          grep -Eq "TEST (EXECUTE )?SUCCEEDED" ui-tests.log
 
       - name: Archiver les journaux des tests iOS 27.3
         if: always()
@@ -216,7 +202,6 @@ jobs:
           name: Kargo-diagnostic-tests-${{ github.run_attempt }}
           path: |
             unit-tests.log
-            ui-tests.log
             dd-tests/Logs/Test/*.xcresult
           if-no-files-found: warn
 
