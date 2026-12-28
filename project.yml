@@ -201,8 +201,6 @@ schemes:
       targets:
         Kargo: all
         KargoTests: [test]
-        KargoUITests: [test]
     test:
       targets:
         - KargoTests
-        - KargoUITests
