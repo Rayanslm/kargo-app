@@ -15,7 +15,11 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        // Reprend le dernier contexte reçu, même s'il n'a pas encore été traité.
+        appliquer(session.receivedApplicationContext)
+    }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         appliquer(applicationContext)
@@ -64,11 +68,11 @@ struct KargoWatchHomeView: View {
                                         HStack {
                                             Text(parcel.name).font(.headline).lineLimit(1)
                                             Spacer(minLength: 3)
-                                            Circle().fill(color(for: parcel.status)).frame(width: 7, height: 7)
+                                            Circle().fill(couleurStatut(parcel.status)).frame(width: 7, height: 7)
                                         }
                                         Text(parcel.statusLabel).font(.caption)
-                                            .foregroundStyle(color(for: parcel.status))
-                                        ProgressView(value: parcel.progress).tint(color(for: parcel.status))
+                                            .foregroundStyle(couleurStatut(parcel.status))
+                                        ProgressView(value: parcel.progress).tint(couleurStatut(parcel.status))
                                     }
                                     .padding(.vertical, 3)
                                 }
@@ -88,15 +92,15 @@ struct KargoWatchHomeView: View {
             .navigationTitle("Kargo")
         }
     }
+}
 
-    private func color(for status: String) -> Color {
-        switch status {
-        case "out_for_delivery", "delivered": return .green
-        case "ready_for_pickup": return .blue
-        case "exception": return .red
-        case "ordered", "shipped": return .orange
-        default: return .cyan
-        }
+private func couleurStatut(_ status: String) -> Color {
+    switch status {
+    case "out_for_delivery", "delivered": return .green
+    case "ready_for_pickup": return .blue
+    case "exception": return .red
+    case "ordered", "shipped": return .orange
+    default: return .cyan
     }
 }
 
@@ -127,12 +131,5 @@ private struct KargoWatchParcelView: View {
         .navigationTitle("Suivi")
     }
 
-    private var color: Color {
-        switch parcel.status {
-        case "out_for_delivery", "delivered": return .green
-        case "ready_for_pickup": return .blue
-        case "exception": return .red
-        default: return .cyan
-        }
-    }
+    private var color: Color { couleurStatut(parcel.status) }
 }
