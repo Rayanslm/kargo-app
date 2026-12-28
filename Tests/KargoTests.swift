@@ -773,20 +773,22 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(queue.count, 2)
         XCTAssertTrue(KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.5, a: 0.5).isEmpty)
 
-        let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: 8.4)
+        // Le Hero utilise un cycle ralenti de 10,8 s pour rendre le déplacement plus fluide.
+        let dureeCycle: TimeInterval = 10.8
+        let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: dureeCycle)
         XCTAssertEqual(debut.opaciteGlobale, 0.0, accuracy: 0.001)
         XCTAssertEqual(debut.progression, 0.0, accuracy: 0.001)
 
-        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 3.5, dureeCycle: 8.4)
+        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 4.5, dureeCycle: dureeCycle)
         XCTAssertGreaterThan(milieu.opaciteGlobale, 0.95)
         XCTAssertGreaterThan(milieu.progression, 0.4)
         XCTAssertLessThan(milieu.progression, 0.85)
 
-        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 7.0, dureeCycle: 8.4)
+        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 9.0, dureeCycle: dureeCycle)
         XCTAssertEqual(arrivee.progression, 1.0, accuracy: 0.001)
         XCTAssertGreaterThan(arrivee.pulseArrivee, 0.5)
 
-        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 8.39, dureeCycle: 8.4)
+        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 10.79, dureeCycle: dureeCycle)
         XCTAssertEqual(fin.opaciteGlobale, 0.0, accuracy: 0.001)
     }
 
