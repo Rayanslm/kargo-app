@@ -63,10 +63,16 @@ final class LiveActivityManager {
     }
 
     /// Vérifie si l'extension `KargoWidget.appex` est présente dans le bundle (peut être retirée par SideStore si "Remove App Extensions" a été choisi).
+    static func contientExtensionWidget(_ extensions: [URL]) -> Bool {
+        extensions.contains {
+            $0.lastPathComponent.caseInsensitiveCompare("KargoWidget.appex") == .orderedSame
+        }
+    }
+
     var extensionWidgetInstallee: Bool {
         guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
         let items = (try? FileManager.default.contentsOfDirectory(at: plugInsURL, includingPropertiesForKeys: nil)) ?? []
-        return items.contains { $0.pathExtension.lowercased() == "appex" }
+        return Self.contientExtensionWidget(items)
     }
 
     var estAutoriseeParSysteme: Bool {
