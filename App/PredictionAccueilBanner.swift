@@ -105,7 +105,12 @@ struct PredictionAccueilBanner: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
-                    if !colis.lieuExactAffiche.isEmpty {
+                    if let secteurUtilisateur {
+                        Label("Votre position : \(secteurUtilisateur)", systemImage: "location.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if !colis.lieuExactAffiche.isEmpty {
                         Label("Dernier scan : \(colis.lieuExactAffiche)", systemImage: "location")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
