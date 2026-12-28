@@ -1,10 +1,13 @@
 import SwiftUI
+import CoreLocation
 
 /// Bandeau d'accueil : estimation automatique du prochain colis actif.
 struct PredictionAccueilBanner: View {
     @Environment(KargoStore.self) private var store
     @State private var prediction: PredictionIA?
     @State private var chargement = false
+    @State private var gestionLocalisation = KargoLocationManager.shared
+    @State private var secteurUtilisateur: String?
 
     private var colisCible: Colis? {
         store.colisActifs
@@ -30,7 +33,29 @@ struct PredictionAccueilBanner: View {
                 .task(id: PredictionIACache.signature(colis)) {
                     await calculer(colis)
                 }
+                .onAppear {
+                    // Autorisation « Lorsque l’app est active » uniquement ; aucun suivi permanent.
+                    gestionLocalisation.demanderEtLocaliser()
+                }
+                .onChange(of: gestionLocalisation.dernierePosition?.timestamp) { _, _ in
+                    Task { await actualiserSecteur() }
+                }
             }
+        }
+    }
+
+    @MainActor
+    private func actualiserSecteur() async {
+        guard let position = gestionLocalisation.dernierePosition else { return }
+        let geocoder = CLGeocoder()
+        do {
+            let lieux = try await geocoder.reverseGeocodeLocation(position, preferredLocale: Locale(identifier: "fr_FR"))
+            guard let placemark = lieux.first else { return }
+            secteurUtilisateur = placemark.locality
+                ?? placemark.subAdministrativeArea
+                ?? placemark.administrativeArea
+        } catch {
+            // Le bandeau conserve les informations de suivi si le géocodage échoue.
         }
     }
 
