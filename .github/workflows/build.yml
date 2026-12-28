@@ -89,6 +89,7 @@ jobs:
           xcodebuild build-for-testing \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
+            -only-testing:KargoUITests \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$PWD/dd-tests" \
             ONLY_ACTIVE_ARCH=YES \
@@ -146,10 +147,10 @@ jobs:
           path: runtime-install.log
           if-no-files-found: warn
 
-      - name: Exécuter KargoTests sur simulateur iOS 27.3 exact pour Kargo 3.0 (27.2+ sinon)
+      - name: Exécuter les tests Kargo sur simulateur iOS 27.3 exact
         id: ios273-tests
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
           set -o pipefail
           xcrun simctl list runtimes available
@@ -157,7 +158,7 @@ jobs:
           SIM_INFO=$(python3 - <<'PY'
           import json, re, os
           devs = json.load(open("/tmp/sim_devices.json"))["devices"]
-          strict_273 = os.environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.0-ios27.3"
+          strict_273 = os.environ.get("GITHUB_REF") in ("refs/heads/feat/kargo-3.0-ios27.3", "refs/heads/feat/kargo-3.1-redesign")
           cands = []
           for rt, items in devs.items():
               m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
@@ -199,6 +200,20 @@ jobs:
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
 
+          xcodebuild test-without-building \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoUITests/testNavigationPrincipaleEtAccesAjout \
+            -destination "id=$UDID" \
+            -derivedDataPath "$PWD/dd-tests" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 90 \
+            -maximum-test-execution-time-allowance 120 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee ui-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
+          grep -Eq "TEST (EXECUTE )?SUCCEEDED" ui-tests.log
+
       - name: Archiver les journaux des tests iOS 27.3
         if: always()
         uses: actions/upload-artifact@v4
@@ -206,14 +221,17 @@ jobs:
           name: Kargo-diagnostic-tests-${{ github.run_attempt }}
           path: |
             unit-tests.log
+            ui-tests.log
             dd-tests/Logs/Test/*.xcresult
           if-no-files-found: warn
 
-      - name: Compiler Kargo Release (version 2.1 ou 3.0 selon la branche)
+      - name: Compiler Kargo Release (version 2.1, 3.0 ou 3.1 selon la branche)
         run: |
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
-          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            MARKETING_VERSION="3.1.${BUILD_NUMBER}"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             MARKETING_VERSION="3.0.${BUILD_NUMBER}"
           else
             MARKETING_VERSION="2.1.${BUILD_NUMBER}"
@@ -252,15 +270,20 @@ jobs:
           test -f Payload/Kargo.app/Info.plist
           test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
-          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             test -d Payload/Kargo.app/Watch/KargoWatch.app
             test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
             KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+            # Compatibilité historique du paquet 3.0.235 : Watch retirée à l'export.
+            rm -rf Payload/Kargo.app/Watch
           else
             bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           fi
-          # SideStore ne réécrit pas l'identifiant compagnon de l'app Watch.
-          rm -rf Payload/Kargo.app/Watch
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
@@ -273,7 +296,9 @@ jobs:
         run: |
           export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
-          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            export COMMIT_MSG="Kargo 3.1 : refonte visuelle adaptative, cartes de colis plus lisibles, navigation vérifiée et expérience Apple Watch repensée."
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             export COMMIT_MSG="Kargo 3.0 (Xcode 27.3 / runtime iOS 27.3 exact) : animation du parcours, navigation plus fluide, identité visuelle par transporteur et prédiction IA plus prudente."
           else
             export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
