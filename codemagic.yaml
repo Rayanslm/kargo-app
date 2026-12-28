@@ -60,7 +60,6 @@ workflows:
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
             -destination "generic/platform=iOS Simulator" \
-            -arch arm64 \
             -derivedDataPath "$CM_BUILD_DIR/dd-tests" \
             ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$CM_BUILD_DIR/build-tests.log"; then
