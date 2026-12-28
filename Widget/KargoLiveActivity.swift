@@ -97,8 +97,6 @@ struct KargoLiveActivity: Widget {
             let accent = Self.accent(pour: s)
             let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
-            let carteImage = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichierDynamicIsland)
-                ?? KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
             let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
 
             return DynamicIsland {
@@ -155,67 +153,39 @@ struct KargoLiveActivity: Widget {
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        if let carteImage {
-                            ZStack(alignment: .bottomLeading) {
-                                Image(uiImage: carteImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 86)
-                                    .clipped()
-
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: Color.black.opacity(0.25), location: 0.45),
-                                        .init(color: Color.black.opacity(0.84), location: 1.0),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-
-                                HStack(spacing: 6) {
-                                    Image(systemName: "mappin.and.ellipse")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(neutre ? .white.opacity(0.88) : accent)
-                                    Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(.white.opacity(0.92))
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    Spacer(minLength: 4)
-                                    if pin != nil {
-                                        Text("Guichet ›")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.white)
-                                            .fixedSize()
-                                    }
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 7)
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-                            )
-                        } else {
-                            HStack(spacing: 6) {
-                                Image(systemName: "mappin.and.ellipse")
-                                    .font(.caption2)
-                                    .foregroundStyle(accent)
-                                Text(s.lieuActuel.isEmpty ? a.numeroSuivi : s.lieuActuel)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.84))
-                                    .lineLimit(1)
-                                Spacer()
-                            }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 7) {
+                            Circle().fill(accent).frame(width: 7, height: 7)
+                            Text(s.statutLibelle)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(pct)%")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.72))
                         }
-
+                        if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Label {
+                                Text(s.lieuActuel).lineLimit(1).truncationMode(.tail)
+                            } icon: {
+                                Image(systemName: "mappin.and.ellipse").foregroundStyle(accent)
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82))
+                        }
+                        if !s.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Label {
+                                Text(s.etaTexte).lineLimit(1).truncationMode(.tail)
+                            } icon: {
+                                Image(systemName: "clock").foregroundStyle(accent)
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                        }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 5)
                 }
             } compactLeading: {
                 KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
@@ -283,7 +253,6 @@ private struct KargoLockScreenLiveView: View {
                 prog: prog,
                 icone: icone,
                 accent: accent,
-                carteImage: carteImage,
                 numeroSuivi: numeroSuivi
             )
         } else if let carteImage {
@@ -459,7 +428,6 @@ private struct KargoWatchLiveView: View {
     let prog: Double
     let icone: String
     let accent: Color
-    let carteImage: UIImage?
     let numeroSuivi: String
 
     private var lieu: String {
@@ -492,38 +460,22 @@ private struct KargoWatchLiveView: View {
                     .foregroundStyle(accent)
             }
 
-            if let carteImage {
-                Image(uiImage: carteImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .clipped()
-                    .overlay(alignment: .bottomLeading) {
-                        LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
-                            .overlay(alignment: .bottomLeading) {
-                                Label(lieu, systemImage: "location.fill")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 8)
-                                    .padding(.bottom, 6)
-                            }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                HStack(spacing: 6) {
-                    Image(systemName: "location.fill")
-                        .foregroundStyle(accent)
-                    Text(lieu)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .font(.system(size: 9, weight: .medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 5)
-                .padding(.horizontal, 7)
-                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            HStack(spacing: 6) {
+                Image(systemName: "location.fill")
+                    .foregroundStyle(accent)
+                Text(lieu)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .font(.system(size: 9, weight: .medium))
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label(state.etaTexte, systemImage: "clock")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
             }
 
             HStack(spacing: 7) {
