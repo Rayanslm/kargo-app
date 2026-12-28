@@ -121,6 +121,8 @@ targets:
     info:
       path: ShareExtension/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Kargo
         CFBundleDevelopmentRegion: fr
         CFBundleLocalizations: [fr]
