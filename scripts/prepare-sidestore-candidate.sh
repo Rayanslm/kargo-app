@@ -18,6 +18,8 @@ if [ "${KARGO_REQUIRE_WATCH:-0}" = "1" ]; then
   test -d "$watch" || { echo "Application Apple Watch absente : $watch" >&2; exit 1; }
   test -x "$watch/KargoWatch" || { echo "Exécutable Apple Watch absent." >&2; exit 1; }
   test -f "$watch/Info.plist" || { echo "Info.plist Apple Watch absent." >&2; exit 1; }
+  # Xcode Simulator utilise le bundle ID de base ; SideStore ajoute le suffixe de provisioning.
+  /usr/libexec/PlistBuddy -c "Set :WKCompanionAppBundleIdentifier com.rayanslm.kargo.D9U8KQLD9B" "$watch/Info.plist"
   watch_bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$watch/Info.plist")
   watch_companion=$(/usr/libexec/PlistBuddy -c 'Print WKCompanionAppBundleIdentifier' "$watch/Info.plist")
   [ "$watch_bundle" = "com.rayanslm.kargo.watchkitapp" ] || { echo "Bundle ID Watch incorrect : $watch_bundle" >&2; exit 1; }
