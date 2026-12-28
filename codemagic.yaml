@@ -439,7 +439,7 @@ workflows:
           PLIST_BUILD="$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)"
           test "$PLIST_VERSION" = "$KARGO_VERSION"
           test "$PLIST_BUILD" = "$KARGO_BUILD"
-      - name: Générer et valider source.json (sans publication)
+      - name: Générer, valider et publier automatiquement sur GitHub SideStore
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR"
@@ -451,7 +451,7 @@ workflows:
           export COMMIT_MSG="Kargo 3.0 — corrections du statut point relais, chronologie des événements, date réelle de livraison et affichage précis de la dernière mise à jour."
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
-          echo "Publication suspendue : tester d'abord l'IPA candidate sur les appareils."
+          python3 scripts/publish-sidestore-release.py
     artifacts:
       - Kargo.ipa
       - build.log
