@@ -485,8 +485,8 @@ jobs:
   publish:
     name: Publier sur SideStore (main uniquement)
     needs: [build]
-    # Désactivé jusqu'à inspection des profils et droits après re-signature SideStore.
-    if: ${{ false }}
+    # Publication de la build 3.1 validée sur la branche de release Kargo.
+    if: github.ref == 'refs/heads/feat/kargo-3.1-redesign'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -498,9 +498,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Kargo 2.1 — dernière version (iOS 27)
+          name: Kargo 3.1 — dernière version (iOS 27)
           body: |
-            Kargo 2.1 (Xcode 27.3 / iOS 27.0) — Hero Carte MapKit plein écran glissable façon Apple TV avec fondu dégradé, Liquid Glass natif iOS 27 (`GlassEffectContainer`, Tab Bar rétractable), palette monochrome ultra-sobre (Clair & Sombre), correctifs UI/graphiques, connexion Gmail directe IMAPS, photos de preuve transporteur (POD) et 73 transporteurs en local. Tous tes tokens Trousseau (17TRACK, Gemini, La Poste, Gmail) et tes colis locaux sont intégralement préservés.
+            Kargo 3.1 (Xcode 27.3 / iOS 27) — refonte visuelle adaptative, cartes de colis plus lisibles, navigation vérifiée et expérience Apple Watch repensée.
             Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
           files: |
             release-files/Kargo.ipa
