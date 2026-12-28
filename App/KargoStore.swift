@@ -81,14 +81,13 @@ final class KargoStore {
         chargerTombstones()
         charger()
         rafraichirEtatLocal()
-        if colis.isEmpty && !storeCorrompu {
-            colis = Colis.exemplesDemo()
-            assurerPhotoPODDemo()
-            flusherSauvegarde()
-        } else {
-            assurerPhotoPODDemo()
-            synchroniserWidget(reloadImmediat: true)
+        // Ne jamais injecter de faux colis dans une installation réelle.
+        // Nettoyer aussi les anciennes données de démonstration déjà persistées,
+        // sans toucher aux colis réels de l'utilisateur.
+        if colis.contains(where: \.estDemo) {
+            supprimerDemos(silencieux: true)
         }
+        synchroniserWidget(reloadImmediat: true)
     }
 
     func rafraichirEtatLocal() {
