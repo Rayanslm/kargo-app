@@ -130,4 +130,29 @@ final class KargoUITests: XCTestCase {
         sleep(2)
         capture("11-carte-sombre")
     }
+
+    /// Vérifie que la navigation principale reste accessible après la refonte.
+    func testNavigationPrincipaleEtAccesAjout() throws {
+        lancer()
+
+        let tabs = app.tabBars.buttons
+        XCTAssertTrue(tabs["Colis"].exists, "L’onglet Colis doit être présent.")
+        XCTAssertTrue(tabs["Carte"].exists, "L’onglet Carte doit être présent.")
+        XCTAssertTrue(tabs["Archives"].exists, "L’onglet Archives doit être présent.")
+        XCTAssertTrue(tabs["Réglages"].exists, "L’onglet Réglages doit être présent.")
+
+        tabs["Carte"].tap()
+        XCTAssertTrue(app.maps.firstMatch.waitForExistence(timeout: 8) || app.otherElements.firstMatch.exists)
+
+        tabs["Archives"].tap()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
+
+        tabs["Réglages"].tap()
+        XCTAssertTrue(app.staticTexts["Apparence"].waitForExistence(timeout: 5))
+
+        tabs["Colis"].tap()
+        XCTAssertTrue(app.buttons["Ajouter un colis"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Rechercher"].exists)
+    }
+
 }
