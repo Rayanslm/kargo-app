@@ -220,6 +220,8 @@ struct ReglagesView: View {
                     LabeledContent("Version", value: versionComplete)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(KargoGlassBackground())
             .kargoMargeBasTabBar()
             .navigationTitle("Réglages")
         }
