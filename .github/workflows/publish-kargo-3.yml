@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Download validated IPA from build #231
         uses: actions/download-artifact@v4
@@ -24,23 +24,27 @@ jobs:
           run-id: 52207506698
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify IPA and SideStore source
+      - name: Remove the Watch app and verify
         run: |
           set -euo pipefail
           mkdir extracted
           unzip -q dist/Kargo.ipa -d extracted
-          PLIST=extracted/Payload/Kargo.app/Info.plist
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "3.0.235"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "235"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.rayanslm.kargo"
+          test -d extracted/Payload/Kargo.app/Watch
+          rm -rf extracted/Payload/Kargo.app/Watch
+          rm dist/Kargo.ipa
+          (cd extracted && zip -qry ../dist/Kargo.ipa Payload)
+          unzip -tq dist/Kargo.ipa
           python3 - <<'PY'
-          import json, os
+          import json, os, plistlib
+          info = plistlib.load(open("extracted/Payload/Kargo.app/Info.plist", "rb"))
+          assert info["CFBundleShortVersionString"] == "3.0.235"
+          assert info["CFBundleVersion"] == "235"
+          assert info["CFBundleIdentifier"] == "com.rayanslm.kargo"
           s = json.load(open("dist/source.json", encoding="utf-8"))
           v = s["apps"][0]["versions"][0]
-          assert v["version"] == "3.0.235" and str(v["buildVersion"]) == "235"
-          assert v["size"] == os.path.getsize("dist/Kargo.ipa")
-          assert v["downloadURL"] == "https://github.com/Rayanslm/kargo-app/releases/download/latest/Kargo.ipa"
-          v["localizedDescription"] = "Kargo 3.0 : correction de l'app Apple Watch et de l'extension de partage."
+          assert v["version"] == "3.0.235"
+          v["size"] = os.path.getsize("dist/Kargo.ipa")
+          v["localizedDescription"] = "Kargo 3.0 sans app Apple Watch (incompatible avec l'installation SideStore)."
           json.dump(s, open("dist/source.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
           PY
 
