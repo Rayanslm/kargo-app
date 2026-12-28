@@ -157,7 +157,7 @@ targets:
         CFBundleDisplayName: Kargo
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        WKCompanionAppBundleIdentifier: com.rayanslm.kargo.D9U8KQLD9B
+        WKCompanionAppBundleIdentifier: com.rayanslm.kargo
         WKApplication: true
     settings:
       base:
