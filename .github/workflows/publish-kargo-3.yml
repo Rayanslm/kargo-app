@@ -1,4 +1,4 @@
-name: Publish Kargo 3.0.131 to SideStore
+name: Publish Kargo 3.0.235 to SideStore
 
 on:
   push:
@@ -15,59 +15,34 @@ jobs:
   publish:
     runs-on: macos-latest
     steps:
-      - name: Download validated IPA from build #127
+      - name: Download validated IPA from build #231
         uses: actions/download-artifact@v4
         with:
           name: Kargo-ipa
           path: dist
           repository: Rayanslm/kargo-app
-          run-id: 52112611583
+          run-id: 52207506698
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify IPA version and generate SideStore source
+      - name: Verify IPA and SideStore source
         run: |
           set -euo pipefail
-          IPA="$(find dist -name '*.ipa' -type f | head -n 1)"
-          test -n "$IPA"
-          rm -rf extracted
           mkdir extracted
-          unzip -q "$IPA" -d extracted
-          PLIST="$(find extracted/Payload -maxdepth 2 -name Info.plist -print -quit)"
-          test -n "$PLIST"
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
-          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
-          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
-          test "$VERSION" = "3.0.131"
-          test "$BUILD" = "131"
-          test "$BUNDLE" = "com.rayanslm.kargo"
-          SIZE=$(stat -f%z "$IPA")
-          cat > source.json <<EOF
-          {
-            "name": "Kargo",
-            "identifier": "com.rayanslm.kargo",
-            "apps": [
-              {
-                "name": "Kargo",
-                "bundleIdentifier": "com.rayanslm.kargo",
-                "developerName": "Rayanslm",
-                "subtitle": "Suivi de colis",
-                "localizedDescription": "Suivi multi-transporteurs avec Live Activities.",
-                "iconURL": "https://raw.githubusercontent.com/Rayanslm/kargo-app/main/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-                "tintColor": "#2F80ED",
-                "category": "utilities",
-                "version": "$VERSION",
-                "versionDate": "2026-12-27T14:00:00+01:00",
-                "versionDescription": "Correctifs Dynamic Island et Apple Watch, présentation adaptée iPhone et iPad.",
-                "downloadURL": "https://github.com/Rayanslm/kargo-app/releases/download/latest/Kargo.ipa",
-                "size": $SIZE,
-                "buildVersion": "$BUILD"
-              }
-            ]
-          }
-          EOF
-          python3 -m json.tool source.json >/dev/null
-          echo "Verified $BUNDLE $VERSION ($BUILD), $SIZE bytes"
-          shasum -a 256 "$IPA"
+          unzip -q dist/Kargo.ipa -d extracted
+          PLIST=extracted/Payload/Kargo.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "3.0.235"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "235"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.rayanslm.kargo"
+          python3 - <<'PY'
+          import json, os
+          s = json.load(open("dist/source.json", encoding="utf-8"))
+          v = s["apps"][0]["versions"][0]
+          assert v["version"] == "3.0.235" and str(v["buildVersion"]) == "235"
+          assert v["size"] == os.path.getsize("dist/Kargo.ipa")
+          assert v["downloadURL"] == "https://github.com/Rayanslm/kargo-app/releases/download/latest/Kargo.ipa"
+          v["localizedDescription"] = "Kargo 3.0 : correction de l'app Apple Watch et de l'extension de partage."
+          json.dump(s, open("dist/source.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          PY
 
       - name: Publish IPA and SideStore manifest
         uses: softprops/action-gh-release@v2
@@ -76,7 +51,7 @@ jobs:
           name: Kargo latest
           files: |
             dist/Kargo.ipa
-            source.json
+            dist/source.json
           fail_on_unmatched_files: true
           overwrite_files: true
           make_latest: false
