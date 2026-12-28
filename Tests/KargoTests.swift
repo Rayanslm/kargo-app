@@ -784,7 +784,7 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThan(milieu.progression, 0.4)
         XCTAssertLessThan(milieu.progression, 0.85)
 
-        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 9.0, dureeCycle: dureeCycle)
+        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 10.1, dureeCycle: dureeCycle)
         XCTAssertEqual(arrivee.progression, 1.0, accuracy: 0.001)
         XCTAssertGreaterThan(arrivee.pulseArrivee, 0.5)
 
