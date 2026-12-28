@@ -69,6 +69,12 @@ enum KargoPalette {
 
     static let fondClair = fond
 
+    /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
+    static var accent: Color {
+        KargoAccent(rawValue: UserDefaults.standard.string(forKey: KargoAccent.key) ?? "cobalt")?.couleur
+            ?? bleuApple
+    }
+
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.105, green: 0.135, blue: 0.19, alpha: 1)
@@ -175,8 +181,8 @@ struct KargoGlassBackground: View {
             if !reduceTransparency {
                 RadialGradient(
                     colors: [
-                        KargoPalette.cyan.opacity(scheme == .dark ? 0.17 : 0.105),
-                        KargoPalette.cyan.opacity(0)
+                        KargoPalette.accent.opacity(scheme == .dark ? 0.14 : 0.075),
+                        KargoPalette.accent.opacity(0)
                     ],
                     center: .topTrailing,
                     startRadius: 18,
@@ -186,8 +192,8 @@ struct KargoGlassBackground: View {
 
                 RadialGradient(
                     colors: [
-                        KargoPalette.indigo.opacity(scheme == .dark ? 0.13 : 0.075),
-                        KargoPalette.indigo.opacity(0)
+                        KargoPalette.accent.opacity(scheme == .dark ? 0.10 : 0.055),
+                        KargoPalette.accent.opacity(0)
                     ],
                     center: .bottomLeading,
                     startRadius: 12,
@@ -197,8 +203,8 @@ struct KargoGlassBackground: View {
 
                 LinearGradient(
                     colors: scheme == .dark
-                        ? [Color.white.opacity(0.035), Color.clear, KargoPalette.cyan.opacity(0.025)]
-                        : [Color.white.opacity(0.72), Color.clear, KargoPalette.cyan.opacity(0.035)],
+                        ? [Color.white.opacity(0.035), Color.clear, KargoPalette.accent.opacity(0.018)]
+                        : [Color.white.opacity(0.72), Color.clear, KargoPalette.accent.opacity(0.025)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

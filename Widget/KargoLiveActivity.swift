@@ -98,8 +98,6 @@ struct KargoLiveActivity: Widget {
             let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
             let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
-            let carteIle = KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichierDynamicIsland)
-                ?? KargoLiveActivityMapStore.chargerImage(nomFichier: s.carteFichier)
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -155,11 +153,26 @@ struct KargoLiveActivity: Widget {
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 7) {
-                        KargoIslandCarte(state: s, image: carteIle, accent: accent)
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "shippingbox")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.72))
+                            Text(s.statutLibelle)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.82))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            if !s.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(s.etaTexte)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+                        }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 5)
                 }
             } compactLeading: {
                 KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
@@ -183,65 +196,6 @@ struct KargoLiveActivity: Widget {
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
-    }
-}
-
-// MARK: - Carte de la Dynamic Island étendue
-
-/// Hauteur volontairement fixe : la présentation étendue est rognée au-delà de 160 pt.
-private struct KargoIslandCarte: View {
-    let state: KargoActivityAttributes.ContentState
-    let image: UIImage?
-    let accent: Color
-
-    private var lieu: String {
-        let l = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return l.isEmpty ? state.statutLibelle : l
-    }
-
-    private var eta: String { state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var legende: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "mappin.and.ellipse")
-                .foregroundStyle(accent)
-            Text(lieu)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 4)
-            if !eta.isEmpty {
-                Text(eta)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
-        }
-        .font(.system(size: 11, weight: .semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-    }
-
-    var body: some View {
-        if let image {
-            Color.clear
-                .frame(maxWidth: .infinity)
-                .frame(height: 68)
-                .overlay {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                }
-                .overlay(alignment: .bottom) {
-                    legende.background(
-                        LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                    )
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        } else {
-            // Aucune carte disponible (pas de position connue) : texte seul, sans image factice.
-            legende
-        }
     }
 }
 

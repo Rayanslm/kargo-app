@@ -251,10 +251,22 @@ final class KargoLocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     static func ouvrirDansPlans(coord: CLLocationCoordinate2D, nom: String, mode: ModeTrajet) {
+        // Ne jamais transmettre à Plans une coordonnée absente, infinie ou hors plage.
+        guard coord.latitude.isFinite,
+              coord.longitude.isFinite,
+              (-90.0...90.0).contains(coord.latitude),
+              (-180.0...180.0).contains(coord.longitude) else { return }
+
         KargoHaptics.impact(.light)
-        let item = MKMapItem(location: CLLocation(latitude: coord.latitude, longitude: coord.longitude), address: nil)
-        item.name = nom
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.launchOption])
+        let placemark = MKPlacemark(coordinate: coord)
+        let destination = MKMapItem(placemark: placemark)
+        let nomNettoye = nom.trimmingCharacters(in: .whitespacesAndNewlines)
+        destination.name = nomNettoye.isEmpty ? "Emplacement du colis" : nomNettoye
+        destination.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: mode.launchOption,
+            MKLaunchOptionsMapTypeKey: MKMapType.standard.rawValue,
+            MKLaunchOptionsShowsTrafficKey: false
+        ])
     }
 
     // MARK: - CLLocationManagerDelegate
