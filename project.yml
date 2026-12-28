@@ -170,15 +170,18 @@ targets:
     type: app-extension
     platform: watchOS
     sources:
-      - Watch
+      - path: Watch
+        excludes: ["Info.plist"]
       - Shared/KargoWatchPayload.swift
     info:
+      path: Config/KargoWatchExtension-Info.plist
       properties:
         CFBundleDisplayName: Kargo
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        WKAppBundleIdentifier: com.rayanslm.kargo.watchkitapp
         NSExtension:
+          NSExtensionAttributes:
+            WKAppBundleIdentifier: com.rayanslm.kargo.watchkitapp
           NSExtensionPointIdentifier: com.apple.watchkit
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ExtensionDelegate
     settings:
@@ -187,7 +190,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.watchkitapp.watchkitextension
         WATCHOS_DEPLOYMENT_TARGET: "11.0"
         TARGETED_DEVICE_FAMILY: "4"
-        GENERATE_INFOPLIST_FILE: "YES"
+        GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
 
