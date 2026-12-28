@@ -112,8 +112,8 @@ workflows:
       - name: Compiler Kargo Release
         script: |
           set -euo pipefail
-          KARGO_VERSION="$(sed -n 's/^[[:space:]]*MARKETING_VERSION: "\\(.*\\)"/\\1/p' project.yml | head -n 1)"
-          KARGO_BUILD_NUMBER="$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION: "\\?\\([0-9][0-9]*\\)\\?"/\\1/p' project.yml | head -n 1)"
+          KARGO_VERSION="$(awk -F '"' '/MARKETING_VERSION:/ {print $2; exit}' project.yml)"
+          KARGO_BUILD_NUMBER="$(awk -F '"' '/CURRENT_PROJECT_VERSION:/ {print $2; exit}' project.yml)"
           if [[ -z "$KARGO_VERSION" || -z "$KARGO_BUILD_NUMBER" ]]; then
             echo "Impossible de lire la version dans project.yml"
             exit 1
