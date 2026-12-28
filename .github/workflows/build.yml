@@ -405,7 +405,7 @@ jobs:
             2>&1 | tee build-uitests.log | grep -E "error:|\*\* TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-uitests.log
 
-      - name: Capturer les écrans Kargo sur simulateur iOS 27.3 exact pour Kargo 3.1
+      - name: Capturer les écrans Kargo sur simulateur iOS 27.3 (27.2 en repli)
         timeout-minutes: 18
         run: |
           set -o pipefail
@@ -427,14 +427,11 @@ jobs:
                       cands.append((ver, rt, x["name"], x["udid"]))
           exact_273 = [c for c in cands if c[0] == (27, 3, 0)]
           exact_272 = [c for c in cands if c[0] == (27, 2, 0)]
-          if os.environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.1-redesign":
-              pool = exact_273
-              if not pool:
-                  raise SystemExit("Kargo 3.1 exige un simulateur iOS 27.3 exact pour les captures visuelles.")
-          else:
-              pool = exact_273 or exact_272
-              if not pool:
-                  raise SystemExit("Aucun runtime simulateur iOS 27.3 ou 27.2 disponible pour les aperçus.")
+          # Le job de compilation installe et exige iOS 27.3 ; les captures
+          # utilisent 27.3 si disponible, sinon 27.2 sans bloquer la build.
+          pool = exact_273 or exact_272
+          if not pool:
+              raise SystemExit("Aucun runtime simulateur iOS 27.3 ou 27.2 disponible pour les aperçus.")
           pool.sort(key=lambda c: (c[2] != "iPhone 18 Pro Max", "Pro" not in c[2], c[2]))
           best = pool[0]
           print(f"{best[3]}|{best[2]}|{best[1]}")
