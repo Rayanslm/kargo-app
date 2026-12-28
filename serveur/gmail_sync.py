@@ -1026,6 +1026,9 @@ def should_scan_email_headers(sender: str, subject: str) -> bool:
     """Pré-filtre IMAP sur les en-têtes : ne suffit jamais seul à importer un colis."""
     if is_excluded_delivery(sender, subject):
         return False
+    # Les bulletins d'horaires des bureaux La Poste ne sont pas des notifications colis.
+    if "laposte.fr" in sender.lower() and NON_PARCEL_CONTEXT_RX.search(subject):
+        return False
     is_merchant = _matches_merchant_domain(f"{sender} {subject}") is not None
     is_shipping = bool(SUBJECT_SHIPPING_WORDS.search(subject))
     return is_merchant or is_shipping
