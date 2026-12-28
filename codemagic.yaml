@@ -10,14 +10,8 @@ workflows:
       vars:
         REPO_SLUG: "Rayanslm/kargo-app"
         RELEASE_TAG: "latest"
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: feat/kargo-3.1-redesign
-          include: true
-          source: true
-      cancel_previous_builds: false
+    # Déclenchement automatique désactivé : GitHub Actions est le pipeline de référence.
+    # Les exécutions Codemagic restent possibles manuellement, sans publication concurrente.
     scripts:
       - name: Vérifier Xcode, installer XcodeGen et générer le projet
         script: |
