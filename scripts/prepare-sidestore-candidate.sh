@@ -21,7 +21,7 @@ if [ "${KARGO_REQUIRE_WATCH:-0}" = "1" ]; then
   watch_bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$watch/Info.plist")
   watch_companion=$(/usr/libexec/PlistBuddy -c 'Print WKCompanionAppBundleIdentifier' "$watch/Info.plist")
   [ "$watch_bundle" = "com.rayanslm.kargo.watchkitapp" ] || { echo "Bundle ID Watch incorrect : $watch_bundle" >&2; exit 1; }
-  [ "$watch_companion" = "com.rayanslm.kargo" ] || { echo "Bundle compagnon Watch incorrect : $watch_companion" >&2; exit 1; }
+  [ "$watch_companion" = "com.rayanslm.kargo.D9U8KQLD9B" ] || { echo "Bundle compagnon Watch incorrect : $watch_companion" >&2; exit 1; }
 fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/kargo-entitlements.XXXXXX")
