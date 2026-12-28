@@ -433,6 +433,8 @@ workflows:
           test -d Payload/Kargo.app/Watch/KargoWatch.app
           test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
           KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          # SideStore ne réécrit pas l'identifiant compagnon de l'app Watch.
+          rm -rf Payload/Kargo.app/Watch
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           PLIST_VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)"

@@ -259,6 +259,8 @@ jobs:
           else
             bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           fi
+          # SideStore ne réécrit pas l'identifiant compagnon de l'app Watch.
+          rm -rf Payload/Kargo.app/Watch
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
           ls -lh Kargo.ipa
