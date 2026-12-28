@@ -31,6 +31,11 @@ struct CarteColisView: View {
     @Namespace private var carteScope
     @Namespace private var selectionCarteScope
 
+    init(selectionInitiale: UUID? = nil) {
+        _selectionId = State(initialValue: selectionInitiale)
+        _selectionCarteId = State(initialValue: selectionInitiale)
+    }
+
     private var geolocalises: [Colis] {
         store.colisActifs.filter { colis in
             if colis.estDisponibleRetrait { return colis.coordonneePointRelais != nil || colis.coordonneeActuelle != nil }
@@ -228,11 +233,14 @@ struct CarteColisView: View {
             }
             .onAppear {
                 locationManager.rafraichirSiAutorise()
-                if estCaptureCarteCI, selectionId == nil, let premier = geolocalises.first {
+                if let id = selectionId, let colis = geolocalises.first(where: { $0.id == id }) {
+                    selectionCarteId = id
+                    centrerTrajet(colis)
+                } else if estCaptureCarteCI, let premier = geolocalises.first {
                     selectionId = premier.id
                     selectionCarteId = premier.id
                     centrerTrajet(premier)
-                } else if !geolocalises.isEmpty && selectionId == nil {
+                } else if !geolocalises.isEmpty {
                     ajusterTout()
                 }
             }
