@@ -310,6 +310,11 @@ struct ColisListView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
+                        if !rechercheActive && !store.colisActifs.isEmpty {
+                            PredictionAccueilBanner()
+                                .padding(.bottom, 2)
+                        }
+
                         bannieresPrioritaires(estSplit: estSplit)
 
                         if liste.isEmpty {
