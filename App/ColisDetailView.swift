@@ -1463,7 +1463,7 @@ struct ColisDetailView: View {
                 HStack(alignment: .top, spacing: 11) {
                     Image(systemName: formalite.symbole)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(evenement == nil ? .tertiary : KargoPalette.accent)
+                        .foregroundStyle(evenement == nil ? Color.secondary.opacity(0.55) : KargoPalette.accent)
                         .frame(width: 34, height: 34)
                         .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
