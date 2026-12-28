@@ -303,7 +303,11 @@ NON_PARCEL_CONTEXT_RX = re.compile(
     r"banque\s+postale|digiposte|coffre[- ]fort|"
     r"code\s+de\s+(?:v[eé]rification|s[eé]curit[eé])|mot\s+de\s+passe|"
     r"double\s+authentification|connexion\s+inhabituelle|s[eé]curit[eé]\s+de\s+votre\s+compte|"
-    r"adapte\s+ses\s+horaires|horaires\s+d['’]ouverture|factures?\s+d['’][eé]nergie"
+    r"adapte\s+ses\s+horaires|horaires\s+d['’]ouverture|"
+    r"bureau\s+de\s+poste.{0,100}(?:horaire|ouverture|fermeture)|"
+    r"(?:changement|modification|nouveaux?|nouvelles?|mise\s+[àa]\s+jour).{0,35}horaires|"
+    r"horaires.{0,35}(?:modifi|chang|adapt|exceptionnel)|"
+    r"(?:fermeture|ouverture)\s+exceptionnelle|factures?\s+d['’][eé]nergie"
     r")",
     re.IGNORECASE,
 )

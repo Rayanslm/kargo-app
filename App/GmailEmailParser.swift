@@ -82,6 +82,15 @@ enum GmailEmailParser {
         options: [.caseInsensitive]
     )
 
+    private static let laposteScheduleNoticeRx = try? NSRegularExpression(
+        pattern: #"(?:bureau\s+de\s+poste|agence\s+postale).{0,100}(?:horaire|ouverture|fermeture)|(?:changement|modification|nouveaux?|nouvelles?|mise\s+[àa]\s+jour).{0,35}horaires|horaires.{0,35}(?:modifi|chang|adapt|exceptionnel)|(?:fermeture|ouverture)\s+exceptionnelle|horaires\s+(?:de|du|d['’])\s*(?:votre\s*)?(?:bureau|agence)"#,
+        options: [.caseInsensitive]
+    )
+    private static let explicitParcelSubjectRx = try? NSRegularExpression(
+        pattern: #"(?:colis|colissimo|chronopost|mondial\s*relay|parcel|package|shipment)"#,
+        options: [.caseInsensitive]
+    )
+
     // MARK: - Règles d'extraction numéros de suivi
 
     private static let extractionRules: [ExtractionRule] = {
@@ -268,6 +277,17 @@ enum GmailEmailParser {
         return rx.firstMatch(in: hay, range: range) != nil
     }
 
+    private static func estAlerteHoraireLaPoste(sender: String, subject: String, body: String) -> Bool {
+        let senderLower = sender.lowercased()
+        guard senderLower.contains("laposte.fr") || senderLower.contains("la poste") else { return false }
+        let subjectRange = NSRange(subject.startIndex..., in: subject)
+        let subjectIsParcel = explicitParcelSubjectRx?.firstMatch(in: subject, range: subjectRange) != nil
+        guard !subjectIsParcel else { return false }
+        let haystack = "\(subject)\n\(body)"
+        let range = NSRange(haystack.startIndex..., in: haystack)
+        return laposteScheduleNoticeRx?.firstMatch(in: haystack, range: range) != nil
+    }
+
     static func estCandidatTransport(sender: String, subject: String) -> Bool {
         if estLivraisonExclue(sender: sender, subject: subject) { return false }
         if matchMerchantDomain("\(sender) \(subject)") != nil { return true }
@@ -452,6 +472,9 @@ enum GmailEmailParser {
             .prefix(20_000))
         let haystack = "\(subject)\n\(combinedBody)"
         let hayLower = haystack.lowercased()
+        if estAlerteHoraireLaPoste(sender: sender, subject: subject, body: combinedBody) {
+            return []
+        }
         let isShipping = permissiveForPaste || matchesShippingWords(subject)
         let hasShippingContext = isShipping || matchesShippingWords(hayLower)
 

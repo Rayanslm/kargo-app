@@ -176,7 +176,7 @@ struct CarteColisView: View {
                     }
                 }
             }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+            .mapStyle(.standard(elevation: .realistic))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas

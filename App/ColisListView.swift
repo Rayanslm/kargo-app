@@ -620,6 +620,7 @@ struct ColisListView: View {
                         .scrollTargetLayout()
                     }
                     .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
                     .scrollTargetBehavior(.paging)
                     .scrollPosition(id: $heroSelectedId)
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)

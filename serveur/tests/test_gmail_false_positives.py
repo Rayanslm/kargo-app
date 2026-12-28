@@ -82,6 +82,18 @@ class TestGmailFalsePositivesRejected(unittest.TestCase):
         res = gs.extract_parcels_from_email(subject, sender, body, links, FIXED_DT)
         self.assertEqual(res, [])
 
+    def test_laposte_schedule_change_notice_rejected(self):
+        subject = "Changement des horaires de votre bureau de poste de Givet"
+        sender = '"La Poste" <notifications@laposte.fr>'
+        body = (
+            "Les horaires de votre bureau sont modifiés à partir de lundi. "
+            "Ouverture de 9h à 12h et de 14h à 17h. "
+            "Identifiant établissement : 6A12345678901."
+        )
+        links = ["https://www.laposte.fr/bureaux-de-poste/givet?code=6A12345678901"]
+        self.assertFalse(gs.should_scan_email_headers(sender, subject))
+        self.assertEqual(gs.extract_parcels_from_email(subject, sender, body, links, FIXED_DT), [])
+
     def test_banque_postale_banking_email_rejected(self):
         subject = "Votre relevé bancaire mensuel est disponible"
         sender = '"La Banque Postale" <nepasrepondre@labanquepostale.fr>'
