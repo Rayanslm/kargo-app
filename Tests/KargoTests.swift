@@ -1171,6 +1171,7 @@ final class KargoTests: XCTestCase {
         XCTAssertLessThanOrEqual(compact.count, 7, "Le texte compact Dynamic Island ne doit jamais déborder")
     }
 
+    @MainActor
     func testDetectionExtensionWidgetNeConfondPasAvecShareExtension() {
         let share = URL(fileURLWithPath: "/tmp/KargoShareExtension.appex")
         let widget = URL(fileURLWithPath: "/tmp/KargoWidget.appex")
