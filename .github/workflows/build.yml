@@ -254,8 +254,7 @@ jobs:
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             test -d Payload/Kargo.app/Watch/KargoWatch.app
-            test -d Payload/Kargo.app/Watch/KargoWatch.app/PlugIns/KargoWatchExtension.appex
-            test -x Payload/Kargo.app/Watch/KargoWatch.app/PlugIns/KargoWatchExtension.appex/KargoWatchExtension
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
             KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           else
             bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
