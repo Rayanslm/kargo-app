@@ -218,30 +218,31 @@ private struct KargoWatchParcelView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 9) {
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(color)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(parcel.carrier)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text(parcel.statusLabel)
-                            .font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "shippingbox.fill")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(color)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(parcel.carrier)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(color)
                     }
+                    Text(parcel.name)
+                        .font(.title3.weight(.bold))
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(parcel.statusLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(color)
+                        .lineLimit(2)
+                    ProgressView(value: progress).tint(color)
                 }
-
-                Text(parcel.name)
-                    .font(.title3.weight(.bold))
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                ProgressView(value: progress)
-                    .tint(color)
-                    .scaleEffect(x: 1, y: 1.25, anchor: .center)
+                .padding(12)
+                .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                 if !parcel.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Label {
@@ -271,8 +272,8 @@ private struct KargoWatchParcelView: View {
                     .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 10)
         }
         .navigationTitle("Suivi")
         .navigationBarTitleDisplayMode(.inline)
