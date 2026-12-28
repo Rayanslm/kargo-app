@@ -9,8 +9,8 @@ enum KargoPalette {
     // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
     static let fond = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1)
-            : UIColor(red: 0.96, green: 0.96, blue: 0.97, alpha: 1)
+            ? UIColor(red: 0.055, green: 0.075, blue: 0.115, alpha: 1)
+            : UIColor(red: 0.955, green: 0.968, blue: 0.985, alpha: 1)
     })
 
     static let encre = Color(uiColor: UIColor { t in
@@ -21,7 +21,7 @@ enum KargoPalette {
 
     static let encreInverse = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1)
+            ? UIColor(red: 0.075, green: 0.095, blue: 0.135, alpha: 1)
             : UIColor(red: 0.99, green: 0.99, blue: 1.00, alpha: 1)
     })
 
@@ -71,14 +71,14 @@ enum KargoPalette {
 
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1)
-            : UIColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 1)
+            ? UIColor(red: 0.105, green: 0.135, blue: 0.19, alpha: 1)
+            : UIColor(red: 0.995, green: 0.998, blue: 1.00, alpha: 1)
     })
 
     static let surfaceSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.075)
-            : UIColor.black.withAlphaComponent(0.045)
+            ? UIColor.white.withAlphaComponent(0.085)
+            : UIColor.black.withAlphaComponent(0.035)
     })
 
     static let bordureSubtile = Color(uiColor: UIColor { t in
@@ -165,20 +165,47 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 
 struct KargoGlassBackground: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         ZStack {
-            KargoPalette.fond.ignoresSafeArea()
+            KargoPalette.fond
+                .ignoresSafeArea()
 
-            LinearGradient(
-                colors: scheme == .dark
-                    ? [Color.white.opacity(0.025), Color.clear]
-                    : [Color.black.opacity(0.015), Color.clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            if !reduceTransparency {
+                RadialGradient(
+                    colors: [
+                        KargoPalette.cyan.opacity(scheme == .dark ? 0.17 : 0.105),
+                        KargoPalette.cyan.opacity(0)
+                    ],
+                    center: .topTrailing,
+                    startRadius: 18,
+                    endRadius: 520
+                )
+                .ignoresSafeArea()
+
+                RadialGradient(
+                    colors: [
+                        KargoPalette.indigo.opacity(scheme == .dark ? 0.13 : 0.075),
+                        KargoPalette.indigo.opacity(0)
+                    ],
+                    center: .bottomLeading,
+                    startRadius: 12,
+                    endRadius: 440
+                )
+                .ignoresSafeArea()
+
+                LinearGradient(
+                    colors: scheme == .dark
+                        ? [Color.white.opacity(0.035), Color.clear, KargoPalette.cyan.opacity(0.025)]
+                        : [Color.white.opacity(0.72), Color.clear, KargoPalette.cyan.opacity(0.035)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+            }
         }
+        .accessibilityHidden(true)
     }
 }
 
