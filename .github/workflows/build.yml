@@ -19,7 +19,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}
+  # Une seule compilation iOS à la fois, toutes branches confondues : la dernière demande remplace les anciennes.
+  group: kargo-ios-build
   cancel-in-progress: true
 
 jobs:
