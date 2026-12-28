@@ -377,7 +377,8 @@ jobs:
   publish:
     name: Publier sur SideStore après validation complète
     needs: [build]
-    if: github.ref == 'refs/heads/feat/kargo-3.1-redesign'
+    # La publication automatique est faite par Codemagic ; ici uniquement à la demande (secours).
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/kargo-3.1-redesign'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

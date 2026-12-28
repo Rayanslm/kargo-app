@@ -4,6 +4,14 @@ import CoreLocation
 @testable import Kargo
 
 final class KargoTests: XCTestCase {
+    /// Un envoi Apple Watch antérieur, sans coordonnées de relais, doit rester lisible.
+    func testPayloadWatchSansCoordonneesResteDecodable() throws {
+        let ancien = #"{"id":"1","name":"Colis","carrier":"Colissimo","status":"in_transit","statusLabel":"En transit","progress":0.5,"location":"Reims","eta":""}"#
+        let colis = try JSONDecoder().decode(KargoWatchParcel.self, from: Data(ancien.utf8))
+        XCTAssertNil(colis.relayLatitude)
+        XCTAssertNil(colis.relayLongitude)
+    }
+
 
 
     // MARK: - Présentation cartographique du trajet

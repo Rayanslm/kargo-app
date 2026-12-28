@@ -15,7 +15,6 @@ struct CarteColisView: View {
         return args[i + 1] == "carte"
     }
     private var largeurMaxCarte: CGFloat { estPaysageCompact ? 300 : (estIPad ? 330 : 368) }
-    private var hauteurMaxCarte: CGFloat? { estPaysageCompact ? 96 : (estIPad ? 124 : nil) }
 
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
@@ -114,13 +113,13 @@ struct CarteColisView: View {
                                             .blur(radius: 1.5)
                                     }
                                     Circle()
-                                        .fill(c.statutEffectif.couleur)
+                                        .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
                                 }
                                 .overlay(alignment: .topTrailing) {
                                     if cluster.count > 1 {
@@ -176,7 +175,7 @@ struct CarteColisView: View {
                     }
                 }
             }
-            .mapStyle(.standard(elevation: .realistic))
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas
@@ -324,7 +323,6 @@ struct CarteColisView: View {
                                 .containerRelativeFrame(.horizontal) { length, _ in
                                     min(max(length - 32, 260), largeurMaxCarte)
                                 }
-                                .frame(maxHeight: selectionId == c.id ? nil : hauteurMaxCarte, alignment: .top)
                                 .id(c.id)
                         }
                     }
@@ -512,7 +510,7 @@ struct CarteColisView: View {
                 }
             }
 
-            if estActif && !estPaysageCompact && !estIPad {
+            if !estPaysageCompact && !estIPad {
                 HStack(spacing: 8) {
                     Button {
                         centrerPrecisement(c)
@@ -561,10 +559,6 @@ struct CarteColisView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .transition(.asymmetric(
-                    insertion: .move(edge: .bottom).combined(with: .opacity),
-                    removal: .opacity
-                ))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -588,7 +582,6 @@ struct CarteColisView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .shadow(color: .black.opacity(estActif ? 0.085 : 0.045), radius: estActif ? 11 : 7, y: estActif ? 4 : 2)
-        .scaleEffect(estActif ? 1.0 : 0.985)
         .contentShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .animation(KargoAnim.swipe(reduceMotion), value: estActif)
         .onTapGesture {

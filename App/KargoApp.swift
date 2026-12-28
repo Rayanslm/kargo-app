@@ -277,7 +277,7 @@ struct KargoApp: App {
                     case "import-email":
                         _ = store.traiterDeepLinkImportEmail(url, pressePapiers: UIPasteboard.general.string)
                     case "import-shared":
-                        let defaults = UserDefaults(suiteName: "group.com.rayanslm.kargo")
+                        let defaults = UserDefaults(suiteName: WidgetSnapshot.appGroupActif() ?? WidgetSnapshot.baseAppGroup)
                         let contenu = defaults?.string(forKey: "kargo_share_import_pending")
                         defaults?.removeObject(forKey: "kargo_share_import_pending")
                         if let contenu {

@@ -46,7 +46,9 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
                     statusLabel: $0.statutLibelle,
                     progress: min(1, max(0, $0.progression)),
                     location: $0.lieu,
-                    eta: $0.etaIA ?? $0.eta
+                    eta: $0.etaIA ?? $0.eta,
+                    relayLatitude: $0.relaisLatitude,
+                    relayLongitude: $0.relaisLongitude
                 )
             }
         )

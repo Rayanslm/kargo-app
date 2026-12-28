@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 import WatchConnectivity
 
@@ -243,6 +244,25 @@ private struct KargoWatchParcelView: View {
                 }
                 .padding(12)
                 .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                if let latitude = parcel.relayLatitude, let longitude = parcel.relayLongitude {
+                    let relais = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Map(initialPosition: .region(MKCoordinateRegion(
+                            center: relais,
+                            latitudinalMeters: 700,
+                            longitudinalMeters: 700
+                        )), interactionModes: []) {
+                            Marker("Relais", systemImage: "shippingbox.fill", coordinate: relais)
+                                .tint(color)
+                        }
+                        .frame(height: 100)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        Text("Point relais")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 if !parcel.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Label {

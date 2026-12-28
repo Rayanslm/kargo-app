@@ -47,7 +47,7 @@ final class ShareViewController: UIViewController {
                     self.terminer(avec: error?.localizedDescription ?? "Aucun contenu exploitable.")
                     return
                 }
-                let defaults = UserDefaults(suiteName: "group.com.rayanslm.kargo")
+                let defaults = UserDefaults(suiteName: Self.appGroup())
                 defaults?.set(raw, forKey: "kargo_share_import_pending")
                 guard let url = URL(string: "kargo://import-shared") else {
                     self.terminer(avec: "Impossible d’ouvrir Kargo.")
@@ -62,6 +62,21 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
+    }
+
+    /// SideStore ajoute le suffixe d'équipe au bundle et à l'App Group lors de la re-signature.
+    private static func appGroup() -> String {
+        let base = "group.com.rayanslm.kargo"
+        var bid = Bundle.main.bundleIdentifier ?? ""
+        bid = bid.replacingOccurrences(of: ".share", with: "")
+        let prefixe = "com.rayanslm.kargo."
+        if bid.hasPrefix(prefixe) {
+            let renomme = "\(base).\(bid.dropFirst(prefixe.count))"
+            if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: renomme) != nil {
+                return renomme
+            }
+        }
+        return base
     }
 
     private func terminer(avec message: String) {

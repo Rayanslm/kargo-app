@@ -50,6 +50,7 @@ struct ColisListView: View {
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
     @State private var heroSelectedId: UUID?
+    @State private var listeDefilee = false
     @State private var heroSelectionInitialisee = false
     @State private var liveManager = LiveActivityManager.shared
     @State private var afficherEtatServeur = false
@@ -301,7 +302,7 @@ struct ColisListView: View {
                     // Réserver la hauteur de la barre flottante + zone de statut.
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
-                        cartePrioritaireRetrait(estSplit: estSplit)
+                        heroCarteAppleTV(estSplit: estSplit)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
@@ -350,9 +351,15 @@ struct ColisListView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 22)
                 }
-                .padding(.top, 124)
+                // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
+                .padding(.top, rechercheActive ? 124 : 0)
             }
             .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top > 20
+            } action: { _, defile in
+                withAnimation(.easeOut(duration: 0.18)) { listeDefilee = defile }
+            }
             .kargoMargeBasTabBar()
             .refreshable {
                 KargoHaptics.impact(.light)
@@ -518,6 +525,7 @@ struct ColisListView: View {
                         .frame(height: 0.5)
                 }
                 .ignoresSafeArea(edges: .top)
+                .opacity(listeDefilee || rechercheActive || colisHero.isEmpty ? 1 : 0)
         }
     }
 
@@ -546,39 +554,6 @@ struct ColisListView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
-    }
-
-    // MARK: - Carte de retrait prioritaire
-
-    @ViewBuilder
-    private func cartePrioritaireRetrait(estSplit: Bool) -> some View {
-        if let retrait = store.colisActifs
-            .filter(\.estDisponibleRetrait)
-            .sorted(by: {
-                let a = $0.dateLimiteRetrait ?? .distantFuture
-                let b = $1.dateLimiteRetrait ?? .distantFuture
-                return a == b ? $0.derniereMaj > $1.derniereMaj : a < b
-            }).first {
-            VStack(alignment: .leading, spacing: 9) {
-                Label("À retirer", systemImage: "shippingbox.and.arrow.down.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(retrait.statutEffectif.couleur)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                Button {
-                    ouvrirColis(retrait.id, estSplit: estSplit)
-                } label: {
-                    carteColis(retrait, estSelectionne: estSplit && splitSelectionId == retrait.id)
-                        .padding(.horizontal, 1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Ouvrir le colis \(retrait.nom), disponible au point relais")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
-            .kargoContentCard(cornerRadius: KargoRayon.primaire)
-        }
     }
 
     // MARK: - Hero Carte MapKit plein écran façon Apple TV avec fondu dégradé
@@ -613,11 +588,6 @@ struct ColisListView: View {
                                 )
                                 .containerRelativeFrame(.horizontal)
                                 .frame(height: hauteurHero)
-                                .scrollTransition(.interactive, axis: .horizontal) { page, phase in
-                                    page
-                                        .scaleEffect(phase.isIdentity ? 1.0 : 0.94)
-                                        .opacity(phase.isIdentity ? 1.0 : 0.72)
-                                }
                                 .id(c.id)
                                 .accessibilityIdentifier("hero-card-\(idx)")
                             }

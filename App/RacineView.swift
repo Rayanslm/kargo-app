@@ -52,7 +52,7 @@ struct RacineView: View {
         }
         .tint(KargoPalette.bleuApple)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
                 let (icone, couleur) = iconeBandeau(bandeau)
                 HStack(spacing: 8) {
@@ -71,8 +71,8 @@ struct RacineView: View {
                 .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
                 .padding(.horizontal, 16)
                 // Ancré sous la zone sûre supérieure : aucun chevauchement avec la Tab Bar flottante Liquid Glass ni le clavier, quelle que soit la taille d'écran.
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                // Sous l'en-tête de l'accueil, sans le recouvrir ni décaler le contenu.
+                .padding(.top, 64)
                 .onTapGesture {
                     withAnimation(.snappy(duration: 0.24)) {
                         store.effacerBandeau()
