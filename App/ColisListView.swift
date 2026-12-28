@@ -367,8 +367,8 @@ struct ColisListView: View {
     // MARK: - Barre supérieure flottante (titre Kargo + actions circulaires sobres)
 
     private var barreSuperieureFlottante: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(spacing: 10) {
+        HStack(alignment: .center, spacing: sizeClass == .compact ? 6 : 10) {
+            HStack(spacing: sizeClass == .compact ? 7 : 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .fill(
@@ -383,32 +383,34 @@ struct ColisListView: View {
                         .foregroundStyle(.white)
                         .symbolRenderingMode(.hierarchical)
                 }
-                .frame(width: 44, height: 44)
+                .frame(width: sizeClass == .compact ? 36 : 44, height: sizeClass == .compact ? 36 : 44)
                 .shadow(color: KargoPalette.cyan.opacity(0.22), radius: 10, y: 4)
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Kargo")
-                        .font(.system(size: 29, weight: .bold, design: .rounded))
+                        .font(.system(size: sizeClass == .compact ? 25 : 29, weight: .bold, design: .rounded))
                         .foregroundStyle(KargoPalette.encre)
                         .tracking(-0.8)
                         .lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text("VOTRE SUIVI EN UN REGARD")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .tracking(0.65)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        pastilleServeur
+                    if sizeClass == .regular {
+                        HStack(spacing: 6) {
+                            Text("VOTRE SUIVI EN UN REGARD")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .tracking(0.65)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            pastilleServeur
+                        }
                     }
                 }
             }
 
             Spacer(minLength: 8)
 
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
+            GlassEffectContainer(spacing: sizeClass == .compact ? 4 : 8) {
+                HStack(spacing: sizeClass == .compact ? 4 : 8) {
                     if store.gmailConnecte {
                     Button {
                         Task { await lancerApercuGmail() }
@@ -422,7 +424,7 @@ struct ColisListView: View {
                             }
                         }
                         .foregroundStyle(gmailErreur == nil ? KargoPalette.encre : KargoPalette.ambre)
-                        .frame(width: 38, height: 38)
+                        .frame(width: sizeClass == .compact ? 30 : 38, height: sizeClass == .compact ? 30 : 38)
                         .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -499,9 +501,9 @@ struct ColisListView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
+        .padding(.horizontal, sizeClass == .compact ? 10 : 16)
+        .padding(.top, sizeClass == .compact ? 4 : 6)
+        .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .background {
             Rectangle()
                 .fill(.ultraThinMaterial)
