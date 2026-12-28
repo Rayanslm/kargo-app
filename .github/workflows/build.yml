@@ -197,9 +197,9 @@ jobs:
           import re
           from pathlib import Path
           log = Path("unit-tests.log").read_text(encoding="utf-8", errors="replace")
-          passed = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' passed", log)
-          failed = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' failed", log)
-          skipped = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' skipped", log)
+          passed = re.findall(r"Test Case '-\[KargoTests\.[^]]+\]' passed", log)
+          failed = re.findall(r"Test Case '-\[KargoTests\.[^]]+\]' failed", log)
+          skipped = re.findall(r"Test Case '-\[KargoTests\.[^]]+\]' skipped", log)
           if not passed or failed or skipped:
               raise SystemExit(f"Tests incomplets : {len(passed)} réussis, {len(failed)} échoués, {len(skipped)} ignorés.")
           print(f"Tests unitaires validés : {len(passed)} réussis, 0 échec, 0 ignoré.")
