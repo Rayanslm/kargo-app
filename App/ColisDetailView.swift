@@ -1434,53 +1434,85 @@ struct ColisDetailView: View {
 
     @ViewBuilder
     private func carteHistorique(_ c: Colis) -> some View {
-        let ordonnees = c.etapes.sorted(by: { $0.date > $1.date })
-        let visibles = historiqueComplet ? ordonnees : Array(ordonnees.prefix(4))
-        let groupes = grouperParJour(visibles)
+        let evenements = c.etapes.sorted(by: { $0.date > $1.date })
+        let formalites: [(titre: String, symbole: String, mots: [String])] = [
+            ("Commande et prise en charge", "shippingbox", ["commande", "étiquette", "etiquette", "pris en charge", "collected", "shipment information"]),
+            ("Acheminement international", "airplane", ["vol cargo", "international", "export", "départ du pays", "depart du pays", "arrived at departure"]),
+            ("Dédouanement", "doc.text.magnifyingglass", ["douane", "dédouan", "dedouan", "customs", "clearance", "import clearance"]),
+            ("Arrivée et centre de tri", "building.2", ["arrivé en france", "arrive en france", "arrivé dans le pays", "arrive dans le pays", "centre de tri", "hub", "plateforme", "agence de distribution"]),
+            ("Distribution et remise", "truck.box", ["en livraison", "out for delivery", "livreur", "disponible en point relais", "livré", "livre", "delivered", "ready for pickup"])
+        ]
 
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Historique")
-                    .font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Parcours & formalités").font(.headline)
+                    Text("Étapes confirmées par le suivi transporteur").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Text("\(c.etapes.count) étape(s)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text("\(c.etapes.count) événements").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
 
-            ForEach(groupes) { groupe in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(groupe.titre)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(KargoPalette.surfaceSubtile, in: .capsule)
-
-                    ForEach(groupe.items, id: \.etape.id) { item in
-                        ligneEtapeHistorique(
-                            item.etape,
-                            idx: item.indexGlobal,
-                            totalVisibles: visibles.count,
-                            estColisActif: c.statutEffectif != .delivered
-                        )
+            ForEach(formalites, id: \.titre) { formalite in
+                let evenement = evenements.first(where: { ev in
+                    let texte = (ev.titre + " " + ev.detail).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased()
+                    return formalite.mots.contains(where: { mot in
+                        texte.contains(mot.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased())
+                    })
+                })
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: formalite.symbole)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(evenement == nil ? .tertiary : KargoPalette.accent)
+                        .frame(width: 34, height: 34)
+                        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(formalite.titre).font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 4)
+                            if let evenement {
+                                Text(evenement.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))
+                                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let evenement {
+                            Text(evenement.titre).font(.caption.weight(.medium)).foregroundStyle(.primary)
+                            if !evenement.detail.isEmpty && evenement.detail != evenement.titre {
+                                Text(evenement.detail).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !evenement.lieu.isEmpty {
+                                Label(evenement.lieu, systemImage: "mappin").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text(formalite.titre == "Dédouanement" ? "Aucune opération douanière signalée dans les événements reçus." : "Aucune mise à jour reçue pour cette étape.")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
                     }
                 }
+                .padding(.vertical, 3)
             }
 
-            if ordonnees.count > 4 {
-                Button {
-                    KargoHaptics.selection()
-                    withAnimation(KargoAnim.layout(reduceMotionDetail)) { historiqueComplet.toggle() }
-                } label: {
-                    Label(
-                        historiqueComplet ? "Réduire l'historique" : "Voir tout l'historique (\(ordonnees.count))",
-                        systemImage: historiqueComplet ? "chevron.up" : "chevron.down"
-                    )
-                    .font(.footnote.weight(.semibold))
+            DisclosureGroup(isExpanded: $historiqueComplet) {
+                VStack(alignment: .leading, spacing: 12) {
+                    let visibles = historiqueComplet ? evenements : Array(evenements.prefix(4))
+                    let groupes = grouperParJour(visibles)
+                    ForEach(groupes) { groupe in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(groupe.titre).font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .background(KargoPalette.surfaceSubtile, in: .capsule)
+                            ForEach(groupe.items, id: \.etape.id) { item in
+                                ligneEtapeHistorique(item.etape, idx: item.indexGlobal, totalVisibles: visibles.count, estColisActif: c.statutEffectif != .delivered)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.borderless)
+                .padding(.top, 10)
+            } label: {
+                Label(historiqueComplet ? "Masquer l’historique détaillé" : "Afficher l’historique détaillé", systemImage: "clock.arrow.circlepath")
+                    .font(.footnote.weight(.semibold))
             }
+            .tint(KargoPalette.accent)
         }
         .padding(18)
         .kargoContentCard(cornerRadius: KargoRayon.primaire)
