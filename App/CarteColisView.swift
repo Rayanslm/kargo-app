@@ -24,6 +24,7 @@ struct CarteColisView: View {
     )
     @State private var selectionId: UUID?
     @State private var selectionCarteId: UUID?
+    @AppStorage("kargo_map_selected_parcel_id") private var mapSelectionKey = ""
     @State private var mapSelectionTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
     @State private var afficherTournee = false
@@ -36,16 +37,22 @@ struct CarteColisView: View {
         _selectionCarteId = State(initialValue: selectionInitiale)
     }
 
-    private var geolocalises: [Colis] {
-        store.colisActifs.filter { colis in
-            if colis.estDisponibleRetrait { return colis.coordonneePointRelais != nil || colis.coordonneeActuelle != nil }
-            if colis.coordonneeActuelle != nil { return true }
+    private func coordonneeCarte(for colis: Colis) -> CLLocationCoordinate2D? {
+        let gpsRecent: CLLocationCoordinate2D? = {
             guard let suivi = colis.suiviLivreur,
-                  suivi.coordonnee != nil,
-                  let date = suivi.dernierePositionDate else { return false }
+                  let coord = suivi.coordonnee,
+                  let date = suivi.dernierePositionDate else { return nil }
             let age = Date().timeIntervalSince(date)
-            return age >= 0 && age <= 20 * 60
-        }
+            return age >= 0 && age <= 20 * 60 ? coord : nil
+        }()
+        let dernierScan = colis.etapes.sorted { $0.date > $1.date }
+            .first(where: { $0.coordonnee != nil })?.coordonnee
+        if colis.estDisponibleRetrait, let relais = colis.coordonneePointRelais { return relais }
+        return gpsRecent ?? colis.coordonneeActuelle ?? dernierScan ?? colis.coordonneePointRelais
+    }
+
+    private var geolocalises: [Colis] {
+        store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
 
     private var colisSelectionne: Colis? {
@@ -93,13 +100,13 @@ struct CarteColisView: View {
                     }
 
                     let cluster = geolocalises.filter { autre in
-                        guard let coordCourante = c.coordonneeActuelle,
-                              let autreCoord = autre.coordonneeActuelle else { return false }
+                        guard let coordCourante = coordonneeCarte(for: c),
+                              let autreCoord = coordonneeCarte(for: autre) else { return false }
                         let distance = CLLocation(latitude: coordCourante.latitude, longitude: coordCourante.longitude)
                             .distance(from: CLLocation(latitude: autreCoord.latitude, longitude: autreCoord.longitude))
                         return distance <= 85
                     }
-                    if let coord = c.coordonneeActuelle, cluster.first?.id == c.id {
+                    if let coord = coordonneeCarte(for: c), cluster.first?.id == c.id {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             Button {
@@ -231,9 +238,17 @@ struct CarteColisView: View {
             .onDisappear {
                 mapSelectionTask?.cancel()
             }
+            .onChange(of: mapSelectionKey) { _, raw in
+                guard let id = UUID(uuidString: raw), let colis = geolocalises.first(where: { $0.id == id }) else { return }
+                selectionId = id
+                selectionCarteId = id
+                centrerTrajet(colis)
+            }
             .onAppear {
                 locationManager.rafraichirSiAutorise()
-                if let id = selectionId, let colis = geolocalises.first(where: { $0.id == id }) {
+                if let id = UUID(uuidString: mapSelectionKey) ?? selectionId,
+                   let colis = geolocalises.first(where: { $0.id == id }) {
+                    selectionId = id
                     selectionCarteId = id
                     centrerTrajet(colis)
                 } else if estCaptureCarteCI, let premier = geolocalises.first {
@@ -378,7 +393,7 @@ struct CarteColisView: View {
         let gpsRecent = (dateGPS.map {
             Date().timeIntervalSince($0) >= 0 && Date().timeIntervalSince($0) <= 20 * 60
         } ?? false) ? c.suiviLivreur?.coordonnee : nil
-        guard let coord = gpsRecent ?? c.coordonneeActuelle else { return }
+        guard let coord = gpsRecent ?? coordonneeCarte(for: c) else { return }
         KargoHaptics.impact(.light)
         let spanValue: Double = (c.coordonneePointRelais != nil || c.statutEffectif == .outForDelivery) ? 0.008 : 0.08
         withAnimation(KargoAnim.camera(reduceMotion)) {
@@ -396,7 +411,7 @@ struct CarteColisView: View {
         } ?? false) ? c.suiviLivreur?.coordonnee : nil
         let dernierPointConfirme = c.etapes.sorted { $0.date > $1.date }
             .first(where: { $0.coordonnee != nil })?.coordonnee
-        guard let centre = gpsRecent ?? dernierPointConfirme ?? c.coordonneeActuelle else { return }
+        guard let centre = gpsRecent ?? c.coordonneeActuelle ?? dernierPointConfirme ?? c.coordonneePointRelais else { return }
 
         // Une destination éloignée ne doit jamais provoquer un dézoom à l'échelle nationale.
         var points = [centre]
@@ -610,7 +625,7 @@ struct CarteColisView: View {
     }
 
     private func ajusterTout() {
-        let coords = geolocalises.compactMap { $0.suiviLivreur?.coordonnee ?? $0.coordonneeActuelle }
+        let coords = geolocalises.compactMap { coordonneeCarte(for: $0) }
         guard !coords.isEmpty else { return }
         if coords.count == 1 {
             withAnimation(.snappy) {

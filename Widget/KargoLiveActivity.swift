@@ -102,77 +102,85 @@ struct KargoLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 7) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(neutre ? Color.white.opacity(0.14) : accent.opacity(0.22))
-                                .frame(width: 30, height: 30)
-                            Image(systemName: icone)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(neutre ? .white : accent)
-                        }
+                        Image(systemName: icone)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(neutre ? .white : accent)
+                            .frame(width: 27, height: 27)
+                            .background(neutre ? Color.white.opacity(0.13) : accent.opacity(0.20), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.nom)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.78)
+                                .minimumScaleFactor(0.62)
                                 .truncationMode(.tail)
                             Text(s.transporteurNom)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.78)
+                                .minimumScaleFactor(0.62)
                                 .truncationMode(.tail)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(1)
-                        Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 2)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(badge)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .background(fondBadge, in: .capsule)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                            .minimumScaleFactor(0.58)
                             .truncationMode(.tail)
-                            .fixedSize(horizontal: false, vertical: true)
                         Text("\(pct)%")
                             .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.66))
+                            .foregroundStyle(.white.opacity(0.68))
                     }
-                    .frame(maxWidth: 92, alignment: .trailing)
-                    .padding(.trailing, 2)
+                    .frame(maxWidth: 82, alignment: .trailing)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 9) {
+                    VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
                             Image(systemName: "shippingbox")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .foregroundStyle(.white.opacity(0.68))
                             Text(s.statutLibelle)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.82))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.90))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.68)
                             Spacer(minLength: 4)
                             if !s.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Text(s.etaTexte)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.62)
+                                    .frame(maxWidth: 112, alignment: .trailing)
+                            }
+                        }
+                        if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            HStack(spacing: 5) {
+                                Image(systemName: "mappin")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.62))
+                                Text(s.lieuActuel)
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.62)
+                                    .truncationMode(.tail)
                             }
                         }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
-                    .padding(.top, 5)
+                    .padding(.top, 4)
                 }
             } compactLeading: {
                 KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
@@ -192,6 +200,7 @@ struct KargoLiveActivity: Widget {
                 .tint(neutre ? Color.white : accent)
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
+            .keylineTint(Self.keyline(pour: s)).widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.

@@ -171,15 +171,12 @@ struct ColisDetailView: View {
                 }
 
                 // Historique puis preuves : ordre demandé pour la fiche.
-                carteHistorique(c)
+                carteCarteDetaillee(c)
                 cartePreuvesEtRetours(c)
 
                 // Les informations secondaires restent repliées par défaut.
                 DisclosureGroup(isExpanded: $detailsSecondairesOuverts) {
                     VStack(spacing: 16) {
-                        if let coord = (c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil) ?? c.coordonneeActuelle {
-                            carteMapKitEnTete(c, coord: coord)
-                        }
                         carteStatutBoardingPass(c)
                         if c.estActif && c.afficheSuiviLivreur && (c.suiviLivreur?.aInfosUtiles == true || c.statutEffectif == .outForDelivery) {
                             carteSuiviLivreurContenu(c)
@@ -209,6 +206,17 @@ struct ColisDetailView: View {
         .toolbarBackground(.bar, for: .navigationBar)
         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
         .navigationTitle(c.transporteur.nom)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                    NotificationCenter.default.post(name: .kargoReturnHome, object: nil)
+                } label: {
+                    Label("Accueil", systemImage: "chevron.left")
+                }
+                .accessibilityLabel("Retour à l’accueil")
+            }
+        }
         .refreshable {
             KargoHaptics.impact(.light)
             await store.rafraichir(colisId: c.id, force: true)
@@ -366,7 +374,12 @@ struct ColisDetailView: View {
     @ViewBuilder
     private func carteMapKitEnTete(_ c: Colis, coord: CLLocationCoordinate2D) -> some View {
         let route = c.itineraire
-        let coordLivreur = c.afficheSuiviLivreur ? c.suiviLivreur?.coordonnee : nil
+        let coordLivreur: CLLocationCoordinate2D? = {
+            guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
+                  let coord = suivi.coordonnee, let date = suivi.dernierePositionDate else { return nil }
+            let age = Date().timeIntervalSince(date)
+            return age >= 0 && age <= 20 * 60 ? coord : nil
+        }()
         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
 
         Map(position: $positionCarte, interactionModes: [.pan, .zoom]) {
@@ -387,7 +400,8 @@ struct ColisDetailView: View {
                     }
                 }
             }
-            if let colisCoord = c.coordonneeActuelle {
+            let colisCoord = coord
+            if true {
                 Annotation("", coordinate: colisCoord, anchor: .bottom) {
                     ZStack {
                         Circle()
@@ -1433,66 +1447,89 @@ struct ColisDetailView: View {
     }
 
     @ViewBuilder
-    private func carteHistorique(_ c: Colis) -> some View {
-        let evenements = c.etapes.sorted(by: { $0.date > $1.date })
-        let formalites: [(titre: String, symbole: String, mots: [String])] = [
-            ("Commande et prise en charge", "shippingbox", ["commande", "étiquette", "etiquette", "pris en charge", "collected", "shipment information"]),
-            ("Acheminement international", "airplane", ["vol cargo", "international", "export", "départ du pays", "depart du pays", "arrived at departure"]),
-            ("Dédouanement", "doc.text.magnifyingglass", ["douane", "dédouan", "dedouan", "customs", "clearance", "import clearance"]),
-            ("Arrivée et centre de tri", "building.2", ["arrivé en france", "arrive en france", "arrivé dans le pays", "arrive dans le pays", "centre de tri", "hub", "plateforme", "agence de distribution"]),
-            ("Distribution et remise", "truck.box", ["en livraison", "out for delivery", "livreur", "disponible en point relais", "livré", "livre", "delivered", "ready for pickup"])
-        ]
+    private func carteCarteDetaillee(_ c: Colis) -> some View {
+        let coordGPS: CLLocationCoordinate2D? = {
+            guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
+                  let coord = suivi.coordonnee, let date = suivi.dernierePositionDate else { return nil }
+            let age = Date().timeIntervalSince(date)
+            return age >= 0 && age <= 20 * 60 ? coord : nil
+        }()
+        let dernierEvenement = c.etapes.sorted { $0.date > $1.date }.first
+        let coordScan = c.etapes.sorted { $0.date > $1.date }
+            .first(where: { $0.coordonnee != nil })?.coordonnee
+        let coord = (c.estDisponibleRetrait ? c.coordonneePointRelais : nil)
+            ?? coordGPS ?? c.coordonneeActuelle ?? coordScan ?? c.coordonneePointRelais
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Parcours & formalités").font(.headline)
-                    Text("Étapes confirmées par le suivi transporteur").font(.caption).foregroundStyle(.secondary)
+                    Text("Carte détaillée").font(.headline)
+                    Text("Position et progression confirmées par le transporteur")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(c.etapes.count) événements").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                StatutBadge(statut: c.statutEffectif, compact: true)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
-            ForEach(formalites, id: \.titre) { formalite in
-                let evenement = evenements.first(where: { ev in
-                    let texte = (ev.titre + " " + ev.detail).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased()
-                    return formalite.mots.contains(where: { mot in
-                        texte.contains(mot.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased())
-                    })
-                })
-                HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: formalite.symbole)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(evenement == nil ? Color.secondary.opacity(0.55) : KargoPalette.accent)
-                        .frame(width: 34, height: 34)
-                        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if let coord {
+                carteMapKitEnTete(c, coord: coord)
+            } else {
+                VStack(spacing: 7) {
+                    Image(systemName: "map").font(.title2).foregroundStyle(.secondary)
+                    Text("Position non communiquée").font(.subheadline.weight(.semibold))
+                    Text("La carte apparaîtra dès qu’un événement du transporteur fournira une position exploitable.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .background(KargoPalette.surfaceSubtile, in: .rect(cornerRadius: KargoRayon.secondaire, style: .continuous))
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "location.fill").foregroundStyle(KargoPalette.encre)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Dernier lieu connu").font(.caption).foregroundStyle(.secondary)
+                    Text(c.lieuExactAffiche.isEmpty ? "Lieu non communiqué" : c.lieuExactAffiche)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if let dernierEvenement {
+                Divider()
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "clock").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(formalite.titre).font(.subheadline.weight(.semibold))
-                            Spacer(minLength: 4)
-                            if let evenement {
-                                Text(evenement.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.abbreviated)))
-                                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                        }
-                        if let evenement {
-                            Text(evenement.titre).font(.caption.weight(.medium)).foregroundStyle(.primary)
-                            if !evenement.detail.isEmpty && evenement.detail != evenement.titre {
-                                Text(evenement.detail).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            }
-                            if !evenement.lieu.isEmpty {
-                                Label(evenement.lieu, systemImage: "mappin").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Text(formalite.titre == "Dédouanement" ? "Aucune opération douanière signalée dans les événements reçus." : "Aucune mise à jour reçue pour cette étape.")
-                                .font(.caption2).foregroundStyle(.tertiary)
+                        Text("Dernière mise à jour").font(.caption).foregroundStyle(.secondary)
+                        Text(dernierEvenement.titre)
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(dernierEvenement.date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide).year().hour().minute()))
+                            .font(.caption2).foregroundStyle(.secondary)
+                        if !dernierEvenement.detail.isEmpty && dernierEvenement.detail != dernierEvenement.titre {
+                            Text(dernierEvenement.detail).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 3)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "shippingbox").foregroundStyle(.secondary)
+                Text(c.transporteur.nom).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Spacer()
+                if let eta = c.suiviLivreur?.creneau ?? c.etaTexte, !eta.isEmpty {
+                    Label(eta, systemImage: "clock")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                }
             }
 
             DisclosureGroup(isExpanded: $historiqueComplet) {
+                let evenements = c.etapes.sorted { $0.date > $1.date }
                 VStack(alignment: .leading, spacing: 12) {
                     let visibles = historiqueComplet ? evenements : Array(evenements.prefix(4))
                     let groupes = grouperParJour(visibles)
@@ -1509,10 +1546,10 @@ struct ColisDetailView: View {
                 }
                 .padding(.top, 10)
             } label: {
-                Label(historiqueComplet ? "Masquer l’historique détaillé" : "Afficher l’historique détaillé", systemImage: "clock.arrow.circlepath")
+                Label(historiqueComplet ? "Masquer l’historique" : "Voir l’historique complet", systemImage: "clock.arrow.circlepath")
                     .font(.footnote.weight(.semibold))
             }
-            .tint(KargoPalette.accent)
+            .tint(KargoPalette.encre)
         }
         .padding(18)
         .kargoContentCard(cornerRadius: KargoRayon.primaire)

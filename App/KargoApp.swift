@@ -6,6 +6,8 @@ import LocalAuthentication
 
 extension Notification.Name {
     static let kargoOpenParcel = Notification.Name("kargoOpenParcel")
+    static let kargoOpenMap = Notification.Name("kargoOpenMap")
+    static let kargoReturnHome = Notification.Name("kargoReturnHome")
 }
 
 enum KargoRuntime {
@@ -122,8 +124,9 @@ struct KargoApp: App {
     @UIApplicationDelegateAdaptor(KargoAppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @AppStorage("kargo_accent_migration_color_refresh_v1") private var accentMigration125 = false
+    @AppStorage("kargo_accent_migration_32") private var accentMigration32 = false
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
     @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
@@ -132,7 +135,7 @@ struct KargoApp: App {
     @State private var authentificationEnCours = false
 
     private var accent: KargoAccent {
-        KargoAccent(rawValue: accentRaw) ?? .ocean
+        KargoAccent(rawValue: accentRaw) ?? .monochrome
     }
 
     private var apparence: KargoApparence {
@@ -216,7 +219,7 @@ struct KargoApp: App {
             }
                 .fullScreenCover(isPresented: $afficherOnboarding) {
                     OnboardingView()
-                        .tint(KargoPalette.bleuApple)
+                        .tint(KargoPalette.encre)
                         .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {
@@ -228,6 +231,12 @@ struct KargoApp: App {
                             accentRaw = KargoAccent.ocean.rawValue
                         }
                         accentMigration125 = true
+                    }
+                    if !accentMigration32 {
+                        if accentRaw == KargoAccent.ocean.rawValue || accentRaw == KargoAccent.cobalt.rawValue {
+                            accentRaw = KargoAccent.monochrome.rawValue
+                        }
+                        accentMigration32 = true
                     }
                     if verrouillageFaceID { authentifierFaceID() }
                     KargoShortcutsProvider.updateAppShortcutParameters()

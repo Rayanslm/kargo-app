@@ -4,7 +4,7 @@ import UIKit
 struct RacineView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
+    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
@@ -14,7 +14,7 @@ struct RacineView: View {
         guard let acc = KargoAccent(rawValue: accentRaw) else { return KargoPalette.encre }
         switch acc {
         case .monochrome:
-            return KargoPalette.cyan
+            return KargoPalette.encre
         case .cobalt, .indigo, .emeraude, .ocean:
             return acc.couleur
         }
@@ -50,7 +50,7 @@ struct RacineView: View {
                     .tint(teinteContenu)
             }
         }
-        .tint(KargoPalette.bleuApple)
+        .tint(KargoPalette.encre)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
@@ -123,6 +123,14 @@ struct RacineView: View {
                     store.afficherBandeau("\(importedCount) colis importé(s) depuis l'e-mail.")
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .kargoOpenMap)) { note in
+            guard let id = note.object as? UUID else { onglet = 1; return }
+            UserDefaults.standard.set(id.uuidString, forKey: "kargo_map_selected_parcel_id")
+            withAnimation(.snappy(duration: 0.28)) { onglet = 1 }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .kargoReturnHome)) { _ in
+            withAnimation(.snappy(duration: 0.28)) { onglet = 0 }
         }
         .task { await appliquerOngletCapture() }
     }

@@ -71,8 +71,8 @@ enum KargoPalette {
 
     /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
     static var accent: Color {
-        KargoAccent(rawValue: UserDefaults.standard.string(forKey: KargoAccent.key) ?? "cobalt")?.couleur
-            ?? bleuApple
+        KargoAccent(rawValue: UserDefaults.standard.string(forKey: KargoAccent.key) ?? "monochrome")?.couleur
+            ?? encre
     }
 
     static let surfaceCalme = Color(uiColor: UIColor { t in

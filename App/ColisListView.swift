@@ -380,41 +380,21 @@ struct ColisListView: View {
 
     private var barreSuperieureFlottante: some View {
         HStack(alignment: .center, spacing: sizeClass == .compact ? 6 : 10) {
-            HStack(spacing: sizeClass == .compact ? 7 : 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [KargoPalette.cyan, KargoPalette.indigo],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .symbolRenderingMode(.hierarchical)
-                }
-                .frame(width: sizeClass == .compact ? 36 : 44, height: sizeClass == .compact ? 36 : 44)
-                .shadow(color: KargoPalette.cyan.opacity(0.22), radius: 10, y: 4)
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Kargo")
-                        .font(.system(size: sizeClass == .compact ? 25 : 29, weight: .bold, design: .rounded))
-                        .foregroundStyle(KargoPalette.encre)
-                        .tracking(-0.8)
-                        .lineLimit(1)
-                    if sizeClass == .regular {
-                        HStack(spacing: 6) {
-                            Text("VOTRE SUIVI EN UN REGARD")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .tracking(0.65)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            pastilleServeur
-                        }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Accueil")
+                    .font(.system(size: sizeClass == .compact ? 27 : 31, weight: .bold, design: .default))
+                    .foregroundStyle(KargoPalette.encre)
+                    .tracking(-0.75)
+                    .lineLimit(1)
+                if sizeClass == .regular {
+                    HStack(spacing: 6) {
+                        Text("VOTRE SUIVI EN UN REGARD")
+                            .font(.system(size: 9, weight: .semibold, design: .default))
+                            .tracking(0.55)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        pastilleServeur
                     }
                 }
             }
@@ -473,6 +453,7 @@ struct ColisListView: View {
                 } label: {
                     Image(systemName: afficherRecherche ? "xmark" : "magnifyingglass")
                         .font(.system(size: 15, weight: .medium))
+                        .contentTransition(.symbolEffect(.replace))
                         .foregroundStyle(KargoPalette.encre)
                         .frame(width: 38, height: 38)
                         .contentShape(.circle)
@@ -554,6 +535,7 @@ struct ColisListView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
     }
 
     // MARK: - Hero Carte MapKit plein écran façon Apple TV avec fondu dégradé
@@ -1980,13 +1962,15 @@ private struct KargoHeroMapPage: View {
             }
 
             // Tap sur la carte : ouvrir la carte détaillée centrée sur ce colis.
-            NavigationLink {
-                CarteColisView(selectionInitiale: colis.id)
+            Button {
+                KargoHaptics.selection()
+                UserDefaults.standard.set(colis.id.uuidString, forKey: "kargo_map_selected_parcel_id")
+                NotificationCenter.default.post(name: .kargoOpenMap, object: colis.id)
             } label: {
                 Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity).frame(height: hauteur * 0.48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Ouvrir la carte détaillée de \(colis.nom)")
+            .accessibilityLabel("Ouvrir la section Carte centrée sur \(colis.nom)")
             .frame(maxHeight: .infinity, alignment: .top)
             // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
             VStack {
