@@ -365,13 +365,41 @@ struct ColisListView: View {
 
     private var barreSuperieureFlottante: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Kargo")
-                    .font(.system(size: 30, weight: .bold, design: .default))
-                    .foregroundStyle(KargoPalette.encre)
-                    .tracking(-0.5)
-                    .lineLimit(1)
-                pastilleServeur
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [KargoPalette.cyan, KargoPalette.indigo],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .symbolRenderingMode(.hierarchical)
+                }
+                .frame(width: 44, height: 44)
+                .shadow(color: KargoPalette.cyan.opacity(0.22), radius: 10, y: 4)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Kargo")
+                        .font(.system(size: 29, weight: .bold, design: .rounded))
+                        .foregroundStyle(KargoPalette.encre)
+                        .tracking(-0.8)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text("VOTRE SUIVI EN UN REGARD")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tracking(0.65)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        pastilleServeur
+                    }
+                }
             }
 
             Spacer(minLength: 8)
@@ -1084,9 +1112,16 @@ struct ColisListView: View {
         }
         .padding(15)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(c.statutEffectif.couleur.opacity(0.88))
+                .frame(width: 3)
+                .padding(.vertical, 16)
+                .padding(.leading, 1)
+        }
         .overlay(
             RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .stroke(estSelectionne ? KargoPalette.encre : Color.clear, lineWidth: 1.5)
+                .stroke(estSelectionne ? KargoPalette.cyan.opacity(0.75) : KargoPalette.bordureSubtile, lineWidth: estSelectionne ? 1.5 : 0.7)
         )
     }
 
