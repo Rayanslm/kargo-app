@@ -51,6 +51,7 @@ struct ColisListView: View {
     @State private var splitSelectionId: UUID?
     @State private var heroSelectedId: UUID?
     @State private var listeDefilee = false
+    @State private var progressionDefilementHero: CGFloat = 0
     @State private var heroSelectionInitialisee = false
     @State private var liveManager = LiveActivityManager.shared
     @State private var afficherEtatServeur = false
@@ -297,12 +298,16 @@ struct ColisListView: View {
         ZStack(alignment: .top) {
             KargoGlassBackground()
 
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // Réserver la hauteur de la barre flottante + zone de statut.
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
+                            .opacity(1 - 0.18 * progressionDefilementHero)
+                            .scaleEffect(1 - 0.055 * progressionDefilementHero, anchor: .top)
+                            .offset(y: -10 * progressionDefilementHero)
+                            .animation(.interactiveSpring(response: 0.34, dampingFraction: 0.88), value: progressionDefilementHero)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
@@ -355,10 +360,15 @@ struct ColisListView: View {
                 .padding(.top, rechercheActive ? 124 : 0)
             }
             .ignoresSafeArea(edges: .top)
-            .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top > 20
-            } action: { _, defile in
-                withAnimation(.easeOut(duration: 0.18)) { listeDefilee = defile }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                min(max((geo.contentOffset.y + geo.contentInsets.top) / 190, 0), 1)
+            } action: { _, progression in
+                progressionDefilementHero = progression
+                let defile = progression > 0.10
+                if listeDefilee != defile {
+                    withAnimation(.easeOut(duration: 0.20)) { listeDefilee = defile }
+                }
             }
             .kargoMargeBasTabBar()
             .refreshable {
@@ -1516,16 +1526,16 @@ enum KargoHeroRouteGeometry {
 
         // Déplacement continu sur la route confirmée, puis courte pause à l'arrivée.
         // La majeure partie du cycle est consacrée au mouvement pour éviter l'effet de saut.
-        let tLineaire = min(max((u - 0.06) / 0.72, 0.0), 1.0)
+        let tLineaire = min(max((u - 0.045) / 0.82, 0.0), 1.0)
         let progression = smoothstep(0.0, 1.0, tLineaire)
 
         // Entrée douce, maintien du trajet complet, puis fondu avant le cycle suivant.
         let fonduEntree = smoothstep(0.0, 0.10, u)
-        let fonduSortie = 1.0 - smoothstep(0.90, 0.995, u)
+        let fonduSortie = 1.0 - smoothstep(0.94, 0.999, u)
         let opaciteGlobale = fonduEntree * fonduSortie
 
         // Respiration du marqueur d'arrivée pendant la pause finale.
-        let pulseArrivee = smoothstep(0.76, 0.84, u) * (1.0 - smoothstep(0.90, 0.98, u))
+        let pulseArrivee = smoothstep(0.86, 0.91, u) * (1.0 - smoothstep(0.95, 0.995, u))
 
         // Pour les colis n'ayant qu'un seul point GPS, onde concentrique lente et fondue
         let phaseHaloSeul = u
@@ -1781,7 +1791,7 @@ private struct KargoHeroMapPage: View {
                                 .frame(width: 34, height: 34)
                                 .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 2.2))
                                 .overlay {
-                                    Image(systemName: "shippingbox.fill")
+                                    Image(systemName: colis.symboleVehiculeCarte)
                                         .font(.system(size: 15, weight: .bold))
                                         .foregroundStyle(.white.opacity(opacitePointe))
                                         .rotationEffect(.radians(angleVoyageur))
@@ -1831,7 +1841,7 @@ private struct KargoHeroMapPage: View {
                             .frame(width: 36, height: 36)
                             .overlay(Circle().stroke(.white, lineWidth: 2.4))
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-                        Image(systemName: route.count < 2 ? "shippingbox.fill" : (estRelais ? "lock.open.fill" : colis.transporteur.symbole))
+                        Image(systemName: route.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte))
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white)
                             .rotationEffect(.degrees(route.count < 2 && animerParcours ? sin(etat.phaseHaloSeul * 2 * .pi) * 10 : 0))
@@ -1888,7 +1898,7 @@ private struct KargoHeroMapPage: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animerParcours)) { context in
                         let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                         let etat = animerParcours
-                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 8.4)
+                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 10.8)
                             : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
                         carteLiveHero(etat: etat, geom: geom)
                     }

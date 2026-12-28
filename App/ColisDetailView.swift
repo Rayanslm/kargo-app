@@ -411,7 +411,7 @@ struct ColisDetailView: View {
                             .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .frame(width: 32, height: 32)
                             .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.5))
-                        Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
+                        Image(systemName: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
                     }

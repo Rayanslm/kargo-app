@@ -1,5 +1,72 @@
 import CoreLocation
 import Foundation
+import SwiftUI
+
+/// Moyen de transport déduit uniquement des événements réellement reçus du transporteur.
+enum ModeTransportCarte {
+    case avion
+    case bateau
+    case voiture
+    case velo
+    case camion
+
+    var symbole: String {
+        switch self {
+        case .avion: return "airplane"
+        case .bateau: return "ferry.fill"
+        case .voiture: return "car.fill"
+        case .velo: return "bicycle"
+        case .camion: return "box.truck.fill"
+        }
+    }
+
+    var libelle: String {
+        switch self {
+        case .avion: return "Avion"
+        case .bateau: return "Bateau"
+        case .voiture: return "Voiture"
+        case .velo: return "Vélo"
+        case .camion: return "Camion"
+        }
+    }
+
+    static func detecter(dans texte: String) -> ModeTransportCarte? {
+        let t = texte.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+        let contient: ([String]) -> Bool = { mots in mots.contains { t.contains($0) } }
+
+        if contient(["avion", "par avion", "aeroport", "airport", "flight", "air freight", "air cargo", "fret aerien", "transport aerien", "cargo aerien", "airline"]) {
+            return .avion
+        }
+        if contient(["bateau", "navire", "maritime", "ferry", "sea freight", "ship", "vessel", "port de ", "port d'"]) {
+            return .bateau
+        }
+        if contient(["velo", "bicycle", "bike", "cycliste", "cargo bike", "coursier a velo"]) {
+            return .velo
+        }
+        if contient(["voiture", "car ", "car-", "van ", "fourgon", "camion", "truck", "routier", "road freight", "transport routier"]) {
+            return t.contains("camion") || t.contains("truck") || t.contains("poids lourd") ? .camion : .voiture
+        }
+        return nil
+    }
+}
+
+extension Colis {
+    var modeTransportCarte: ModeTransportCarte? {
+        for etape in etapes.sorted(by: { $0.date > $1.date }) {
+            let texte = [etape.titre, etape.detail, etape.lieu, etape.source ?? ""].joined(separator: " ")
+            if let mode = ModeTransportCarte.detecter(dans: texte) { return mode }
+        }
+        let transporteurTexte = "\(transporteurId) \(transporteur.nom)"
+        if let mode = ModeTransportCarte.detecter(dans: transporteurTexte) { return mode }
+        if ["stuart", "urby"].contains(transporteurId.lowercased()) { return .velo }
+        return nil
+    }
+
+    var symboleVehiculeCarte: String {
+        modeTransportCarte?.symbole ?? transporteur.symbole
+    }
+}
+
 
 /// Découpe la ligne des étapes connues sans inventer de géométrie routière.
 /// Les coordonnées proviennent des événements transporteur et, si elle est récente,

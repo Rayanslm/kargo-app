@@ -129,7 +129,8 @@ struct CarteColisView: View {
                                         .frame(width: 30, height: 30)
                                         .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
-                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
+                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte)
+                                        .symbolEffect(.pulse, options: .repeating, isActive: selectionCarteId == c.id && !reduceMotion)
                                         .font(.caption2.weight(.bold))
                                         .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
                                 }
