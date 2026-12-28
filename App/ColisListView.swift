@@ -298,11 +298,13 @@ struct ColisListView: View {
 
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    // Réserver la hauteur de la barre flottante + zone de statut.
+                    // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         cartePrioritaireRetrait(estSplit: estSplit)
                     } else {
                         barreRechercheOuverte
-                            .padding(.top, 136)
+                            .padding(.top, 10)
                             .padding(.horizontal, 16)
                             .padding(.bottom, 10)
                     }
@@ -343,6 +345,7 @@ struct ColisListView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 22)
                 }
+                .padding(.top, 124)
             }
             .ignoresSafeArea(edges: .top)
             .kargoMargeBasTabBar()
