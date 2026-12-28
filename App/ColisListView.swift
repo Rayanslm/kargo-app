@@ -431,12 +431,12 @@ struct ColisListView: View {
                             if store.enSyncGmail {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: gmailErreur == nil ? "envelope" : "exclamationmark.envelope.fill")
-                                    .font(.system(size: 15, weight: .medium))
+                                Image(systemName: gmailErreur == nil ? "envelope.fill" : "exclamationmark.envelope.fill")
+                                    .font(.system(size: 18, weight: .medium))
                             }
                         }
                         .foregroundStyle(gmailErreur == nil ? KargoPalette.encre : KargoPalette.ambre)
-                        .frame(width: sizeClass == .compact ? 30 : 38, height: sizeClass == .compact ? 30 : 38)
+                        .frame(width: 38, height: 38)
                         .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -1611,67 +1611,33 @@ private struct KargoHeroMapPage: View {
     }
 
     private var regionCarteHero: MKCoordinateRegion {
-        var route = pointsParcours
-        // Inclure les positions réelles (colis, livreur, relais) dans le cadrage :
-        // elles peuvent être hors de la liste des scans et se retrouver coupées sinon.
-        let pointsImportants: [CLLocationCoordinate2D?] = [
-            colis.coordonneeActuelle,
-            colis.suiviLivreur?.coordonnee,
-            (colis.statut == .outForDelivery || colis.aUnCodeRetrait || colis.estEnPointRelais)
-                ? colis.coordonneePointRelais : nil
-        ]
-        for point in pointsImportants.compactMap({ $0 }) {
-            if !route.contains(where: {
-                abs($0.latitude - point.latitude) < 0.0001
-                    && abs($0.longitude - point.longitude) < 0.0001
-            }) {
-                route.append(point)
+        // Cadrer la zone récente autour du colis, plutôt que l’itinéraire international complet.
+        let gpsRecent: CLLocationCoordinate2D? = {
+            guard let coord = colis.suiviLivreur?.coordonnee,
+                  let date = colis.suiviLivreur?.dernierePositionDate,
+                  Date().timeIntervalSince(date) >= 0,
+                  Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
+            return coord
+        }()
+        let dernierScan = colis.etapes.sorted { $0.date > $1.date }.first(where: { $0.coordonnee != nil })?.coordonnee
+        let centre = gpsRecent ?? colis.coordonneeActuelle ?? dernierScan
+        if let centre {
+            let focus = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
+            let pointsProches = (pointsParcours + [centre]).filter { point in
+                CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: focus) <= 350_000
             }
-        }
-        // Vue d'ensemble avec marge généreuse pour le format portrait du 18 Pro Max.
-        if route.count >= 2 {
-            let lats = route.map(\.latitude)
-            let lons = route.map(\.longitude)
-            if let minLat = lats.min(), let maxLat = lats.max(),
-               let minLon = lons.min(), let maxLon = lons.max() {
-                let rawLat = max(maxLat - minLat, 0.045)
-                let rawLon = max(maxLon - minLon, 0.045)
-                let latDelta = min(rawLat * 2.65, 150)
-                let lonDelta = min(rawLon * 2.65, 300)
-                return MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(
-                        latitude: (minLat + maxLat) / 2 - latDelta * 0.19,
-                        longitude: (minLon + maxLon) / 2
-                    ),
-                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-                )
+            if pointsProches.count >= 2 {
+                let lats = pointsProches.map(\.latitude)
+                let lons = pointsProches.map(\.longitude)
+                if let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() {
+                    let latDelta = min(max((maxLat - minLat) * 1.45, 0.22), 4.5)
+                    let lonDelta = min(max((maxLon - minLon) * 1.45, 0.22), 5.5)
+                    return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2), span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
+                }
             }
+            return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: 1.15, longitudeDelta: 1.44))
         }
-        if let drvCoord = colis.suiviLivreur?.coordonnee {
-            let span = 0.022
-            return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: drvCoord.latitude - span * 0.22, longitude: drvCoord.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            )
-        }
-        if let relais = colis.coordonneePointRelais, (colis.statut == .outForDelivery || colis.aUnCodeRetrait) {
-            let span = 0.018
-            return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: relais.latitude - span * 0.22, longitude: relais.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            )
-        }
-        if let coord = colis.coordonneeActuelle {
-            let span = 0.14
-            return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: coord.latitude - span * 0.22, longitude: coord.longitude),
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            )
-        }
-        return MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4),
-            span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0)
-        )
+        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4), span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0))
     }
 
     private var cameraPositionInitiale: MapCameraPosition {
@@ -2013,6 +1979,15 @@ private struct KargoHeroMapPage: View {
                 .allowsHitTesting(false)
             }
 
+            // Tap sur la carte : ouvrir la carte détaillée centrée sur ce colis.
+            NavigationLink {
+                CarteColisView(selectionInitiale: colis.id)
+            } label: {
+                Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity).frame(height: hauteur * 0.48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ouvrir la carte détaillée de \(colis.nom)")
+            .frame(maxHeight: .infinity, alignment: .top)
             // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
             VStack {
                 LinearGradient(
