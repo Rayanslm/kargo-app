@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -286,6 +286,12 @@ jobs:
           fi
           zip -qry Kargo.ipa Payload
           unzip -tq Kargo.ipa
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            unzip -Z1 Kargo.ipa | grep -Fxq "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch"
+            WATCH_COMPANION=$(/usr/libexec/PlistBuddy -c "Print WKCompanionAppBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            test "$WATCH_COMPANION" = "com.rayanslm.kargo"
+            echo "Compagnon Apple Watch présent et relié au bon identifiant iPhone."
+          fi
           ls -lh Kargo.ipa
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
