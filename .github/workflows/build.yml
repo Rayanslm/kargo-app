@@ -13,16 +13,16 @@ permissions:
   contents: write
 
 concurrency:
-  # Une seule compilation iOS à la fois, toutes branches confondues : la dernière demande remplace les anciennes.
-  group: kargo-ios-build
-  cancel-in-progress: true
+  # Isole chaque branche et laisse finir une compilation déjà lancée.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Tests unitaires puis compilation IPA Release (Xcode 27.3)
     if: "!startsWith(github.ref, 'refs/heads/preview/')"
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -193,6 +193,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee unit-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" unit-tests.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          log = Path("unit-tests.log").read_text(encoding="utf-8", errors="replace")
+          passed = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' passed", log)
+          failed = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' failed", log)
+          skipped = re.findall(r"Test Case '-\\[KargoTests\\.[^\\]]+\\]' skipped", log)
+          if not passed or failed or skipped:
+              raise SystemExit(f"Tests incomplets : {len(passed)} réussis, {len(failed)} échoués, {len(skipped)} ignorés.")
+          print(f"Tests unitaires validés : {len(passed)} réussis, 0 échec, 0 ignoré.")
+          PY
 
 
       - name: Archiver les journaux des tests iOS 27.3
@@ -250,6 +261,8 @@ jobs:
           test -f Payload/Kargo.app/Info.plist
           test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
           test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          test -d Payload/Kargo.app/PlugIns/KargoShareExtension.appex
+          test -x Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             test -d Payload/Kargo.app/Watch/KargoWatch.app
             test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
@@ -274,6 +287,58 @@ jobs:
             test "$WATCH_COMPANION" = "com.rayanslm.kargo.D9U8KQLD9B"
             echo "Bundle Apple Watch préfixé et compagnon relié au bon identifiant iPhone."
           fi
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app = Path("Payload/Kargo.app")
+          expected = {
+              "": "com.rayanslm.kargo",
+              "PlugIns/KargoWidget.appex": "com.rayanslm.kargo.widget",
+              "PlugIns/KargoShareExtension.appex": "com.rayanslm.kargo.share",
+          }
+          main = plistlib.load((app / "Info.plist").open("rb"))
+          version, build = main["CFBundleShortVersionString"], str(main["CFBundleVersion"])
+          if main.get("CFBundleIdentifier") != expected[""]:
+              raise SystemExit("Bundle ID de l'application iPhone incorrect.")
+          for rel, bundle_id in expected.items():
+              bundle = app / rel if rel else app
+              info = plistlib.load((bundle / "Info.plist").open("rb"))
+              if info.get("CFBundleIdentifier") != bundle_id:
+                  raise SystemExit(f"Bundle ID incorrect pour {rel or 'Kargo'} : {info.get('CFBundleIdentifier')}")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit(f"Version/build incohérent dans {rel or 'Kargo'}.")
+          watch = app / "Watch/KargoWatch.app"
+          if watch.is_dir():
+              info = plistlib.load((watch / "Info.plist").open("rb"))
+              if info.get("CFBundleIdentifier") != "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp":
+                  raise SystemExit("Bundle ID Apple Watch inattendu.")
+              if info.get("WKCompanionAppBundleIdentifier") != "com.rayanslm.kargo.D9U8KQLD9B":
+                  raise SystemExit("Bundle compagnon Apple Watch inattendu.")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit("Version/build Apple Watch incohérent.")
+          print(f"Bundles validés : Kargo {version} (build {build}), extensions et Watch.")
+          PY
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("Kargo.ipa") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Archive IPA corrompue : {bad}")
+              names = z.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("L'IPA contient des chemins dupliqués.")
+              required = [
+                  "Payload/Kargo.app/Kargo",
+                  "Payload/Kargo.app/Info.plist",
+                  "Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget",
+                  "Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension",
+                  "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch",
+              ]
+              missing = [p for p in required if p not in names]
+              if missing:
+                  raise SystemExit("Éléments absents de l'IPA : " + ", ".join(missing))
+          print("Archive IPA intègre, sans doublons, avec iPhone, widget, partage et Watch.")
+          PY
           ls -lh Kargo.ipa
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
           echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
@@ -310,26 +375,32 @@ jobs:
           exit 1
 
   publish:
-    name: Publier sur SideStore (main uniquement)
+    name: Publier sur SideStore après validation complète
     needs: [build]
-    # Publication de la build 3.1 validée sur la branche de release Kargo.
     if: github.ref == 'refs/heads/feat/kargo-3.1-redesign'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
       - uses: actions/download-artifact@v4
         with:
           name: Kargo-ipa
           path: release-files
 
-      - name: Publier dans la release « latest »
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Kargo 3.1 — dernière version (iOS 27)
-          body: |
-            Kargo 3.1 (Xcode 27.3 / iOS 27) — refonte visuelle adaptative, cartes de colis plus lisibles, navigation vérifiée et expérience Apple Watch repensée.
-            Compilation n°${{ github.run_number }} — commit ${{ github.sha }}
-          files: |
-            release-files/Kargo.ipa
-            release-files/source.json
-          make_latest: true
+      - name: Vérifier les versions puis publier atomiquement sur SideStore
+        working-directory: release-files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
+          RELEASE_TAG: latest
+          CM_COMMIT: ${{ github.sha }}
+          CM_BRANCH: ${{ github.ref_name }}
+          CM_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["version"])')"
+          export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["buildVersion"])')"
+          python3 ../scripts/publish-sidestore-release.py
