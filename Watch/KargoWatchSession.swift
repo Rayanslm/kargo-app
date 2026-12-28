@@ -44,63 +44,164 @@ struct KargoWatchHomeView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let payload = session.payload, !payload.parcels.isEmpty {
-                    List {
-                        Section {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(payload.activeCount) colis actifs").font(.headline)
-                                    Text("\(payload.deliveredCount) livrés au total")
-                                        .font(.caption2).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "shippingbox.fill")
-                                    .font(.title2).foregroundStyle(.blue)
-                            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let payload = session.payload, !payload.parcels.isEmpty {
+                        HStack(spacing: 8) {
+                            KargoWatchMetric(value: payload.activeCount, title: "ACTIFS", color: .cyan)
+                            KargoWatchMetric(value: payload.deliveredCount, title: "LIVRÉS", color: .green)
                         }
-                        Section("Mes colis") {
-                            ForEach(payload.parcels) { parcel in
-                                NavigationLink {
-                                    KargoWatchParcelView(parcel: parcel, updatedAt: payload.updatedAt)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        HStack {
-                                            Text(parcel.name).font(.headline).lineLimit(1)
-                                            Spacer(minLength: 3)
-                                            Circle().fill(couleurStatut(parcel.status)).frame(width: 7, height: 7)
-                                        }
-                                        Text(parcel.statusLabel).font(.caption)
-                                            .foregroundStyle(couleurStatut(parcel.status))
-                                        ProgressView(value: parcel.progress).tint(couleurStatut(parcel.status))
-                                    }
-                                    .padding(.vertical, 3)
-                                }
+
+                        Text("MES COLIS")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .tracking(1.1)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 3)
+
+                        ForEach(payload.parcels) { parcel in
+                            NavigationLink {
+                                KargoWatchParcelView(parcel: parcel, updatedAt: payload.updatedAt)
+                            } label: {
+                                KargoWatchParcelCard(parcel: parcel)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("watch-parcel-\(parcel.id)")
                         }
+
+                        Text("Mis à jour \(payload.updatedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 2)
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "shippingbox.fill")
+                                .font(.system(size: 34, weight: .light))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.cyan, .blue)
+                            Text("Aucun colis synchronisé")
+                                .font(.headline)
+                                .multilineTextAlignment(.center)
+                            Text("Ouvre Kargo sur ton iPhone pour envoyer tes suivis à l’Apple Watch.")
+                                .font(.caption2)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
                     }
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "shippingbox").font(.largeTitle).foregroundStyle(.blue)
-                        Text("Aucun colis synchronisé").font(.headline)
-                        Text("Ouvre Kargo sur ton iPhone pour envoyer tes suivis à l’Apple Watch.")
-                            .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    }
-                    .padding()
                 }
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
             }
             .navigationTitle("Kargo")
+            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+}
+
+private struct KargoWatchMetric: View {
+    let value: Int
+    let title: String
+    let color: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value.formatted())
+                .font(.system(size: 21, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(color)
+                .contentTransition(.numericText())
+            Text(title)
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .tracking(0.7)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(color.opacity(0.16), lineWidth: 0.7)
+        }
+    }
+}
+
+private struct KargoWatchParcelCard: View {
+    let parcel: KargoWatchParcel
+
+    private var color: Color { couleurStatut(parcel.status) }
+    private var progress: Double {
+        guard parcel.progress.isFinite else { return 0 }
+        return min(max(parcel.progress, 0), 1)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(color)
+                    .frame(width: 25, height: 25)
+                    .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(parcel.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(parcel.carrier)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .layoutPriority(1)
+
+                Spacer(minLength: 2)
+                Circle()
+                    .fill(color)
+                    .frame(width: 6, height: 6)
+                    .padding(.top, 4)
+            }
+
+            Text(parcel.statusLabel)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(color)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ProgressView(value: progress)
+                .tint(color)
+
+            if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label(parcel.eta, systemImage: "clock")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(11)
+        .background(color.opacity(0.075), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(color.opacity(0.17), lineWidth: 0.8)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 }
 
 private func couleurStatut(_ status: String) -> Color {
     switch status {
-    case "out_for_delivery", "delivered": return .green
-    case "ready_for_pickup": return .blue
+    case "out_for_delivery": return .green
+    case "delivered": return .mint
+    case "ready_for_pickup": return .cyan
     case "exception": return .red
-    case "ordered", "shipped": return .orange
-    default: return .cyan
+    case "ordered": return .orange
+    case "shipped", "in_transit": return .blue
+    default: return .indigo
     }
 }
 
@@ -108,28 +209,72 @@ private struct KargoWatchParcelView: View {
     let parcel: KargoWatchParcel
     let updatedAt: Date
 
+    private var color: Color { couleurStatut(parcel.status) }
+    private var progress: Double {
+        guard parcel.progress.isFinite else { return 0 }
+        return min(max(parcel.progress, 0), 1)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: "shippingbox.fill").font(.largeTitle).foregroundStyle(.blue)
-                Text(parcel.name).font(.headline)
-                Text(parcel.carrier).font(.caption).foregroundStyle(.secondary)
-                Text(parcel.statusLabel).font(.title3.weight(.semibold)).foregroundStyle(color)
-                ProgressView(value: parcel.progress).tint(color)
-                if !parcel.location.isEmpty {
-                    Label(parcel.location, systemImage: "mappin.and.ellipse").font(.caption)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 9) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(parcel.carrier)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text(parcel.statusLabel)
+                            .font(.headline)
+                            .foregroundStyle(color)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                if !parcel.eta.isEmpty {
-                    Label(parcel.eta, systemImage: "clock").font(.caption)
+
+                Text(parcel.name)
+                    .font(.title3.weight(.bold))
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                ProgressView(value: progress)
+                    .tint(color)
+                    .scaleEffect(x: 1, y: 1.25, anchor: .center)
+
+                if !parcel.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Label {
+                        Text(parcel.location)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "mappin.and.ellipse").foregroundStyle(.cyan)
+                    }
+                    .font(.caption)
                 }
+
+                if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Label {
+                        Text(parcel.eta)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "clock").foregroundStyle(.orange)
+                    }
+                    .font(.caption)
+                }
+
                 Text("Mis à jour \(updatedAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
+            .padding(.vertical, 8)
         }
         .navigationTitle("Suivi")
+        .navigationBarTitleDisplayMode(.inline)
     }
-
-    private var color: Color { couleurStatut(parcel.status) }
 }
