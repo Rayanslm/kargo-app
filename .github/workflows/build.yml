@@ -8,12 +8,6 @@ on:
       - 'verify/**'
       - 'release/**'
   workflow_dispatch:
-    inputs:
-      previews_only:
-        description: "Générer uniquement les aperçus Xcode Simulator (sans build Release ni publication)"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: write
@@ -26,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: Tests unitaires puis compilation IPA Release (Xcode 27.3)
-    if: "!startsWith(github.ref, 'refs/heads/preview/') && (github.event_name != 'workflow_dispatch' || inputs.previews_only != true)"
+    if: "!startsWith(github.ref, 'refs/heads/preview/')"
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -327,160 +321,6 @@ jobs:
         run: |
           echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : runtime absent ou tests en échec. Aucun GO QA."
           exit 1
-
-  preview-screenshots:
-    name: Rendus visuels simulateur Xcode (verify ou demande manuelle)
-    # Captures de contrôle pour Kargo 3.1, branches verify/ et demandes manuelles.
-    if: (github.event_name == 'workflow_dispatch' && inputs.previews_only == true) || startsWith(github.ref, 'refs/heads/verify/') || github.ref == 'refs/heads/feat/kargo-3.1-redesign' || (github.ref == 'refs/heads/feat/kargo-3.0-ios27.3' && contains(github.event.head_commit.message, 'visual QA'))
-    runs-on: xcode-27
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restaurer le cache SwiftPM et DerivedData UI
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/Library/Caches/org.swift.swiftpm
-            ~/.cache/org.swift.swiftpm
-            dd-uitests
-          key: ${{ runner.os }}-xcode27-ui-${{ github.ref_name }}-${{ hashFiles('**/Package.resolved', 'project.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-xcode27-ui-${{ github.ref_name }}-
-            ${{ runner.os }}-xcode27-ui-
-
-      - name: Choisir la dernière version de Xcode (27.3+)
-        run: |
-          ls -d /Applications/Xcode*.app
-          XCODE=$(python3 - <<'PY'
-          import glob, re
-          apps = glob.glob("/Applications/Xcode_27*.app")
-          def key(p):
-              m = re.search(r"Xcode_(\d+)\.(\d+)(?:\.(\d+))?", p)
-              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
-              is_beta = 1 if re.search(r"beta", p, re.I) else 0
-              is_rc = 1 if re.search(r"rc|release_candidate", p, re.I) else 0
-              return (ver, -is_beta, -is_rc, p)
-          apps.sort(key=key)
-          print(apps[-1] if apps else "")
-          PY
-          )
-          if [ -n "$XCODE" ]; then
-            echo "Selected Xcode: $XCODE"
-            sudo xcode-select -s "$XCODE"
-          fi
-          xcodebuild -version
-          mkdir -p /tmp/kargo-previews
-          {
-            xcodebuild -version
-            echo "iOS Simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
-            echo "Swift: $(swift --version | head -n 1)"
-            echo "Arch: $(uname -m)"
-          } > /tmp/kargo-previews/xcode-version.txt
-          cat /tmp/kargo-previews/xcode-version.txt
-
-      - name: Générer le projet Xcode (XcodeGen)
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            if command -v brew >/dev/null 2>&1; then
-              HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen || true
-            fi
-          fi
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
-            unzip -qo /tmp/xcodegen.zip -d /tmp
-            (cd /tmp/xcodegen && sudo PREFIX=/usr/local ./install.sh) || (sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen && sudo mkdir -p /usr/local/share && sudo cp -R /tmp/xcodegen/share/xcodegen /usr/local/share/xcodegen)
-          fi
-          xcodegen generate
-
-      - name: Compiler KargoUITests (build-for-testing, sans simulateur démarré)
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project Kargo.xcodeproj -scheme Kargo \
-            -only-testing:KargoUITests \
-            -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$PWD/dd-uitests" \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee build-uitests.log | grep -E "error:|\*\* TEST BUILD" || true
-          grep -q "TEST BUILD SUCCEEDED" build-uitests.log
-
-      - name: Capturer les écrans Kargo sur simulateur iOS 27.3 (27.2 en repli)
-        timeout-minutes: 18
-        run: |
-          set -o pipefail
-          rm -f /tmp/kargo-previews/*.png
-          rm -rf previews.xcresult
-          mkdir -p /tmp/kargo-previews
-          xcrun simctl list devices available -j > /tmp/sim_devices.json
-          SIM_INFO=$(python3 - <<'PY'
-          import json, re, os
-          devs = json.load(open("/tmp/sim_devices.json"))["devices"]
-          cands = []
-          for rt, items in devs.items():
-              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
-              if not m:
-                  continue
-              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
-              for x in items:
-                  if x.get("isAvailable", True) and x.get("name", "").startswith("iPhone"):
-                      cands.append((ver, rt, x["name"], x["udid"]))
-          exact_273 = [c for c in cands if c[0] == (27, 3, 0)]
-          exact_272 = [c for c in cands if c[0] == (27, 2, 0)]
-          # Le job de compilation installe et exige iOS 27.3 ; les captures
-          # utilisent 27.3 si disponible, sinon 27.2 sans bloquer la build.
-          pool = exact_273 or exact_272
-          if not pool:
-              raise SystemExit("Aucun runtime simulateur iOS 27.3 ou 27.2 disponible pour les aperçus.")
-          pool.sort(key=lambda c: (c[2] != "iPhone 18 Pro Max", "Pro" not in c[2], c[2]))
-          best = pool[0]
-          print(f"{best[3]}|{best[2]}|{best[1]}")
-          PY
-          )
-          UDID=$(echo "$SIM_INFO" | cut -d'|' -f1)
-          echo "Selected preview simulator: $SIM_INFO"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
-          TEST_RUNNER_CAPTURES_DIR=/tmp/kargo-previews xcodebuild test-without-building \
-            -project Kargo.xcodeproj -scheme Kargo \
-            -only-testing:KargoUITests \
-            -destination "id=$UDID" \
-            -derivedDataPath "$PWD/dd-uitests" \
-            -resultBundlePath previews.xcresult \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 90 \
-            -maximum-test-execution-time-allowance 120 \
-            ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee uitests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\*\* TEST|timed out" || true
-          if [ -z "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)" ] && [ -d previews.xcresult ]; then
-            xcrun xcresulttool export attachments --path previews.xcresult --output-path /tmp/kargo-previews-export || true
-            find /tmp/kargo-previews-export -name "*.png" -exec cp {} /tmp/kargo-previews/ \; || true
-          fi
-          # État vide : clair/cobalt, sombre/émeraude et retour de la feuille d'ajout.
-          for variante in "vide|accueil|cobalt|clair" "vide-sombre|accueil|emeraude|sombre" "vide-retour|vide-retour|indigo|clair" "vide-ocean-sombre|vide-retour|ocean|sombre"; do
-            IFS='|' read -r nom tab acc app <<< "$variante"
-            xcrun simctl terminate "$UDID" com.rayanslm.kargo || true
-            xcrun simctl launch "$UDID" com.rayanslm.kargo --screenshot-tab "$tab" --etat-vide -kargo_accent_v1 "$acc" -kargo_apparence "$app"
-            sleep 14
-            f="/tmp/kargo-previews/kargo-accueil-$nom.png"
-            xcrun simctl io "$UDID" screenshot "$f"
-            test -s "$f"
-          done
-          ls -lh /tmp/kargo-previews/
-          test -n "$(ls -A /tmp/kargo-previews/*.png 2>/dev/null || true)"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Kargo-previews
-          path: |
-            /tmp/kargo-previews/*.png
-            /tmp/kargo-previews/xcode-version.txt
-          if-no-files-found: warn
 
   publish:
     name: Publier sur SideStore (main uniquement)
