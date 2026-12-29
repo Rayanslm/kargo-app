@@ -20,7 +20,7 @@ workflows:
         - pattern: 'feat/kargo-3.1-redesign'
           include: true
           source: true
-      cancel_previous_builds: false
+      cancel_previous_builds: true
     scripts:
       - name: Vérifier Xcode, installer XcodeGen et générer le projet
         script: |
