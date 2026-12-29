@@ -274,6 +274,11 @@ jobs:
             KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
             # Compatibilité historique du paquet 3.0.235 : Watch retirée à l'export.
             rm -rf Payload/Kargo.app/Watch
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           else
             bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
           fi
@@ -310,10 +315,10 @@ jobs:
           watch = app / "Watch/KargoWatch.app"
           if watch.is_dir():
               info = plistlib.load((watch / "Info.plist").open("rb"))
-              if info.get("CFBundleIdentifier") != "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp":
-                  raise SystemExit("Bundle ID Apple Watch inattendu.")
-              if info.get("WKCompanionAppBundleIdentifier") != "com.rayanslm.kargo.D9U8KQLD9B":
-                  raise SystemExit("Bundle compagnon Apple Watch inattendu.")
+              if info.get("CFBundleIdentifier") != "com.rayanslm.kargo.watchkitapp":
+                  raise SystemExit(f"Bundle ID Apple Watch inattendu : {info.get('CFBundleIdentifier')}")
+              if info.get("WKCompanionAppBundleIdentifier") != "com.rayanslm.kargo":
+                  raise SystemExit(f"Bundle compagnon Apple Watch inattendu : {info.get('WKCompanionAppBundleIdentifier')}")
               if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
                   raise SystemExit("Version/build Apple Watch incohérent.")
           print(f"Bundles validés : Kargo {version} (build {build}), extensions et Watch.")
