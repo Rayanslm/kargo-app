@@ -76,23 +76,9 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
         }
     }
 
+    /// Palette neutre commune ; le rouge reste réservé aux incidents.
     var couleur: Color {
-        switch self {
-        case .ordered:
-            return Color(red: 0.56, green: 0.57, blue: 0.60)
-        case .shipped:
-            return Color(red: 0.44, green: 0.46, blue: 0.50)
-        case .inTransit:
-            return Color(red: 0.36, green: 0.38, blue: 0.42)
-        case .outForDelivery:
-            return Color(red: 0.16, green: 0.67, blue: 0.47)
-        case .readyForPickup:
-            return Color(red: 0.20, green: 0.55, blue: 0.88)
-        case .delivered:
-            return Color(red: 0.16, green: 0.67, blue: 0.47)
-        case .exception:
-            return Color(red: 0.84, green: 0.24, blue: 0.28)
-        }
+        self == .exception ? Color(red: 0.84, green: 0.24, blue: 0.28) : Color.primary
     }
 }
 

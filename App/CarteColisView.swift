@@ -22,6 +22,7 @@ struct CarteColisView: View {
             span: MKCoordinateSpan(latitudeDelta: 11, longitudeDelta: 11)
         )
     )
+    @State private var spanCarte: CLLocationDegrees = 11
     @State private var selectionId: UUID?
     @State private var selectionCarteId: UUID?
     @AppStorage("kargo_map_selected_parcel_id") private var mapSelectionKey = ""
@@ -112,7 +113,8 @@ struct CarteColisView: View {
                               let autreCoord = coordonneeCarte(for: autre) else { return false }
                         let distance = CLLocation(latitude: coordCourante.latitude, longitude: coordCourante.longitude)
                             .distance(from: CLLocation(latitude: autreCoord.latitude, longitude: autreCoord.longitude))
-                        return distance <= 85
+                        let seuilMetres = min(max(spanCarte * 5_000, 85), 50_000)
+                        return distance <= seuilMetres
                     }
                     if let coord = coordonneeCarte(for: c), cluster.first?.id == c.id {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
@@ -197,6 +199,9 @@ struct CarteColisView: View {
                 }
             }
             .animation(KargoAnim.camera(reduceMotion), value: signaturePositionsCarte)
+            .onMapCameraChange(frequency: .continuous) { contexte in
+                spanCarte = contexte.region.span.longitudeDelta
+            }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {

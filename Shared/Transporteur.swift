@@ -56,32 +56,8 @@ struct Transporteur: Identifiable, Hashable, Codable {
         return .international
     }
 
-    var couleur: Color {
-        switch id {
-        case "colissimo", "laposte", "pickup": return .orange
-        case "chronopost", "shop2shop": return .blue
-        case "mondialrelay": return .pink
-        case "relaiscolis": return .mint
-        case "colisprive": return .indigo
-        case "vintedgo": return .teal
-        case "dpd": return .red
-        case "gls": return .blue
-        case "ups": return .brown
-        case "fedex": return .purple
-        case "dhl_express", "dhl_paket", "dhl_ecommerce": return .yellow
-        case "amazon": return .orange
-        case "inpost": return .yellow
-        case "cainiao", "yunexpress", "yanwen", "fourpx", "sunyou", "cne", "sfexpress", "wanb", "temu", "shein":
-            return .cyan
-        default:
-            switch categorie {
-            case .populairesFrance, .france: return .blue
-            case .europe: return .indigo
-            case .international: return .purple
-            case .asieEcommerce: return .teal
-            }
-        }
-    }
+    /// Tous les transporteurs partagent la teinte de l’application.
+    var couleur: Color { .primary }
 
     static func groupes(filtre: String = "") -> [GroupeTransporteurs] {
         let q = filtre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

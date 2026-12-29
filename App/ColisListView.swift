@@ -921,6 +921,9 @@ struct ColisListView: View {
             } label: {
                 Label("Copier le n°", systemImage: "doc.on.doc")
             }
+            ShareLink(item: "Suivi de \(item.nom)\nTransporteur : \(item.transporteur.nom)\nNuméro de suivi : \(item.numeroSuivi)") {
+                Label("Partager le suivi", systemImage: "square.and.arrow.up")
+            }
             Button {
                 store.archiver(item.id, archive: true)
             } label: {

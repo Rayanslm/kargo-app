@@ -7,8 +7,10 @@ import UIKit
 struct GuichetPassView: View {
     let colis: Colis
 
+    @Environment(KargoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @State private var confirmerRetrait = false
 
     enum FormatCode: String, CaseIterable, Identifiable {
         case qr = "QR Code"
@@ -196,6 +198,29 @@ struct GuichetPassView: View {
                             }
                             .padding(16)
                             .kargoGlassCard(cornerRadius: KargoRayon.secondaire)
+                        }
+
+                        if colis.estEnPointRelais || colis.aUnCodeRetrait {
+                            Button {
+                                confirmerRetrait = true
+                            } label: {
+                                Label("J’ai récupéré mon colis", systemImage: "checkmark.circle.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .buttonBorderShape(.capsule)
+                            .tint(KargoPalette.emeraude)
+                            .confirmationDialog("Confirmer le retrait ?", isPresented: $confirmerRetrait, titleVisibility: .visible) {
+                                Button("Oui, j’ai récupéré mon colis") {
+                                    store.marquerCommeRetire(colis.id)
+                                    dismiss()
+                                }
+                                Button("Annuler", role: .cancel) {}
+                            } message: {
+                                Text("Le colis sera marqué comme retiré et déplacé dans les archives.")
+                            }
                         }
 
                         // Bouton Itinéraire Plans

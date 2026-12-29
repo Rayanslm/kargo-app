@@ -222,6 +222,7 @@ struct ReglagesView: View {
             }
             .scrollContentBackground(.hidden)
             .background(KargoGlassBackground())
+            .tint(Color.accentColor)
             .kargoMargeBasTabBar()
             .navigationTitle("Réglages")
         }
