@@ -433,12 +433,12 @@ private struct KargoWatchLiveView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
                 Image(systemName: icone)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 26, height: 26)
                     .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.nom)
@@ -471,13 +471,14 @@ private struct KargoWatchLiveView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
-                    .frame(maxWidth: 118, alignment: .trailing)
+                    .frame(maxWidth: 86, alignment: .trailing)
             }
 
             KargoLiveProgressBar(progression: prog, accent: accent)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        // La famille Smart Stack small fait environ 81 pt de haut sur Apple Watch Ultra.
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)

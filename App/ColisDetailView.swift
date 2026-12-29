@@ -421,10 +421,10 @@ struct ColisDetailView: View {
                 Annotation("Livreur", coordinate: drvCoord, anchor: .center) {
                     ZStack {
                         Circle()
-                            .fill(KargoPalette.emeraude.opacity(0.24))
+                            .fill(KargoPalette.accent.opacity(0.24))
                             .frame(width: 46, height: 46)
                         Circle()
-                            .fill(KargoPalette.emeraude)
+                            .fill(KargoPalette.accent)
                             .frame(width: 30, height: 30)
                             .overlay(Circle().stroke(.white, lineWidth: 2.5))
                         Image(systemName: "box.truck.fill")

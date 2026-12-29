@@ -48,7 +48,7 @@ final class KargoUITests: XCTestCase {
         // 1b. Le ScrollView SwiftUI n'est pas toujours exposé comme XCUIElementTypeScrollView.
         // On vérifie d'abord le compteur du Hero, puis on effectue le même geste horizontal
         // par coordonnées normalisées que dans le parcours sombre.
-        let compteur = app.staticTexts.matching(identifier: "hero-counter").firstMatch
+        let compteur = app.descendants(matching: .any).matching(identifier: "hero-counter").firstMatch
         XCTAssertTrue(compteur.waitForExistence(timeout: 10), "Le compteur du carrousel Hero doit être accessible.")
         XCTAssertEqual(compteur.label, "1/3", "Le Hero doit commencer sur le premier colis.")
 
@@ -116,7 +116,7 @@ final class KargoUITests: XCTestCase {
         capture("08-accueil-hero-sombre")
 
         // 2b. Le même contrat de pagination est vérifié en mode sombre.
-        let compteur = app.staticTexts.matching(identifier: "hero-counter").firstMatch
+        let compteur = app.descendants(matching: .any).matching(identifier: "hero-counter").firstMatch
         XCTAssertTrue(compteur.waitForExistence(timeout: 10), "Le compteur du Hero doit être accessible en mode sombre.")
         XCTAssertEqual(compteur.label, "1/3", "Le Hero sombre doit commencer sur le premier colis.")
 
@@ -159,17 +159,24 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8))
         app.swipeUp()
         XCTAssertTrue(titreAccueil.exists, "L'en-tête d'accueil doit rester visible après défilement.")
+        XCTAssertTrue(titreAccueil.isHittable, "L'en-tête d'accueil doit rester visible et interactif après défilement.")
         capture("13-entete-accueil-defilement-sombre")
 
+        // Réafficher la barre d'onglets avant de changer de section.
+        for _ in 0..<3 {
+            if app.tabBars.buttons["Réglages"].exists { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(app.tabBars.buttons["Réglages"].waitForExistence(timeout: 8), "La barre d'onglets doit redevenir accessible.")
         onglet("Réglages")
         // Les réglages Live Activity sont plus bas dans la Form : les rendre visibles avant les assertions.
         for _ in 0..<4 {
-            if app.descendants(matching: .any)["setting-live-activity-auto"].exists { break }
+            if app.descendants(matching: .any).matching(identifier: "setting-live-activity-auto").firstMatch.exists { break }
             app.swipeUp()
         }
-        let liveToggle = app.descendants(matching: .any)["setting-live-activity-auto"]
-        let pinToggle = app.descendants(matching: .any)["setting-masquer-pin"]
-        let statusToggle = app.descendants(matching: .any)["setting-alertes-status"]
+        let liveToggle = app.descendants(matching: .any).matching(identifier: "setting-live-activity-auto").firstMatch
+        let pinToggle = app.descendants(matching: .any).matching(identifier: "setting-masquer-pin").firstMatch
+        let statusToggle = app.descendants(matching: .any).matching(identifier: "setting-alertes-status").firstMatch
         XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
         XCTAssertTrue(pinToggle.exists, "Le réglage de confidentialité du PIN doit rester accessible.")
         XCTAssertTrue(statusToggle.exists, "Le réglage des alertes doit rester accessible.")

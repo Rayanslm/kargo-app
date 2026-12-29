@@ -219,7 +219,7 @@ struct KargoApp: App {
             }
                 .fullScreenCover(isPresented: $afficherOnboarding) {
                     OnboardingView()
-                        .tint(KargoPalette.encre)
+                        .tint(KargoPalette.accent)
                         .preferredColorScheme(colorSchemeEffectif)
                 }
                 .task {

@@ -98,18 +98,9 @@ enum KargoPalette {
         accent
     }
 
-    /// Point sémantique minimaliste pour les statuts qui exigent un signal visuel.
+    /// Une seule teinte pour les états normaux ; le rouge reste réservé aux incidents.
     static func pointStatut(_ statut: StatutColis) -> Color {
-        switch statut {
-        case .outForDelivery, .delivered:
-            return emeraude
-        case .readyForPickup:
-            return cyan
-        case .exception:
-            return carmin
-        case .ordered, .shipped, .inTransit:
-            return graphite
-        }
+        statut == .exception ? carmin : accent
     }
 }
 

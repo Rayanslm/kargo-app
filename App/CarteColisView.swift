@@ -150,7 +150,7 @@ struct CarteColisView: View {
                                             .font(.system(size: 10, weight: .bold, design: .rounded))
                                             .foregroundStyle(.white)
                                             .padding(4)
-                                            .background(KargoPalette.emeraude, in: Circle())
+                                            .background(KargoPalette.accent, in: Circle())
                                             .offset(x: 5, y: -5)
                                     }
                                 }
@@ -178,11 +178,11 @@ struct CarteColisView: View {
                             } label: {
                                 ZStack {
                                     Circle()
-                                        .fill(KargoPalette.emeraude.opacity(0.13))
+                                        .fill(KargoPalette.accent.opacity(0.13))
                                         .frame(width: 48, height: 48)
                                         .blur(radius: 1.5)
                                     Circle()
-                                        .fill(KargoPalette.emeraude)
+                                        .fill(KargoPalette.accent)
                                         .frame(width: 32, height: 32)
                                         .overlay(Circle().stroke(.white, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
@@ -282,7 +282,7 @@ struct CarteColisView: View {
     private var hudSuperieurGauche: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(KargoPalette.emeraude)
+                .fill(KargoPalette.accent)
                 .frame(width: 8, height: 8)
             Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
                 .font(.caption.weight(.semibold).monospacedDigit())
