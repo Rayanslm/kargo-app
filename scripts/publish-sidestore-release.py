@@ -15,8 +15,9 @@ BRANCH = os.environ.get("CM_BRANCH", "")
 BUILD_ID = os.environ.get("CM_BUILD_ID", os.environ.get("BUILD_NUMBER", "codemagic"))
 if not TOKEN:
     raise SystemExit("GITHUB_TOKEN absent : vérifier le groupe Codemagic kargo_release.")
-if BRANCH != "feat/kargo-3.1-redesign":
-    raise SystemExit(f"Publication refusée depuis la branche inattendue : {BRANCH!r}")
+ALLOWED_BRANCHES = {"feat/kargo-3.2", "feat/kargo-3.1-redesign"}
+if BRANCH not in ALLOWED_BRANCHES:
+    raise SystemExit(f"Publication refusée depuis la branche inattendue : {BRANCH!r}. Branches autorisées : {", ".join(sorted(ALLOWED_BRANCHES))}")
 if len(COMMIT) != 40:
     raise SystemExit(f"SHA de compilation Codemagic invalide : {COMMIT!r}")
 for path in ("Kargo.ipa", "source.json"):
@@ -144,7 +145,7 @@ try:
         renamed_new.append(name)
 
     api(f"{base}/releases/{release['id']}", "PATCH", {
-        "name": "Kargo 3.1 — dernière version SideStore",
+        "name": "Kargo 3.2 — dernière version SideStore",
         "body": (
             f"Kargo {VERSION} (build {BUILD}) — branche {BRANCH}, commit {COMMIT}. "
             "Compilation iOS 27.3 sur Codemagic. IPA, app Watch et manifeste SideStore vérifiés."
