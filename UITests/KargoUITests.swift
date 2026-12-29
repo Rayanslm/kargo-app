@@ -6,7 +6,7 @@ final class KargoUITests: XCTestCase {
     let dossier: String = ProcessInfo.processInfo.environment["CAPTURES_DIR"] ?? "/tmp/kargo-previews"
 
     override func setUpWithError() throws {
-        continueAfterFailure = true
+        continueAfterFailure = false
         app = XCUIApplication()
     }
 
@@ -45,17 +45,21 @@ final class KargoUITests: XCTestCase {
         // 1a. Accueil Hero Carte MapKit + fondu dégradé + bandeau (1/3)
         capture("01-accueil-hero-clair")
 
-        // 1b. Swipe horizontal sur le Hero Carte vers le colis 2/3
-        let depart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.34))
-        let arrivee = app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.34))
-        depart.press(forDuration: 0.05, thenDragTo: arrivee)
-        sleep(2)
+        // 1b. Swipe horizontal sur le carrousel lui-même (pas sur des coordonnées écran globales).
+        let hero = app.scrollViews["hero-carousel"]
+        XCTAssertTrue(hero.waitForExistence(timeout: 10), "Le carrousel horizontal du Hero doit être accessible.")
+        hero.swipeLeft()
+        let compteur = app.staticTexts.matching(identifier: "hero-counter").firstMatch
+        let pageDeux = NSPredicate(format: "label == %@", "2/3")
+        expectation(for: pageDeux, evaluatedWith: compteur)
+        waitForExpectations(timeout: 8)
         capture("02-accueil-hero-swipe-clair")
-        XCTAssertTrue(app.staticTexts["2/3"].waitForExistence(timeout: 4), "Le compteur 2/3 doit apparaître après swipe sur le Hero")
 
-        // Retour sur le 1er colis (Chronopost)
-        arrivee.press(forDuration: 0.05, thenDragTo: depart)
-        sleep(1)
+        // Retour sur le premier colis.
+        hero.swipeRight()
+        let pageUne = NSPredicate(format: "label == %@", "1/3")
+        expectation(for: pageUne, evaluatedWith: compteur)
+        waitForExpectations(timeout: 8)
 
         // 1c. Scroll bas de la liste unifiée
         app.swipeUp()
