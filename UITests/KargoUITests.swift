@@ -147,6 +147,26 @@ final class KargoUITests: XCTestCase {
         onglet("Carte")
         sleep(2)
         capture("11-carte-sombre")
+        onglet("Réglages")
+        capture("12-reglages-sombre")
+    }
+
+    /// Vérifie que l'en-tête reste visible pendant le défilement et que les interrupteurs restent accessibles.
+    func testEnteteAccueilEtInterrupteursLisibles() throws {
+        lancer(argumentsSupplementaires: ["--force-appearance", "dark"])
+
+        let titreAccueil = app.staticTexts["home-header-title"]
+        XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8))
+        app.swipeUp()
+        XCTAssertTrue(titreAccueil.exists, "L'en-tête d'accueil doit rester visible après défilement.")
+        capture("13-entete-accueil-defilement-sombre")
+
+        onglet("Réglages")
+        let liveToggle = app.switches["setting-live-activity-auto"]
+        XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
+        XCTAssertTrue(app.switches["setting-masquer-pin"].exists, "Le réglage de confidentialité du PIN doit rester accessible.")
+        XCTAssertTrue(app.switches["setting-alertes-status"].exists, "Le réglage des alertes doit rester accessible.")
+        capture("14-reglages-interrupteurs-sombre")
     }
 
     /// Vérifie que la navigation principale reste accessible après la refonte.

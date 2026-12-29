@@ -93,9 +93,9 @@ enum KargoPalette {
             : UIColor.black.withAlphaComponent(0.075)
     })
 
-    /// Couleur de marque du transporteur : réintroduit une identité visuelle lisible sans perdre le contraste système.
+    /// Accent unique de Kargo, indépendant du transporteur et adaptatif au mode clair/sombre.
     static func couleurTransporteur(_ carrierId: String, fallback: Color = encre) -> Color {
-        Transporteur.tous.first(where: { $0.id == carrierId })?.couleur ?? fallback
+        accent
     }
 
     /// Point sémantique minimaliste pour les statuts qui exigent un signal visuel.

@@ -97,24 +97,24 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 7) {
+                    HStack(spacing: 8) {
                         Image(systemName: icone)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(neutre ? .white : accent)
-                            .frame(width: 27, height: 27)
-                            .background(neutre ? Color.white.opacity(0.13) : accent.opacity(0.20), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .frame(width: 30, height: 30)
+                            .background(neutre ? Color.white.opacity(0.13) : accent.opacity(0.20), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.nom)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.62)
+                                .minimumScaleFactor(0.82)
                                 .truncationMode(.tail)
                             Text(s.transporteurNom)
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.68))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.78))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.62)
+                                .minimumScaleFactor(0.82)
                                 .truncationMode(.tail)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,71 +123,64 @@ struct KargoLiveActivity: Widget {
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: 4) {
                         Text(badge)
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
                             .background(fondBadge, in: .capsule)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.58)
+                            .minimumScaleFactor(0.78)
                             .truncationMode(.tail)
                         Text("\(pct)%")
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.68))
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.82))
                     }
-                    .frame(maxWidth: 82, alignment: .trailing)
+                    .frame(maxWidth: 88, alignment: .trailing)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 7) {
                             Image(systemName: "shippingbox")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.68))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.82))
                             Text(s.statutLibelle)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.90))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.96))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.68)
+                                .minimumScaleFactor(0.82)
                             Spacer(minLength: 4)
-                            if !s.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text(s.etaTexte)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.62)
-                                    .frame(maxWidth: 112, alignment: .trailing)
-                            }
                         }
                         if let mode = s.modeTransportLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Image(systemName: s.modeTransportSymbole ?? "shippingbox")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.72))
-                                Text("Transport : \(mode)")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.88))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.82))
+                                Text(mode)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.92))
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                             }
                         }
                         if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Image(systemName: "mappin")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.62))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.82))
                                 Text(s.lieuActuel)
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.72))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.86))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.62)
+                                    .minimumScaleFactor(0.82)
                                     .truncationMode(.tail)
                             }
                         }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 5)
                 }
             } compactLeading: {
                 KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
@@ -195,7 +188,8 @@ struct KargoLiveActivity: Widget {
                 KargoIslandTrailing(
                     pct: pct,
                     accent: accent,
-                    estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
+                    estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery,
+                    progression: prog
                 )
             } minimal: {
                 Gauge(value: max(prog, 0.08)) {
@@ -251,7 +245,6 @@ private struct KargoLockScreenLiveView: View {
         if activityFamily == .small {
             KargoWatchLiveView(
                 state: state,
-                badge: badge,
                 pct: pct,
                 prog: prog,
                 icone: icone,
@@ -426,83 +419,77 @@ private struct KargoLockScreenLiveView: View {
 /// les deux régions compactes de la Dynamic Island.
 private struct KargoWatchLiveView: View {
     let state: KargoActivityAttributes.ContentState
-    let badge: String
     let pct: Int
     let prog: Double
     let icone: String
     let accent: Color
     let numeroSuivi: String
 
-    private var lieu: String {
-        let value = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? numeroSuivi : value
+    private var informationSecondaire: String {
+        let eta = state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !eta.isEmpty { return KargoLiveActivityFormatter.bornerLabel(eta, max: 22) }
+        let lieu = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return KargoLiveActivityFormatter.bornerLabel(lieu.isEmpty ? numeroSuivi : lieu, max: 22)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: icone)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 24, height: 24)
-                    .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
+                    .frame(width: 30, height: 30)
+                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
                     Text(state.nom)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     Text(state.transporteurNom)
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.72)
                 }
-                Spacer(minLength: 3)
+                .layoutPriority(1)
+                Spacer(minLength: 4)
                 Text("\(pct)%")
-                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.footnote.weight(.bold).monospacedDigit())
                     .foregroundStyle(accent)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             HStack(spacing: 6) {
-                Image(systemName: "location.fill")
-                    .foregroundStyle(accent)
-                Text(lieu)
+                Text(state.statutLibelle)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer(minLength: 4)
+                Text(informationSecondaire)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .font(.system(size: 9, weight: .medium))
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if !state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Label(state.etaTexte, systemImage: "clock")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(maxWidth: 118, alignment: .trailing)
             }
 
-            HStack(spacing: 7) {
-                KargoLiveProgressBar(progression: prog, accent: accent)
-                Text(badge)
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .layoutPriority(1)
-            }
+            KargoLiveProgressBar(progression: prog, accent: accent)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent.opacity(0.12), lineWidth: 0.7)
+                        .strokeBorder(accent.opacity(0.18), lineWidth: 0.8)
                 }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Suivi de \(state.nom), \(state.statutLibelle), \(pct) pour cent")
     }
 }
 
@@ -525,22 +512,34 @@ private struct KargoIslandTrailing: View {
     let pct: Int
     let accent: Color
     let estLivraisonAujourdhui: Bool
+    let progression: Double
 
     var body: some View {
-        HStack(spacing: widthLimitee ? 2 : 4) {
-            if estLivraisonAujourdhui && !widthLimitee {
+        Group {
+            if widthLimitee {
                 Circle()
-                    .fill(accent)
-                    .frame(width: 5, height: 5)
+                    .trim(from: 0, to: min(max(progression, 0.06), 1))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 17, height: 17)
+            } else {
+                HStack(spacing: 4) {
+                    if estLivraisonAujourdhui {
+                        Circle()
+                            .fill(accent)
+                            .frame(width: 5, height: 5)
+                    }
+                    Text("\(pct)%")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .padding(.trailing, 2)
             }
-            Text("\(pct)%")
-                .font(.system(size: widthLimitee ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.trailing, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Progression : \(pct) %")
     }
 }
 

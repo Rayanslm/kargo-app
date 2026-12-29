@@ -195,15 +195,7 @@ private struct KargoWatchParcelCard: View {
 }
 
 private func couleurStatut(_ status: String) -> Color {
-    switch status {
-    case "out_for_delivery": return .green
-    case "delivered": return .mint
-    case "ready_for_pickup": return .cyan
-    case "exception": return .red
-    case "ordered": return .orange
-    case "shipped", "in_transit": return .blue
-    default: return .indigo
-    }
+    status == "exception" ? .red : .secondary
 }
 
 private struct KargoWatchParcelView: View {

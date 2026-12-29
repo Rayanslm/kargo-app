@@ -56,8 +56,8 @@ struct Transporteur: Identifiable, Hashable, Codable {
         return .international
     }
 
-    /// Tous les transporteurs partagent la teinte de l’application.
-    var couleur: Color { .primary }
+    /// Teinte neutre adaptative : évite le blanc pur dans les pastilles en mode sombre.
+    var couleur: Color { .secondary }
 
     static func groupes(filtre: String = "") -> [GroupeTransporteurs] {
         let q = filtre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

@@ -396,6 +396,7 @@ struct ColisListView: View {
                     .foregroundStyle(KargoPalette.encre)
                     .tracking(-0.75)
                     .lineLimit(1)
+                    .accessibilityIdentifier("home-header-title")
                 if sizeClass == .regular {
                     HStack(spacing: 6) {
                         Text("VOTRE SUIVI EN UN REGARD")
@@ -515,7 +516,19 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        .background { Color.clear }
+        .background {
+            if listeDefilee {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(.regularMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
+                    }
+            } else {
+                Color.clear
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: listeDefilee)
     }
 
     private var barreRechercheOuverte: some View {

@@ -111,6 +111,7 @@ struct ReglagesView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityIdentifier("setting-live-activity-auto")
                     .onChange(of: liveActivityAutoJour) { _, newValue in
                         KargoReglagesPartages.liveActivityAutoJourLivraison = newValue
                         if newValue {
@@ -157,6 +158,7 @@ struct ReglagesView: View {
                         }
 
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
+                        .accessibilityIdentifier("setting-alertes-status")
                         .onChange(of: notifsActives) { _, actif in
                             if actif {
                                 Task {
@@ -177,6 +179,7 @@ struct ReglagesView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityIdentifier("setting-masquer-pin")
                     .onChange(of: masquerPinVerrouille) { _, newValue in
                         KargoReglagesPartages.masquerPinVerrouille = newValue
                         store.synchroniserWidget(reloadImmediat: true)
@@ -201,7 +204,7 @@ struct ReglagesView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "slider.horizontal.3")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(KargoPalette.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Moteur local, clés API & sauvegarde")
                                     .font(.body.weight(.medium))
@@ -222,7 +225,7 @@ struct ReglagesView: View {
             }
             .scrollContentBackground(.hidden)
             .background(KargoGlassBackground())
-            .tint(Color.accentColor)
+            .tint(KargoPalette.accent)
             .kargoMargeBasTabBar()
             .navigationTitle("Réglages")
         }

@@ -9,16 +9,8 @@ struct RacineView: View {
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
 
-    /// Garde l'intérieur des vues ultra-sobre (monochrome par défaut, ou accent choisi si différent de l'ancien cobalt).
-    private var teinteContenu: Color {
-        guard let acc = KargoAccent(rawValue: accentRaw) else { return KargoPalette.encre }
-        switch acc {
-        case .monochrome:
-            return KargoPalette.encre
-        case .cobalt, .indigo, .emeraude, .ocean:
-            return acc.couleur
-        }
-    }
+    /// Une seule teinte adaptative pour les commandes, les marqueurs et les accents de contenu.
+    private var teinteContenu: Color { KargoPalette.accent }
 
     private func iconeBandeau(_ msg: String) -> (String, Color) {
         let low = msg.lowercased()
@@ -50,7 +42,7 @@ struct RacineView: View {
                     .tint(teinteContenu)
             }
         }
-        .tint(KargoPalette.encre)
+        .tint(KargoPalette.accent)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {

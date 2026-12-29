@@ -83,7 +83,6 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing \
             -project Kargo.xcodeproj -scheme Kargo \
-            -only-testing:KargoTests \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$PWD/dd-tests" \
             ONLY_ACTIVE_ARCH=YES \
@@ -180,6 +179,7 @@ jobs:
           SIM_NAME=$(echo "$SIM_INFO" | cut -d'|' -f2)
           SIM_RT=$(echo "$SIM_INFO" | cut -d'|' -f3)
           echo "Selected simulator: ${SIM_NAME} (${SIM_RT}) UDID=${UDID}"
+          echo "KARGO_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test-without-building \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
@@ -216,13 +216,42 @@ jobs:
             dd-tests/Logs/Test/*.xcresult
           if-no-files-found: warn
 
+      - name: Exécuter les tests d'interface iOS 27.3 (clair et sombre)
+        id: ios273-ui-tests
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          mkdir -p ui-captures
+          CAPTURES_DIR="$PWD/ui-captures" xcodebuild test-without-building \
+            -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoUITests \
+            -destination "id=$KARGO_SIMULATOR_UDID" \
+            -derivedDataPath "$PWD/dd-tests" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee ui-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\\*\\* TEST|Executed [0-9]+ tests" || true
+          grep -Eq "TEST (EXECUTE )?SUCCEEDED" ui-tests.log
+
+      - name: Archiver les captures et journaux UI
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-ui-${{ github.run_attempt }}
+          path: |
+            ui-tests.log
+            ui-captures/*.png
+            dd-tests/Logs/Test/*.xcresult
+          if-no-files-found: warn
+
       - name: Compiler Kargo Release (version selon la branche)
         run: |
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="3.2.14"
-            BUILD_NUMBER="3214"
+            MARKETING_VERSION="3.2.15"
+            BUILD_NUMBER="3215"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
@@ -380,10 +409,10 @@ jobs:
             Kargo.ipa
             source.json
 
-      - name: Bloquer la validation si les tests iOS 27.3 exacts échouent
-        if: steps.ios273-tests.outcome == 'failure'
+      - name: Bloquer la validation si les tests iOS ou UI échouent
+        if: steps.ios273-tests.outcome == 'failure' || steps.ios273-ui-tests.outcome == 'failure'
         run: |
-          echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : runtime absent ou tests en échec. Aucun GO QA."
+          echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : tests unitaires ou tests d'interface en échec. Aucun GO QA."
           exit 1
 
   publish:
