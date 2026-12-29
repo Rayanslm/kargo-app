@@ -170,7 +170,7 @@ struct KargoLiveActivity: Widget {
                                 Image(systemName: s.modeTransportSymbole ?? "shippingbox")
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.72))
-                                Text("Transport : \\(mode)")
+                                Text("Transport : \(mode)")
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(1)
