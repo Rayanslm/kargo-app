@@ -365,13 +365,13 @@ struct CarteColisView: View {
                                 .id(c.id)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
                     .scrollTargetLayout()
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
-                .padding(.horizontal, 16)
                 .animation(KargoAnim.layout(reduceMotion), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     mapSelectionTask?.cancel()
@@ -619,10 +619,29 @@ struct CarteColisView: View {
                 .animation(KargoAnim.swipe(reduceMotion), value: estActif)
                 .allowsHitTesting(false)
         }
+        .overlay {
+            if estActif && !reduceMotion {
+                RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+                    .stroke(Color.accentColor, lineWidth: 1.6)
+                    .phaseAnimator([false, true]) { content, phase in
+                        content
+                            .opacity(phase ? 0.16 : 0.62)
+                            .scaleEffect(phase ? 1.008 : 0.992)
+                    } animation: { _ in
+                        .easeInOut(duration: 1.45)
+                    }
+                    .allowsHitTesting(false)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .shadow(color: .black.opacity(estActif ? 0.085 : 0.045), radius: estActif ? 11 : 7, y: estActif ? 4 : 2)
         .contentShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .animation(KargoAnim.swipe(reduceMotion), value: estActif)
+        .onAppear {
+            guard selectionId == nil, let premier = geolocalises.first else { return }
+            selectionId = premier.id
+            selectionCarteId = premier.id
+        }
         .onTapGesture {
             KargoHaptics.selection()
             if estActif {
