@@ -179,7 +179,7 @@ final class KargoUITests: XCTestCase {
         }
         XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
         XCTAssertTrue(liveToggle.isHittable, "Le réglage Live Activity doit être visible et utilisable.")
-        for toggle in [pinToggle, statusToggle] {
+        for toggle in [statusToggle, pinToggle] {
             for _ in 0..<8 {
                 if toggle.exists && toggle.isHittable { break }
                 app.swipeUp()
