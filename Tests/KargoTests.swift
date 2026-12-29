@@ -1194,6 +1194,23 @@ final class KargoTests: XCTestCase {
 
         let compact = KargoLiveActivityFormatter.compactTrailingText(pour: longState, pct: 85)
         XCTAssertLessThanOrEqual(compact.count, 7, "Le texte compact Dynamic Island ne doit jamais déborder")
+        XCTAssertFalse(badgeEta.lowercased().contains("aujourd'hui"), "Le badge ETA ne doit pas répéter le libellé Aujourd'hui.")
+
+        var sansETA = longState
+        sansETA.codeRetrait = nil
+        sansETA.etaTexte = ""
+        sansETA.etaIA = nil
+        sansETA.arretsRestants = nil
+        sansETA.estLivraisonAujourdhui = false
+        sansETA.statutRaw = StatutColis.inTransit.rawValue
+        sansETA.statutLibelle = "En transit"
+        let badgeSansETA = KargoLiveActivityFormatter.badgeCourt(pour: sansETA, pin: nil, pct: 85)
+        XCTAssertEqual(badgeSansETA, "Suivi actif", "Le badge ne doit pas répéter le pourcentage déjà affiché à côté.")
+
+        sansETA.estLivraisonAujourdhui = true
+        sansETA.statutRaw = StatutColis.outForDelivery.rawValue
+        let badgeAujourdhui = KargoLiveActivityFormatter.badgeCourt(pour: sansETA, pin: nil, pct: 85)
+        XCTAssertEqual(badgeAujourdhui, "Livraison", "Le badge doit différencier l'échéance du libellé Aujourd'hui.")
     }
 
     @MainActor

@@ -263,14 +263,28 @@ enum KargoLiveActivityFormatter {
             let borne = max(0, min(arrets, 999))
             return borne <= 1 ? "1 arrêt" : "\(borne) arrêts"
         }
-        if !state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return bornerLabel(state.etaTexte, max: 15)
+        let eta = state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !eta.isEmpty {
+            return badgeETA(eta, estAujourdhui: state.estLivraisonAujourdhui)
         }
-        if let ia = state.etaIA, !ia.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return bornerLabel(ia, max: 15)
+        if let ia = state.etaIA?.trimmingCharacters(in: .whitespacesAndNewlines), !ia.isEmpty {
+            return badgeETA(ia, estAujourdhui: state.estLivraisonAujourdhui)
         }
-        if state.estLivraisonAujourdhui { return "Aujourd'hui" }
-        return "\(pct) %"
+        if state.estLivraisonAujourdhui { return "Livraison" }
+        if state.statut == .exception { return "Alerte" }
+        if state.statut == .delivered { return "Terminé" }
+        return "Suivi actif"
+    }
+
+    private static func badgeETA(_ raw: String, estAujourdhui: Bool) -> String {
+        var texte = raw
+        if estAujourdhui {
+            texte = texte
+                .replacingOccurrences(of: "Aujourd'hui", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "Aujourd’hui", with: "", options: .caseInsensitive)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return texte.isEmpty ? "Livraison" : bornerLabel(texte, max: 15)
     }
 
     static func compactTrailingText(pour state: KargoActivityAttributes.ContentState, pct: Int) -> String {

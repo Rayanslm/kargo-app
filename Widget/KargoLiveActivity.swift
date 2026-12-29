@@ -126,7 +126,7 @@ struct KargoLiveActivity: Widget {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(badge)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(neutre ? Color.white : Color.black)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                             .background(fondBadge, in: .capsule)
@@ -238,7 +238,8 @@ private struct KargoLockScreenLiveView: View {
     }
 
     private var fondIcone: Color {
-        estNeutre ? accent.opacity(0.16) : accent
+        // Le fond reste translucide : ne jamais poser une icône sur une tuile de même couleur.
+        accent.opacity(0.16)
     }
 
     var body: some View {
@@ -309,7 +310,7 @@ private struct KargoLockScreenLiveView: View {
                                 .minimumScaleFactor(0.72)
                                 .truncationMode(.tail)
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(estNeutre ? Color.white : Color.black)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
                         .background(fondBadge, in: .capsule)
@@ -383,7 +384,7 @@ private struct KargoLockScreenLiveView: View {
                     Spacer(minLength: 6)
                     Text(badge)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(estNeutre ? Color.white : Color.black)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(fondBadge, in: .capsule)

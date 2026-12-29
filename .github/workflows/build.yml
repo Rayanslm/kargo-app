@@ -250,8 +250,8 @@ jobs:
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="3.2.18"
-            BUILD_NUMBER="3218"
+            MARKETING_VERSION="3.2.19"
+            BUILD_NUMBER="3219"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
