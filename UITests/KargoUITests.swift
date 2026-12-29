@@ -45,18 +45,24 @@ final class KargoUITests: XCTestCase {
         // 1a. Accueil Hero Carte MapKit + fondu dégradé + bandeau (1/3)
         capture("01-accueil-hero-clair")
 
-        // 1b. Swipe horizontal sur le carrousel lui-même (pas sur des coordonnées écran globales).
-        let hero = app.scrollViews["hero-carousel"]
-        XCTAssertTrue(hero.waitForExistence(timeout: 10), "Le carrousel horizontal du Hero doit être accessible.")
-        hero.swipeLeft()
+        // 1b. Le ScrollView SwiftUI n'est pas toujours exposé comme XCUIElementTypeScrollView.
+        // On vérifie d'abord le compteur du Hero, puis on effectue le même geste horizontal
+        // par coordonnées normalisées que dans le parcours sombre.
         let compteur = app.staticTexts.matching(identifier: "hero-counter").firstMatch
+        XCTAssertTrue(compteur.waitForExistence(timeout: 10), "Le compteur du carrousel Hero doit être accessible.")
+        XCTAssertEqual(compteur.label, "1/3", "Le Hero doit commencer sur le premier colis.")
+
+        let departHero = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.34))
+        let arriveeHero = app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.34))
+        departHero.press(forDuration: 0.05, thenDragTo: arriveeHero)
+
         let pageDeux = NSPredicate(format: "label == %@", "2/3")
         expectation(for: pageDeux, evaluatedWith: compteur)
         waitForExpectations(timeout: 8)
         capture("02-accueil-hero-swipe-clair")
 
-        // Retour sur le premier colis.
-        hero.swipeRight()
+        // Retour sur le premier colis et vérification de la pagination.
+        arriveeHero.press(forDuration: 0.05, thenDragTo: departHero)
         let pageUne = NSPredicate(format: "label == %@", "1/3")
         expectation(for: pageUne, evaluatedWith: compteur)
         waitForExpectations(timeout: 8)
