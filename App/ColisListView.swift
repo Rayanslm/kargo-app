@@ -623,6 +623,13 @@ struct ColisListView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Colis vedette \(idx + 1) sur \(total)")
                             }
+                            Text("\(heroIndexCourant + 1)/\(total)")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(KargoPalette.encre)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(KargoPalette.surfaceSubtile, in: Capsule())
+                                .accessibilityIdentifier("hero-counter")
                         }
                         .padding(.bottom, 12)
                     }

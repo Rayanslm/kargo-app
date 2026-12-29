@@ -70,7 +70,7 @@ struct KargoWatchHomeView: View {
                         }
 
                         Text("Mis à jour \(payload.updatedAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 2)
@@ -114,7 +114,7 @@ private struct KargoWatchMetric: View {
                 .foregroundStyle(color)
                 .contentTransition(.numericText())
             Text(title)
-                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
                 .tracking(0.7)
                 .foregroundStyle(.secondary)
         }
@@ -167,7 +167,7 @@ private struct KargoWatchParcelCard: View {
             }
 
             Text(parcel.statusLabel)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(color)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +195,8 @@ private struct KargoWatchParcelCard: View {
 }
 
 private func couleurStatut(_ status: String) -> Color {
-    status == "exception" ? .red : .secondary
+    // Les états normaux restent neutres, mais le texte doit conserver un contraste fort.
+    status == "exception" ? .red : .primary
 }
 
 private struct KargoWatchParcelView: View {

@@ -503,7 +503,6 @@ private struct KargoIslandLeading: View {
         Image(systemName: icone)
             .font(.system(size: widthLimitee ? 11 : 12, weight: .semibold))
             .foregroundStyle(neutre ? .white : accent)
-            .padding(.leading, 2)
     }
 }
 

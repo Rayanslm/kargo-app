@@ -162,10 +162,18 @@ final class KargoUITests: XCTestCase {
         capture("13-entete-accueil-defilement-sombre")
 
         onglet("Réglages")
-        let liveToggle = app.switches["setting-live-activity-auto"]
+        // Les réglages Live Activity sont plus bas dans la Form : les rendre visibles avant les assertions.
+        for _ in 0..<4 {
+            if app.descendants(matching: .any)["setting-live-activity-auto"].exists { break }
+            app.swipeUp()
+        }
+        let liveToggle = app.descendants(matching: .any)["setting-live-activity-auto"]
+        let pinToggle = app.descendants(matching: .any)["setting-masquer-pin"]
+        let statusToggle = app.descendants(matching: .any)["setting-alertes-status"]
         XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
-        XCTAssertTrue(app.switches["setting-masquer-pin"].exists, "Le réglage de confidentialité du PIN doit rester accessible.")
-        XCTAssertTrue(app.switches["setting-alertes-status"].exists, "Le réglage des alertes doit rester accessible.")
+        XCTAssertTrue(pinToggle.exists, "Le réglage de confidentialité du PIN doit rester accessible.")
+        XCTAssertTrue(statusToggle.exists, "Le réglage des alertes doit rester accessible.")
+        XCTAssertTrue(liveToggle.isHittable, "Le réglage Live Activity doit être visible et utilisable.")
         capture("14-reglages-interrupteurs-sombre")
     }
 
