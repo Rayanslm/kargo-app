@@ -145,7 +145,7 @@ struct GmailConnectView: View {
             HStack(spacing: 12) {
                 Image(systemName: store.gmailConnecte ? "checkmark.shield.fill" : "envelope.badge.shield.half.filled")
                     .font(.title2)
-                    .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : Color.accentColor)
+                    .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : KargoPalette.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.gmailConnecte ? store.gmailModeConnexionLibelle : "Non connecté")
                         .font(.headline)
@@ -382,9 +382,9 @@ struct GmailConnectView: View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(num)")
                 .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(KargoPalette.encreInverse)
                 .frame(width: 22, height: 22)
-                .background(Color.accentColor, in: .circle)
+                .background(KargoPalette.accent, in: .circle)
             Text(texte)
                 .font(.subheadline)
         }

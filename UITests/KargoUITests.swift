@@ -169,18 +169,23 @@ final class KargoUITests: XCTestCase {
         }
         XCTAssertTrue(app.tabBars.buttons["Réglages"].waitForExistence(timeout: 8), "La barre d'onglets doit redevenir accessible.")
         onglet("Réglages")
-        // Les réglages Live Activity sont plus bas dans la Form : les rendre visibles avant les assertions.
-        for _ in 0..<4 {
-            if app.descendants(matching: .any).matching(identifier: "setting-live-activity-auto").firstMatch.exists { break }
-            app.swipeUp()
-        }
+        // Parcourir la Form jusqu'à ce que le contrôle soit réellement visible, pas seulement chargé dans l'arbre d'accessibilité.
         let liveToggle = app.descendants(matching: .any).matching(identifier: "setting-live-activity-auto").firstMatch
         let pinToggle = app.descendants(matching: .any).matching(identifier: "setting-masquer-pin").firstMatch
         let statusToggle = app.descendants(matching: .any).matching(identifier: "setting-alertes-status").firstMatch
+        for _ in 0..<12 {
+            if liveToggle.exists && liveToggle.isHittable { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
-        XCTAssertTrue(pinToggle.exists, "Le réglage de confidentialité du PIN doit rester accessible.")
-        XCTAssertTrue(statusToggle.exists, "Le réglage des alertes doit rester accessible.")
         XCTAssertTrue(liveToggle.isHittable, "Le réglage Live Activity doit être visible et utilisable.")
+        for toggle in [pinToggle, statusToggle] {
+            for _ in 0..<8 {
+                if toggle.exists && toggle.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(toggle.exists && toggle.isHittable, "Chaque interrupteur doit être visible et accessible.")
+        }
         capture("14-reglages-interrupteurs-sombre")
     }
 

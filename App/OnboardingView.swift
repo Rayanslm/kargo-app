@@ -62,9 +62,9 @@ struct OnboardingView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "shippingbox.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(KargoPalette.encreInverse)
                             .frame(width: 28, height: 28)
-                            .background(Color.accentColor, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                            .background(KargoPalette.accent, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
                         Text("Kargo")
                             .font(.headline)
                     }

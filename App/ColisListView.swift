@@ -688,7 +688,7 @@ struct ColisListView: View {
                 }
                 .labelStyle(.titleOnly)
                 .buttonBorderShape(.capsule)
-                .tint(KargoPalette.encre)
+                .tint(KargoPalette.accent)
 
                 Button {
                     withAnimation(KargoAnim.interaction(reduceMotion)) {
@@ -826,7 +826,7 @@ struct ColisListView: View {
                     .background(KargoPalette.surfaceSubtile, in: .capsule)
                     .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.5))
                 }
-                .tint(KargoPalette.encre)
+                .tint(KargoPalette.accent)
                 .accessibilityLabel("Trier")
             }
         }
@@ -1814,7 +1814,7 @@ private struct KargoHeroMapPage: View {
                                 .overlay {
                                     Image(systemName: colis.symboleVehiculeCarte)
                                         .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(.white.opacity(opacitePointe))
+                                        .foregroundStyle(KargoPalette.encreInverse.opacity(opacitePointe))
                                         .rotationEffect(.radians(angleVoyageur))
                                 }
                                 .shadow(color: couleurTrace.opacity(0.48 * opacitePointe), radius: 12, y: 3)
@@ -1864,7 +1864,7 @@ private struct KargoHeroMapPage: View {
                             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
                         Image(systemName: route.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte))
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(KargoPalette.encreInverse)
                             .rotationEffect(.degrees(route.count < 2 && animerParcours ? sin(etat.phaseHaloSeul * 2 * .pi) * 10 : 0))
                             .scaleEffect(route.count < 2 && animerParcours ? (0.92 + 0.12 * soloEchelle) : 1)
                     }
@@ -1891,7 +1891,7 @@ private struct KargoHeroMapPage: View {
                             .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
                         Image(systemName: "box.truck.fill")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(KargoPalette.encreInverse)
                     }
                 }
             }
@@ -2050,7 +2050,7 @@ private struct KargoHeroMapPage: View {
                         Text("\(index + 1)/\(total)")
                             .font(.caption2.weight(.semibold).monospacedDigit())
                             .foregroundStyle(.tertiary)
-                            .accessibilityIdentifier("hero-counter")
+                            .accessibilityIdentifier("hero-card-counter")
                     }
                 }
                 .padding(.horizontal, 12)
@@ -2093,7 +2093,7 @@ private struct KargoHeroMapPage: View {
                             Text("Ouvrir")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(KargoPalette.encreInverse)
                         .padding(.horizontal, 26)
                         .frame(height: 44)
                         .background(couleurTrajetHero, in: .capsule)

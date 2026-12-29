@@ -388,7 +388,7 @@ struct KargoCarrierMonogram: View {
 
             if estLive {
                 Circle()
-                    .fill(KargoPalette.emeraude)
+                    .fill(KargoPalette.accent)
                     .frame(width: max(9, taille * 0.22), height: max(9, taille * 0.22))
                     .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
                     .offset(x: 2, y: 2)

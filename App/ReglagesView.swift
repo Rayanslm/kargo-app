@@ -33,7 +33,7 @@ struct ReglagesView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "envelope.badge.fill")
                                 .font(.title3)
-                                .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : Color.accentColor)
+                                .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : KargoPalette.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Boîte Gmail & e-mails")
                                     .font(.body.weight(.medium))

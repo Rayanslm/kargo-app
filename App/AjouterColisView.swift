@@ -158,7 +158,7 @@ struct AjouterColisView: View {
                         }
                         .labelStyle(.iconOnly)
                         .buttonBorderShape(.capsule)
-                        .tint(Color.accentColor)
+                        .tint(KargoPalette.accent)
                         .accessibilityLabel("Coller")
 
                         Button {
@@ -174,7 +174,7 @@ struct AjouterColisView: View {
                     if let extractionInfo {
                         Label(extractionInfo, systemImage: "wand.and.stars")
                             .font(.caption)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(KargoPalette.accent)
                     }
 
                     if let messageErreur {
@@ -215,10 +215,10 @@ struct AjouterColisView: View {
                             Spacer()
                             Text(transporteurId == "auto" ? "Auto" : "Manuel")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(KargoPalette.accent)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.12), in: .capsule)
+                                .background(KargoPalette.accent.opacity(0.12), in: .capsule)
                         }
                         .padding(.vertical, 2)
                     }

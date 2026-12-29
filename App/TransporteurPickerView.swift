@@ -89,11 +89,11 @@ struct TransporteurPickerSheet: View {
                             HStack(spacing: 12) {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.accentColor.opacity(0.14))
+                                        .fill(KargoPalette.accent.opacity(0.14))
                                         .frame(width: 32, height: 32)
                                     Image(systemName: "sparkles")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(KargoPalette.accent)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Détection automatique")
@@ -113,7 +113,7 @@ struct TransporteurPickerSheet: View {
                                 if selection == "auto" {
                                     Image(systemName: "checkmark")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(KargoPalette.accent)
                                 }
                             }
                             .contentShape(.rect)
@@ -158,7 +158,7 @@ struct TransporteurPickerSheet: View {
                                     if selection == tr.id {
                                         Image(systemName: "checkmark")
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(KargoPalette.accent)
                                     }
                                 }
                                 .contentShape(.rect)
@@ -189,7 +189,7 @@ struct TransporteurPickerSheet: View {
                                 if selection == "other" {
                                     Image(systemName: "checkmark")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(KargoPalette.accent)
                                 }
                             }
                             .contentShape(.rect)

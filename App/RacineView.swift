@@ -20,7 +20,7 @@ struct RacineView: View {
         if low.contains("copié") || low.contains("ajouté") || low.contains("actualisé") || low.contains("épinglé") || low.contains("enregistr") || low.contains("succès") || low.contains("synchronis") || low.contains("restauré") || low.contains("connecté") || low.contains("importé") || low.contains("livré") {
             return ("checkmark.circle.fill", KargoPalette.emeraude)
         }
-        return ("info.circle.fill", Color.accentColor)
+        return ("info.circle.fill", KargoPalette.accent)
     }
 
     var body: some View {

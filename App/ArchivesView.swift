@@ -131,7 +131,7 @@ struct ArchivesView: View {
                                         } label: {
                                             Label("Restaurer", systemImage: "arrow.uturn.backward")
                                         }
-                                        .tint(Color.accentColor)
+                                        .tint(KargoPalette.accent)
                                     }
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                         Button(role: .destructive) {

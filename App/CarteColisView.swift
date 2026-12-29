@@ -96,7 +96,7 @@ struct CarteColisView: View {
                     if segments.parcouru.count >= 2 {
                         MapPolyline(coordinates: segments.parcouru)
                             .stroke(
-                                Color.accentColor.opacity(isSelected ? 0.92 : 0.28),
+                                KargoPalette.accent.opacity(isSelected ? 0.92 : 0.28),
                                 style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round)
                             )
                     }
@@ -130,7 +130,7 @@ struct CarteColisView: View {
                                 ZStack {
                                     if selectionCarteId == c.id {
                                         Circle()
-                                            .fill((estRelaisPin ? Color.accentColor : c.statutEffectif.couleur).opacity(0.13))
+                                            .fill((estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur).opacity(0.13))
                                             .frame(width: 46, height: 46)
                                             .blur(radius: 1.5)
                                     }
@@ -142,13 +142,13 @@ struct CarteColisView: View {
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte)
                                         .symbolEffect(.pulse, options: .repeating, isActive: selectionCarteId == c.id && !reduceMotion)
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
+                                        .foregroundStyle(KargoPalette.encreInverse)
                                 }
                                 .overlay(alignment: .topTrailing) {
                                     if cluster.count > 1 {
                                         Text("\(cluster.count)")
                                             .font(.system(size: 10, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(KargoPalette.encreInverse)
                                             .padding(4)
                                             .background(KargoPalette.accent, in: Circle())
                                             .offset(x: 5, y: -5)
@@ -188,7 +188,7 @@ struct CarteColisView: View {
                                         .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
                                     Image(systemName: "box.truck.fill")
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(KargoPalette.encreInverse)
                                 }
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
@@ -290,7 +290,7 @@ struct CarteColisView: View {
             if geolocalises.count > 1, selectionId != nil {
                 Text("· \(indexSelectionne + 1)/\(geolocalises.count)")
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(KargoPalette.accent)
             }
         }
         .padding(.horizontal, 13)
@@ -539,7 +539,7 @@ struct CarteColisView: View {
                        let dist = locationManager.distanceFormatee(vers: coord) {
                         Label(dist, systemImage: "location.fill")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(KargoPalette.accent)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -613,21 +613,21 @@ struct CarteColisView: View {
         .overlay {
             if estActif {
                 RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.055))
+                    .fill(KargoPalette.accent.opacity(0.055))
                     .matchedGeometryEffect(id: "kargo-selected-map-card", in: selectionCarteScope)
                     .allowsHitTesting(false)
             }
         }
         .overlay {
             RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .strokeBorder(estActif ? Color.accentColor.opacity(0.34) : .clear, lineWidth: 1)
+                .strokeBorder(estActif ? KargoPalette.accent.opacity(0.34) : .clear, lineWidth: 1)
                 .animation(KargoAnim.swipe(reduceMotion), value: estActif)
                 .allowsHitTesting(false)
         }
         .overlay {
             if estActif && !reduceMotion {
                 RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                    .stroke(Color.accentColor, lineWidth: 1.6)
+                    .stroke(KargoPalette.accent, lineWidth: 1.6)
                     .phaseAnimator([false, true]) { content, phase in
                         content
                             .opacity(phase ? 0.16 : 0.62)

@@ -121,7 +121,7 @@ struct StatsView: View {
                         .accessibilityLabel("\(tauxLivraison) pour cent de colis livrés")
                     }
                     .padding(18)
-                    .kargoHeroCard(tint: Color.accentColor, cornerRadius: KargoRayon.primaire)
+                    .kargoHeroCard(tint: KargoPalette.accent, cornerRadius: KargoRayon.primaire)
 
                     // Grille KPI 2×2
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {

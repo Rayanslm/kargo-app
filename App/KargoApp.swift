@@ -181,7 +181,7 @@ struct KargoApp: App {
             VStack(spacing: 18) {
                 Image(systemName: "faceid")
                     .font(.system(size: 54, weight: .light))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(KargoPalette.accent)
                 Text("Kargo est verrouillé")
                     .font(.title2.weight(.bold))
                 Text("Authentifie-toi avec Face ID ou le code de ton iPhone pour consulter tes colis.")

@@ -118,7 +118,7 @@ struct GmailImportPreviewSheet: View {
                 HStack(spacing: 12) {
                     Image(systemName: dejaSuivi ? "checkmark.seal.fill" : (coche ? "checkmark.circle.fill" : "circle"))
                         .font(.title3)
-                        .foregroundStyle(dejaSuivi ? KargoPalette.emeraude : (coche ? Color.accentColor : Color.secondary))
+                        .foregroundStyle(dejaSuivi ? KargoPalette.emeraude : (coche ? KargoPalette.accent : Color.secondary))
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -129,8 +129,8 @@ struct GmailImportPreviewSheet: View {
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.14), in: .capsule)
-                                .foregroundStyle(Color.accentColor)
+                                .background(KargoPalette.accent.opacity(0.14), in: .capsule)
+                                .foregroundStyle(KargoPalette.accent)
                             Spacer()
                             if dejaSuivi {
                                 Text("Déjà suivi")
@@ -165,7 +165,7 @@ struct GmailImportPreviewSheet: View {
             .kargoContentCard(cornerRadius: KargoRayon.secondaire)
             .overlay(
                 RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                    .strokeBorder(coche ? Color.accentColor : Color.clear, lineWidth: 1.5)
+                    .strokeBorder(coche ? KargoPalette.accent : Color.clear, lineWidth: 1.5)
             )
         }
         .buttonStyle(.plain)
@@ -202,10 +202,10 @@ struct GmailImportPreviewSheet: View {
                     if let pin = item.pickup_code, !pin.isEmpty {
                         Label("PIN \(pin)", systemImage: "lock.open.fill")
                             .font(.caption2.monospaced().weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(KargoPalette.accent)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.12), in: .capsule)
+                            .background(KargoPalette.accent.opacity(0.12), in: .capsule)
                     }
                     if let stops = item.stops_remaining {
                         Label("\(stops) arrêt\(stops > 1 ? "s" : "")", systemImage: "box.truck.fill")

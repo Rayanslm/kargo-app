@@ -413,7 +413,7 @@ struct ColisDetailView: View {
                             .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.5))
                         Image(systemName: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(c.statutEffectif == .exception ? .white : KargoPalette.encreInverse)
+                            .foregroundStyle(KargoPalette.encreInverse)
                     }
                 }
             }
@@ -429,7 +429,7 @@ struct ColisDetailView: View {
                             .overlay(Circle().stroke(.white, lineWidth: 2.5))
                         Image(systemName: "box.truck.fill")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(KargoPalette.encreInverse)
                     }
                 }
             }
@@ -465,7 +465,7 @@ struct ColisDetailView: View {
             HStack(spacing: 7) {
                 Image(systemName: estRelaisPin ? "mappin.circle.fill" : "location.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(estRelaisPin ? Color.accentColor : c.statutEffectif.couleur)
+                    .foregroundStyle(estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur)
                 Text(c.lieuExactAffiche)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -602,7 +602,7 @@ struct ColisDetailView: View {
             HStack {
                 Label("Coffre-fort Retrait", systemImage: "lock.shield.fill")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(KargoPalette.accent)
                 Spacer()
                 if let deadline = c.dateLimiteRetrait {
                     Label(
@@ -689,7 +689,7 @@ struct ColisDetailView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "mappin.and.ellipse")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(KargoPalette.accent)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(relais)
@@ -710,12 +710,12 @@ struct ColisDetailView: View {
                     if let est = trajetEstimation {
                         Label(est.resumeComplet, systemImage: "location.fill")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(KargoPalette.accent)
                             .lineLimit(2)
                     } else if let dist = locationManager.distanceFormatee(vers: coord) {
                         Label(calculEtaEnCours ? "\(dist) · calcul des durées…" : dist, systemImage: "location.fill")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(KargoPalette.accent)
                     } else if locationManager.enLocalisation || calculEtaEnCours {
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small)
@@ -1069,7 +1069,7 @@ struct ColisDetailView: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "shippingbox")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(KargoPalette.accent)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Colis d'origine")
                                     .font(.caption2)
@@ -1159,16 +1159,16 @@ struct ColisDetailView: View {
             HStack(spacing: 8) {
                 Label("Estimation & Prédiction IA", systemImage: "sparkles")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(KargoPalette.accent)
                     .symbolEffect(.pulse, options: .repeating, isActive: chargementIA && !KargoAnim.estEnTestUI)
                 Spacer()
                 if let p = predictionIA {
                     Text(p.estGemini ? "Gemini · \(p.confiance) %" : "IA locale · \(p.confiance) %")
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(KargoPalette.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.12), in: .capsule)
+                        .background(KargoPalette.accent.opacity(0.12), in: .capsule)
                 }
                 Button {
                     KargoHaptics.impact(.light)
@@ -1202,7 +1202,7 @@ struct ColisDetailView: View {
                     Text("PRÉDICTION IA")
                         .font(.caption2.weight(.bold))
                         .tracking(0.5)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(KargoPalette.accent)
                     if let p = predictionIA {
                         Text(p.dateEstimeeIA)
                             .font(.subheadline.weight(.bold))
@@ -1220,7 +1220,7 @@ struct ColisDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Color.accentColor.opacity(opaciteFondTeinte), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                .background(KargoPalette.accent.opacity(opaciteFondTeinte), in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
             }
 
             if let p = predictionIA {
@@ -1249,7 +1249,7 @@ struct ColisDetailView: View {
                         ForEach(p.etapes) { e in
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: e.statut == "fait" ? "checkmark.circle.fill" : (e.statut == "en_cours" ? "circle.dotted.circle" : "circle"))
-                                    .foregroundStyle(e.statut == "a_venir" ? Color.secondary : Color.accentColor)
+                                    .foregroundStyle(e.statut == "a_venir" ? Color.secondary : KargoPalette.accent)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack {
                                         Text(e.nom).font(.footnote.weight(.semibold))
@@ -1301,7 +1301,7 @@ struct ColisDetailView: View {
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.roundedRectangle(radius: 14))
-                    .tint(liveManager.estEpingle(c) ? KargoPalette.carmin : Color.accentColor)
+                    .tint(liveManager.estEpingle(c) ? KargoPalette.carmin : KargoPalette.accent)
                 }
 
                 if c.urlOfficielle != nil {
@@ -1382,14 +1382,14 @@ struct ColisDetailView: View {
             HStack {
                 Label("Délai de rétractation", systemImage: "arrow.uturn.left.circle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(jours <= 3 ? KargoPalette.ambre : Color.accentColor)
+                    .foregroundStyle(jours <= 3 ? KargoPalette.ambre : KargoPalette.accent)
                 Spacer()
                 Text(jours == 0 ? "Dernier jour" : "Encore \(jours) j")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(jours <= 3 ? KargoPalette.ambre : Color.accentColor)
+                    .foregroundStyle(jours <= 3 ? KargoPalette.ambre : KargoPalette.accent)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background((jours <= 3 ? KargoPalette.ambre : Color.accentColor).opacity(0.14), in: .capsule)
+                    .background((jours <= 3 ? KargoPalette.ambre : KargoPalette.accent).opacity(0.14), in: .capsule)
             }
             Text("Rétractation : \(jours == 0 ? "dernier jour" : "encore \(jours) jour\(jours > 1 ? "s" : "")") (jusqu'au \(limite.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day().month(.wide)))).")
                 .font(.caption)
@@ -1549,7 +1549,7 @@ struct ColisDetailView: View {
                 Label(historiqueComplet ? "Masquer l’historique" : "Voir l’historique complet", systemImage: "clock.arrow.circlepath")
                     .font(.footnote.weight(.semibold))
             }
-            .tint(KargoPalette.encre)
+            .tint(KargoPalette.accent)
         }
         .padding(18)
         .kargoContentCard(cornerRadius: KargoRayon.primaire)

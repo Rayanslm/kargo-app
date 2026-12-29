@@ -164,7 +164,7 @@ struct GuichetPassView: View {
                                     HStack(alignment: .top, spacing: 10) {
                                         Image(systemName: "mappin.and.ellipse")
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(KargoPalette.accent)
                                             .padding(.top, 2)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text("Point relais")
