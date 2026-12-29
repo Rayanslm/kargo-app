@@ -507,17 +507,7 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(KargoPalette.encre.opacity(0.08))
-                        .frame(height: 0.5)
-                }
-                .ignoresSafeArea(edges: .top)
-                .opacity(listeDefilee || rechercheActive || colisHero.isEmpty ? 1 : 0)
-        }
+        .background { Color.clear }
     }
 
     private var barreRechercheOuverte: some View {
@@ -587,8 +577,8 @@ struct ColisListView: View {
                         .scrollTargetLayout()
                     }
                     .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
                     .scrollTargetBehavior(.paging)
+                    .clipped()
                     .scrollPosition(id: $heroSelectedId)
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                     .frame(height: hauteurHero)
@@ -1622,9 +1612,9 @@ private struct KargoHeroMapPage: View {
                 let lats = pointsProches.map(\.latitude)
                 let lons = pointsProches.map(\.longitude)
                 if let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() {
-                    let latDelta = min(max((maxLat - minLat) * 1.45, 0.22), 4.5)
-                    let lonDelta = min(max((maxLon - minLon) * 1.45, 0.22), 5.5)
-                    return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2), span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
+                    let latDelta = min(max(max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35, 0.22), 4.5)
+                    let lonDelta = min(max(max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35, 0.22), 5.5)
+                    return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
                 }
             }
             return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: 1.15, longitudeDelta: 1.44))
@@ -2005,8 +1995,8 @@ private struct KargoHeroMapPage: View {
                     .init(color: .clear, location: 0.33),
                     .init(color: KargoPalette.fond.opacity(0.32), location: 0.49),
                     .init(color: KargoPalette.fond.opacity(0.76), location: 0.65),
-                    .init(color: KargoPalette.fond.opacity(0.95), location: 0.80),
-                    .init(color: KargoPalette.fond, location: 1.00)
+                    .init(color: KargoPalette.fond.opacity(0.52), location: 0.80),
+                    .init(color: .clear, location: 1.00)
                 ],
                 startPoint: .top,
                 endPoint: .bottom

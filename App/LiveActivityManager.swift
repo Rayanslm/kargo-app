@@ -462,7 +462,9 @@ final class LiveActivityManager {
             carteFichierDynamicIsland: bornerOpt(carteFichierDynamicIsland, max: 80),
             carteVersion: carteVersion,
             estLivraisonAujourdhui: colis.estLivraisonAujourdhui,
-            arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil
+            arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil,
+            modeTransportLibelle: colis.modeTransportCarte?.libelle,
+            modeTransportSymbole: colis.modeTransportCarte?.symbole
         )
     }
 

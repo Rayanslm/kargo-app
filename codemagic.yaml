@@ -62,6 +62,7 @@ workflows:
           if ! xcodebuild build-for-testing \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
+            -only-testing:KargoUITests \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$CM_BUILD_DIR/dd-tests" \
             ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
@@ -94,12 +95,15 @@ workflows:
           xcodebuild test-without-building \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
+            -only-testing:KargoUITests \
             -destination "id=$SIM_UDID" \
             -derivedDataPath "$CM_BUILD_DIR/dd-tests" \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$CM_BUILD_DIR/unit-tests.log"
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" "$CM_BUILD_DIR/unit-tests.log"
+          mkdir -p "$CM_BUILD_DIR/kargo-previews"
+          find /tmp/kargo-previews -maxdepth 1 -name '*.png' -exec cp {} "$CM_BUILD_DIR/kargo-previews/" \\; 2>/dev/null || true
           python3 - <<'PY'
           import os, re
           log = open(os.path.join(os.environ["CM_BUILD_DIR"], "unit-tests.log"), encoding="utf-8", errors="replace").read()
@@ -151,7 +155,7 @@ workflows:
           PLIST_BUILD="$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)"
           test "$PLIST_VERSION" = "$KARGO_VERSION"
           test "$PLIST_BUILD" = "$KARGO_BUILD"
-      - name: Générer, valider et publier automatiquement sur GitHub SideStore
+      - name: Générer et valider le candidat SideStore (publication verrouillée)
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR"
@@ -160,9 +164,13 @@ workflows:
           export IPA="Kargo.ipa"
           export VERSION="$KARGO_VERSION"
           export BUILD="$KARGO_BUILD"
-          export COMMIT_MSG="Kargo 3.2 — refonte de la carte, navigation, animations, interface et Dynamic Island."
+          export COMMIT_MSG="Kargo 3.2 — corrections carte, interface et Dynamic Island."
           python3 scripts/generate-source.py
           python3 scripts/validate-source.py source.json Kargo.ipa
+          if [[ "${KARGO_PUBLISH_APPROVED:-false}" != "true" ]]; then
+            echo "CANDIDAT VALIDÉ — publication SideStore verrouillée. Définir KARGO_PUBLISH_APPROVED=true après revue visuelle."
+            exit 0
+          fi
           python3 scripts/publish-sidestore-release.py
     artifacts:
       - Kargo.ipa

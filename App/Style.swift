@@ -10,7 +10,7 @@ enum KargoPalette {
     static let fond = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.055, green: 0.075, blue: 0.115, alpha: 1)
-            : UIColor(red: 0.955, green: 0.968, blue: 0.985, alpha: 1)
+            : UIColor(red: 0.925, green: 0.936, blue: 0.952, alpha: 1)
     })
 
     static let encre = Color(uiColor: UIColor { t in
@@ -78,7 +78,7 @@ enum KargoPalette {
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.105, green: 0.135, blue: 0.19, alpha: 1)
-            : UIColor(red: 0.995, green: 0.998, blue: 1.00, alpha: 1)
+            : UIColor(red: 0.955, green: 0.963, blue: 0.975, alpha: 1)
     })
 
     static let surfaceSubtile = Color(uiColor: UIColor { t in
@@ -244,7 +244,10 @@ private struct KargoSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if interactive && !reduceTransparency {
-            content.glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            content
+                .background(KargoPalette.surfaceCalme.opacity(colorScheme == .dark ? 0.92 : 0.96), in: shape)
+                .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
+                .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.055), radius: 8, y: 3)
         } else if reduceTransparency {
             content
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
@@ -298,7 +301,10 @@ private struct KargoGlassCapsuleModifier: ViewModifier {
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: .capsule)
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8))
         } else {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+            content
+                .background(KargoPalette.surfaceCalme.opacity(0.96), in: .capsule)
+                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                .shadow(color: Color.black.opacity(0.045), radius: 6, y: 2)
         }
     }
 }

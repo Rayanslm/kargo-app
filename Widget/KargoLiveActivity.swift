@@ -165,6 +165,17 @@ struct KargoLiveActivity: Widget {
                                     .frame(maxWidth: 112, alignment: .trailing)
                             }
                         }
+                        if let mode = s.modeTransportLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            HStack(spacing: 5) {
+                                Image(systemName: s.modeTransportSymbole ?? "shippingbox")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                Text("Transport : \\(mode)")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .lineLimit(1)
+                            }
+                        }
                         if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             HStack(spacing: 5) {
                                 Image(systemName: "mappin")
@@ -200,7 +211,6 @@ struct KargoLiveActivity: Widget {
                 .tint(neutre ? Color.white : accent)
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
-            .keylineTint(Self.keyline(pour: s)).widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.

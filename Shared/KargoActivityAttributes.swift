@@ -22,11 +22,14 @@ struct KargoActivityAttributes: ActivityAttributes {
         var carteVersion: Int = 0
         var estLivraisonAujourdhui: Bool = false
         var arretsRestants: Int? = nil
+        var modeTransportLibelle: String? = nil
+        var modeTransportSymbole: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case nom, transporteurNom, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
             case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
+            case modeTransportLibelle, modeTransportSymbole
         }
 
         init(
@@ -46,7 +49,9 @@ struct KargoActivityAttributes: ActivityAttributes {
             carteFichierDynamicIsland: String? = nil,
             carteVersion: Int = 0,
             estLivraisonAujourdhui: Bool = false,
-            arretsRestants: Int? = nil
+            arretsRestants: Int? = nil,
+            modeTransportLibelle: String? = nil,
+            modeTransportSymbole: String? = nil
         ) {
             self.nom = nom
             self.transporteurNom = transporteurNom
@@ -65,6 +70,8 @@ struct KargoActivityAttributes: ActivityAttributes {
             self.carteVersion = carteVersion
             self.estLivraisonAujourdhui = estLivraisonAujourdhui
             self.arretsRestants = arretsRestants
+            self.modeTransportLibelle = modeTransportLibelle
+            self.modeTransportSymbole = modeTransportSymbole
         }
 
         init(from decoder: Decoder) throws {
@@ -86,6 +93,8 @@ struct KargoActivityAttributes: ActivityAttributes {
             carteVersion = try c.decodeIfPresent(Int.self, forKey: .carteVersion) ?? 0
             estLivraisonAujourdhui = try c.decodeIfPresent(Bool.self, forKey: .estLivraisonAujourdhui) ?? false
             arretsRestants = try c.decodeIfPresent(Int.self, forKey: .arretsRestants)
+            modeTransportLibelle = try c.decodeIfPresent(String.self, forKey: .modeTransportLibelle)
+            modeTransportSymbole = try c.decodeIfPresent(String.self, forKey: .modeTransportSymbole)
         }
 
         var statut: StatutColis {

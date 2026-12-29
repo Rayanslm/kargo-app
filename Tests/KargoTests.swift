@@ -14,6 +14,12 @@ final class KargoTests: XCTestCase {
 
 
 
+    func testDetectionModeTransportExpliciteAvionEtBateau() {
+        XCTAssertEqual(ModeTransportCarte.detecter(dans: "Départ par avion depuis l'aéroport"), .avion)
+        XCTAssertEqual(ModeTransportCarte.detecter(dans: "Embarqué sur le ferry au port"), .bateau)
+        XCTAssertNil(ModeTransportCarte.detecter(dans: "Colis en cours de traitement au centre logistique"))
+    }
+
     // MARK: - Présentation cartographique du trajet
 
     func testRouteColisPresentationSepareParcoursEtTrajetRestantAvecGPSRecent() {
