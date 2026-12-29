@@ -21,7 +21,7 @@ jobs:
   build:
     name: Tests unitaires puis compilation IPA Release (Xcode 27.3)
     if: "!startsWith(github.ref, 'refs/heads/preview/')"
-    runs-on: xcode-27
+    runs-on: bitrise-runner-Kargo
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
