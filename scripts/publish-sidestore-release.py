@@ -17,7 +17,7 @@ if not TOKEN:
     raise SystemExit("GITHUB_TOKEN absent : vérifier le groupe Codemagic kargo_release.")
 ALLOWED_BRANCHES = {"feat/kargo-3.2", "feat/kargo-3.1-redesign"}
 if BRANCH not in ALLOWED_BRANCHES:
-    raise SystemExit(f"Publication refusée depuis la branche inattendue : {BRANCH!r}. Branches autorisées : {", ".join(sorted(ALLOWED_BRANCHES))}")
+    raise SystemExit("Publication refusée depuis la branche inattendue : " + repr(BRANCH) + ". Branches autorisées : " + ", ".join(sorted(ALLOWED_BRANCHES)))
 if len(COMMIT) != 40:
     raise SystemExit(f"SHA de compilation Codemagic invalide : {COMMIT!r}")
 for path in ("Kargo.ipa", "source.json"):
