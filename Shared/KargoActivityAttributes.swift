@@ -24,12 +24,13 @@ struct KargoActivityAttributes: ActivityAttributes {
         var arretsRestants: Int? = nil
         var modeTransportLibelle: String? = nil
         var modeTransportSymbole: String? = nil
+        var accentTheme: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case nom, transporteurNom, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
             case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
-            case modeTransportLibelle, modeTransportSymbole
+            case modeTransportLibelle, modeTransportSymbole, accentTheme
         }
 
         init(
@@ -51,7 +52,8 @@ struct KargoActivityAttributes: ActivityAttributes {
             estLivraisonAujourdhui: Bool = false,
             arretsRestants: Int? = nil,
             modeTransportLibelle: String? = nil,
-            modeTransportSymbole: String? = nil
+            modeTransportSymbole: String? = nil,
+            accentTheme: String? = nil
         ) {
             self.nom = nom
             self.transporteurNom = transporteurNom
@@ -72,6 +74,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             self.arretsRestants = arretsRestants
             self.modeTransportLibelle = modeTransportLibelle
             self.modeTransportSymbole = modeTransportSymbole
+            self.accentTheme = accentTheme
         }
 
         init(from decoder: Decoder) throws {
@@ -95,6 +98,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             arretsRestants = try c.decodeIfPresent(Int.self, forKey: .arretsRestants)
             modeTransportLibelle = try c.decodeIfPresent(String.self, forKey: .modeTransportLibelle)
             modeTransportSymbole = try c.decodeIfPresent(String.self, forKey: .modeTransportSymbole)
+            accentTheme = try c.decodeIfPresent(String.self, forKey: .accentTheme)
         }
 
         var statut: StatutColis {

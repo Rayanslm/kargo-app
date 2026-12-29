@@ -26,25 +26,21 @@ struct KargoLiveActivity: Widget {
     }
 
     private static func accent(pour state: KargoActivityAttributes.ContentState) -> Color {
-        switch state.statut {
-        case .exception: return Color(uiColor: .systemRed)
-        case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
-        default:
-            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color(uiColor: .systemBlue)
+        switch state.accentTheme ?? "ocean" {
+        case "monochrome": return Color(uiColor: .systemGray)
+        case "cobalt": return Color(uiColor: .systemBlue)
+        case "indigo": return Color(red: 0.48, green: 0.50, blue: 0.78)
+        case "emeraude": return Color(red: 0.18, green: 0.68, blue: 0.48)
+        default: return Color(uiColor: .systemTeal)
         }
     }
 
     private static func keyline(pour state: KargoActivityAttributes.ContentState) -> Color {
-        switch state.statut {
-        case .exception: return Color(uiColor: .systemRed)
-        case .outForDelivery, .delivered: return Color(uiColor: .systemGreen)
-        default:
-            return state.estLivraisonAujourdhui ? Color(uiColor: .systemGreen) : Color(uiColor: .systemBlue).opacity(0.42)
-        }
+        accent(pour: state)
     }
 
     private static func estAccentNeutre(pour state: KargoActivityAttributes.ContentState) -> Bool {
-        state.statut != .exception && state.statut != .outForDelivery && state.statut != .delivered && !state.estLivraisonAujourdhui
+        (state.accentTheme ?? "ocean") == "monochrome"
     }
 
     private static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
@@ -212,6 +208,7 @@ struct KargoLiveActivity: Widget {
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
+            .contentMargins(.all, 8, for: .expanded)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
@@ -499,10 +496,10 @@ private struct KargoWatchLiveView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.regularMaterial)
+                .fill(.ultraThinMaterial)
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent.opacity(0.22), lineWidth: 1)
+                        .strokeBorder(accent.opacity(0.12), lineWidth: 0.7)
                 }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -55,6 +55,14 @@ struct CarteColisView: View {
         store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
 
+    /// Signature des positions GPS réelles pour animer les mises à jour sans simuler un trajet.
+    private var signaturePositionsCarte: String {
+        geolocalises.compactMap { colis in
+            guard let coord = coordonneeCarte(for: colis) else { return nil }
+            return "\(colis.id.uuidString):\(coord.latitude),\(coord.longitude)"
+        }.joined(separator: "|")
+    }
+
     private var colisSelectionne: Colis? {
         guard let selectionId else { return geolocalises.first }
         return geolocalises.first { $0.id == selectionId }
@@ -188,6 +196,7 @@ struct CarteColisView: View {
                     }
                 }
             }
+            .animation(KargoAnim.camera(reduceMotion), value: signaturePositionsCarte)
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -344,6 +353,12 @@ struct CarteColisView: View {
                     HStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
                             carteCarrousel(c)
+                                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                    content
+                                        .scaleEffect(phase.isIdentity ? 1 : 0.94)
+                                        .opacity(phase.isIdentity ? 1 : 0.84)
+                                        .rotation3DEffect(.degrees(Double(phase.value) * -3), axis: (x: 0, y: 1, z: 0))
+                                }
                                 .containerRelativeFrame(.horizontal) { length, _ in
                                     min(max(length - 32, 260), largeurMaxCarte)
                                 }

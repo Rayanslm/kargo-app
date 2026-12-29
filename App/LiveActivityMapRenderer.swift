@@ -7,9 +7,9 @@ import UIKit
 /// affiche une vraie carte tout en gardant `ContentState` < 1 Ko et la mémoire WidgetKit minimale.
 enum LiveActivityMapRenderer {
     /// Tailles logiques calibrées séparément pour iPhone 18 Pro Max :
-    /// - Lock Screen : 390×140 @2x (780×280 px)
+    /// - Lock Screen : 390×150 @2x (780×300 px), aligné sur la vue medium
     /// - Dynamic Island étendue : 390×90 @2x (780×180 px, zéro recadrage `.fill`)
-    static let tailleLockScreen = CGSize(width: 390, height: 140)
+    static let tailleLockScreen = CGSize(width: 390, height: 150)
     static let tailleDynamicIsland = CGSize(width: 390, height: 90)
     static let echelleCapture: CGFloat = 2.0
 

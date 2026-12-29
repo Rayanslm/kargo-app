@@ -464,7 +464,8 @@ final class LiveActivityManager {
             estLivraisonAujourdhui: colis.estLivraisonAujourdhui,
             arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil,
             modeTransportLibelle: colis.modeTransportCarte?.libelle,
-            modeTransportSymbole: colis.modeTransportCarte?.symbole
+            modeTransportSymbole: colis.modeTransportCarte?.symbole,
+            accentTheme: UserDefaults.standard.string(forKey: KargoAccent.key) ?? KargoAccent.ocean.rawValue
         )
     }
 
