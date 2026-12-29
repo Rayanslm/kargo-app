@@ -220,7 +220,10 @@ jobs:
         run: |
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
-          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            MARKETING_VERSION="3.2.11"
+            BUILD_NUMBER="3211"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             MARKETING_VERSION="3.0.${BUILD_NUMBER}"
@@ -387,7 +390,7 @@ jobs:
     name: Publier sur SideStore après validation complète
     needs: [build]
     # Publication SideStore déclenchable manuellement depuis GitHub Actions après validation complète.
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')
+    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/kargo-3.2' && contains(github.event.head_commit.message, '[publish-sidestore]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
