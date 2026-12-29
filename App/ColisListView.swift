@@ -430,7 +430,9 @@ struct ColisListView: View {
                         .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                     .disabled(store.enSyncGmail)
                     .accessibilityLabel("Synchroniser Gmail")
                 }
@@ -445,7 +447,9 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                 .accessibilityLabel("Statistiques")
 
                 Button {
@@ -469,7 +473,9 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                 .accessibilityLabel(afficherRecherche ? "Fermer la recherche" : "Rechercher")
 
                 Button {
@@ -484,7 +490,9 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                     .accessibilityLabel("Ajouter un colis")
                     .contextMenu {
                         Button {
@@ -1995,8 +2003,8 @@ private struct KargoHeroMapPage: View {
                     .init(color: .clear, location: 0.33),
                     .init(color: KargoPalette.fond.opacity(0.32), location: 0.49),
                     .init(color: KargoPalette.fond.opacity(0.76), location: 0.65),
-                    .init(color: KargoPalette.fond.opacity(0.52), location: 0.80),
-                    .init(color: .clear, location: 1.00)
+                    .init(color: KargoPalette.fond.opacity(0.94), location: 0.82),
+                    .init(color: KargoPalette.fond, location: 1.00)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -2081,7 +2089,9 @@ private struct KargoHeroMapPage: View {
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                         .accessibilityLabel("Présenter au guichet")
                     } else if colis.photoTransporteur?.aContenu == true {
                         Button(action: onOuvrir) {
@@ -2092,7 +2102,9 @@ private struct KargoHeroMapPage: View {
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                         .accessibilityLabel("Voir la photo du transporteur")
                     }
 
@@ -2104,7 +2116,9 @@ private struct KargoHeroMapPage: View {
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
+                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
                     .accessibilityLabel("Copier le numéro de suivi")
                         }
                     }
