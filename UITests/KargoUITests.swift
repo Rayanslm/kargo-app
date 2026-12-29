@@ -115,16 +115,24 @@ final class KargoUITests: XCTestCase {
         // 2a. Accueil Hero Carte Sombre (1/3)
         capture("08-accueil-hero-sombre")
 
-        // 2b. Swipe horizontal Sombre vers le colis 2/3
+        // 2b. Le même contrat de pagination est vérifié en mode sombre.
+        let compteur = app.staticTexts.matching(identifier: "hero-counter").firstMatch
+        XCTAssertTrue(compteur.waitForExistence(timeout: 10), "Le compteur du Hero doit être accessible en mode sombre.")
+        XCTAssertEqual(compteur.label, "1/3", "Le Hero sombre doit commencer sur le premier colis.")
+
         let depart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.34))
         let arrivee = app.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.34))
         depart.press(forDuration: 0.05, thenDragTo: arrivee)
-        sleep(2)
+        let pageDeux = NSPredicate(format: "label == %@", "2/3")
+        expectation(for: pageDeux, evaluatedWith: compteur)
+        waitForExpectations(timeout: 8)
         capture("09-accueil-hero-swipe-sombre")
 
-        // Retour sur le 1er colis et ouvrir la fiche Sombre
+        // Retour sur le premier colis et ouvrir la fiche Sombre.
         arrivee.press(forDuration: 0.05, thenDragTo: depart)
-        sleep(1)
+        let pageUne = NSPredicate(format: "label == %@", "1/3")
+        expectation(for: pageUne, evaluatedWith: compteur)
+        waitForExpectations(timeout: 8)
         let btnOuvrir = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ouvrir '")).firstMatch
         if btnOuvrir.waitForExistence(timeout: 5) {
             btnOuvrir.tap()

@@ -74,7 +74,13 @@ final class KargoStore {
         self.fileURL = docs.appendingPathComponent("kargo_colis_v1.json")
         self.tombstonesURL = docs.appendingPathComponent("kargo_tombstones_v1.json")
         let etatVidePourCapture = ProcessInfo.processInfo.arguments.contains("--etat-vide")
-        self.estModeTest = pourTests || etatVidePourCapture
+        let estModeUITest = KargoRuntime.estModeUITest && !etatVidePourCapture
+        self.estModeTest = pourTests || etatVidePourCapture || KargoRuntime.estModeUITest
+        // Les tests UI utilisent un jeu de données déterministe et isolé.
+        // Ils ne lisent/écrivent jamais les colis personnels ni les services système.
+        if estModeUITest {
+            self.colis = Self.donneesFictivesPourUITests()
+        }
         // Les tests et captures d'état vide ne doivent pas toucher au disque,
         // au géocodeur, aux preuves, widgets, notifications ou synchronisations.
         guard !self.estModeTest else { return }
@@ -88,6 +94,87 @@ final class KargoStore {
             supprimerDemos(silencieux: true)
         }
         synchroniserWidget(reloadImmediat: true)
+    }
+
+    /// Trois colis fictifs réservés aux tests UI. Jamais chargés ni sauvegardés en production.
+    private static func donneesFictivesPourUITests() -> [Colis] {
+        let maintenant = Date()
+        func creer(
+            numero: String,
+            nom: String,
+            marchand: String,
+            transporteur: String,
+            statut: StatutColis,
+            progression: Double,
+            jourETA: Int,
+            latitude: Double,
+            longitude: Double
+        ) -> Colis {
+            let dateEvenement = maintenant.addingTimeInterval(-3_600)
+            let lieu = "Centre de tri"
+            return Colis(
+                numeroSuivi: numero,
+                nom: nom,
+                marchand: marchand,
+                transporteurId: transporteur,
+                statut: statut,
+                progression: progression,
+                etaTexte: "Dans \(jourETA) jour(s)",
+                lieuActuel: lieu,
+                latitude: latitude,
+                longitude: longitude,
+                etapes: [
+                    EtapeColis(
+                        date: dateEvenement,
+                        titre: statut.libelle,
+                        detail: "Événement de démonstration généré pour les tests automatisés.",
+                        lieu: lieu,
+                        statut: statut,
+                        latitude: latitude,
+                        longitude: longitude
+                    )
+                ],
+                estDemo: true,
+                dateAjout: maintenant.addingTimeInterval(-86_400),
+                derniereMaj: maintenant.addingTimeInterval(-Double(jourETA) * 60)
+            )
+        }
+
+        return [
+            creer(
+                numero: "6A12345678901",
+                nom: "Commande de test — Colissimo",
+                marchand: "Boutique Kargo",
+                transporteur: "colissimo",
+                statut: .inTransit,
+                progression: 0.58,
+                jourETA: 1,
+                latitude: 49.519,
+                longitude: 5.761
+            ),
+            creer(
+                numero: "XT123456789FR",
+                nom: "Commande de test — Chronopost",
+                marchand: "Boutique Kargo",
+                transporteur: "chronopost",
+                statut: .shipped,
+                progression: 0.32,
+                jourETA: 2,
+                latitude: 49.120,
+                longitude: 6.176
+            ),
+            creer(
+                numero: "MR12345678",
+                nom: "Commande de test — Mondial Relay",
+                marchand: "Boutique Kargo",
+                transporteur: "mondialrelay",
+                statut: .ordered,
+                progression: 0.14,
+                jourETA: 3,
+                latitude: 48.8566,
+                longitude: 2.3522
+            )
+        ]
     }
 
     func rafraichirEtatLocal() {
