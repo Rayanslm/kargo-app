@@ -135,7 +135,6 @@ final class LiveActivityManager {
         }
 
         let colisId = colis.id.uuidString
-        let jeton = demarrerOperation(colisId: colisId)
         let dejaActive = activitesVivantes.contains { $0.attributes.colisId == colisId }
         if !dejaActive {
             guard !creationsEnCours.contains(colisId) else {
@@ -150,6 +149,7 @@ final class LiveActivityManager {
             creationsEnCours.insert(colisId)
         }
         defer { creationsEnCours.remove(colisId) }
+        let jeton = demarrerOperation(colisId: colisId)
 
         // Génère ou réutilise les captures MapKit (Lock Screen 390x140 + Dynamic Island 390x90) dans l'App Group.
         let cartes = await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: true)

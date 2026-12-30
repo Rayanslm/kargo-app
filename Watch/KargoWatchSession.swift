@@ -55,7 +55,7 @@ private enum KargoWatchPickupFormatter {
         else if value.contains("relais") || value.contains("pickup") { modeCourt = "Point relais" }
         else if value.contains("domicile") || value.contains("home") { modeCourt = "Domicile" }
         else { modeCourt = raw }
-        if (statut.contains("retirer") || statut.contains("disponible"))
+        if (statut.contains("retirer") || statut.contains("retire") || statut.contains("disponible"))
             && (modeCourt == "Locker" || modeCourt == "Point relais") { return nil }
         return modeCourt.isEmpty ? nil : modeCourt
     }
