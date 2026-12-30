@@ -40,6 +40,16 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 }
 
+private enum KargoWatchPickupFormatter {
+    static func short(_ raw: String) -> String {
+        let value = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        if value.contains("locker") || value.contains("consigne") { return "Locker" }
+        if value.contains("relais") || value.contains("pickup") { return "Point relais" }
+        if value.contains("domicile") || value.contains("home") { return "Domicile" }
+        return raw
+    }
+}
+
 private enum KargoWatchPalette {
     static func accent(_ scheme: ColorScheme) -> Color {
         Color.blue
