@@ -168,9 +168,13 @@ struct CarteColisView: View {
                               Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
                         return coord
                     }()
+                    let positionGPSAnimee: CLLocationCoordinate2D? = {
+                        guard c.id == selectedColisID, gpsLivreurFiable != nil else { return gpsLivreurFiable }
+                        return coordonneeAffichee
+                    }()
                     let segments = RouteColisPresentation(
                         route: route,
-                        positionGPS: gpsLivreurFiable,
+                        positionGPS: positionGPSAnimee,
                         destinationRelais: c.coordonneePointRelais
                     )
                     if segments.parcouru.count >= 2 {
@@ -198,7 +202,6 @@ struct CarteColisView: View {
                                 let prochain = cluster[(indexActuel + 1) % cluster.count]
                                 selectionId = prochain.id
                                 selectionCarteId = prochain.id
-                                centrerPrecisement(prochain)
                             } label: {
                                 KargoParcelMapMarker(
                                     symbol: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte,
@@ -246,6 +249,32 @@ struct CarteColisView: View {
             }
             .onMapCameraChange(frequency: .onEnd) { contexte in
                 spanCarte = contexte.region.span.longitudeDelta
+            }
+            .mapCameraKeyframeAnimator(trigger: signaturePositionSelectionnee) { camera in
+                let colis = colisSelectionne
+                let cible = colis.flatMap { coordonneeCarte(for: $0) } ?? camera.centerCoordinate
+                let region = colis.map { regionSuivi(for: $0, centre: cible) }
+                    ?? MKCoordinateRegion(
+                        center: cible,
+                        span: MKCoordinateSpan(latitudeDelta: spanCarte, longitudeDelta: spanCarte)
+                    )
+                let distanceCible = min(
+                    max(max(region.span.latitudeDelta, region.span.longitudeDelta) * 111_000 * 0.9, 1_200),
+                    15_000_000
+                )
+                let duree = reduceMotion ? 0.01 : 1.8
+                KeyframeTrack(\\MapCamera.centerCoordinate) {
+                    CubicKeyframe(region.center, duration: duree)
+                }
+                KeyframeTrack(\\MapCamera.distance) {
+                    CubicKeyframe(distanceCible, duration: duree)
+                }
+                KeyframeTrack(\\MapCamera.heading) {
+                    LinearKeyframe(camera.heading, duration: duree)
+                }
+                KeyframeTrack(\\MapCamera.pitch) {
+                    LinearKeyframe(camera.pitch, duration: duree)
+                }
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
@@ -301,10 +330,9 @@ struct CarteColisView: View {
                 mapSelectionTask?.cancel()
             }
             .onChange(of: mapSelectionKey) { _, raw in
-                guard let id = UUID(uuidString: raw), let colis = geolocalises.first(where: { $0.id == id }) else { return }
+                guard let id = UUID(uuidString: raw), geolocalises.contains(where: { $0.id == id }) else { return }
                 selectionId = id
                 selectionCarteId = id
-                centrerTrajet(colis)
             }
             .onAppear {
                 locationManager.rafraichirSiAutorise()
@@ -343,9 +371,6 @@ struct CarteColisView: View {
                 coordonneeDepartInterpolation = depart
                 coordonneeCibleInterpolation = CoordonneesColisAffichees(cible)
                 debutInterpolationCoordonnee = maintenant
-                withAnimation(KargoAnim.camera(reduceMotion)) {
-                    position = .region(regionSuivi(for: colis, centre: cible))
-                }
             }
             .onChange(of: colisSelectionne?.progression) { _, nouvelleProgression in
                 guard let colis = colisSelectionne, let nouvelleProgression else { return }
@@ -469,11 +494,10 @@ struct CarteColisView: View {
                         // Attend le snap du carrousel avant de remplacer la carte affichée.
                         try? await Task.sleep(nanoseconds: 180_000_000)
                         guard !Task.isCancelled,
-                              let colis = geolocalises.first(where: { $0.id == newId }) else { return }
+                              geolocalises.contains(where: { $0.id == newId }) else { return }
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                             selectionCarteId = newId
                         }
-                        centrerTrajet(colis)
                     }
                 }
             }
