@@ -56,7 +56,7 @@ struct KargoLiveActivity: Widget {
         ActivityConfiguration(for: KargoActivityAttributes.self) { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait, respecterConfidentialite: true)
+            let pin = Self.pinVisible(s.codeRetrait)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
@@ -78,7 +78,10 @@ struct KargoLiveActivity: Widget {
                 badge: badge,
                 carteImage: carteImage
             )
-            .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
+            .widgetURL(Self.deepLinkURL(
+                colisId: a.colisId,
+                pin: KargoReglagesPartages.masquerPinVerrouille ? nil : pin
+            ))
             .activitySystemActionForegroundColor(.primary)
         } dynamicIsland: { context in
             let a = context.attributes
