@@ -1223,4 +1223,44 @@ final class KargoTests: XCTestCase {
         XCTAssertTrue(LiveActivityManager.contientExtensionWidget([share, widget]))
         XCTAssertFalse(LiveActivityManager.contientExtensionWidget([]))
     }
+    func testWatchPayloadRetraitEtRetrocompatibilite() throws {
+        let ancienJSON = """
+        {
+          "updatedAt": 0,
+          "activeCount": 1,
+          "deliveredCount": 0,
+          "parcels": [{
+            "id": "legacy",
+            "name": "Ancien colis",
+            "carrier": "La Poste",
+            "status": "inTransit",
+            "statusLabel": "En transit",
+            "progress": 0.4,
+            "location": "Paris",
+            "eta": "Demain"
+          }]
+        }
+        """.data(using: .utf8)!
+        let legacy = try JSONDecoder().decode(KargoWatchPayload.self, from: ancienJSON)
+        XCTAssertNil(legacy.parcels.first?.pickupCode)
+        XCTAssertNil(legacy.parcels.first?.pickupMode)
+
+        let parcel = KargoWatchParcel(
+            id: "pickup",
+            name: "Colis relais",
+            carrier: "Chronopost",
+            status: "readyForPickup",
+            statusLabel: "À retirer",
+            progress: 1,
+            location: "Paris",
+            eta: "Avant 19h",
+            pickupCode: "482910",
+            pickupMode: "Point relais"
+        )
+        let encoded = try JSONEncoder().encode(parcel)
+        let decoded = try JSONDecoder().decode(KargoWatchParcel.self, from: encoded)
+        XCTAssertEqual(decoded.pickupCode, "482910")
+        XCTAssertEqual(decoded.pickupMode, "Point relais")
+    }
+
 }
