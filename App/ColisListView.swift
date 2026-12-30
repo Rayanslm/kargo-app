@@ -1754,7 +1754,7 @@ private struct KargoHeroMapPage: View {
                     }
 
                     if let drvCoord = colis.suiviLivreur?.coordonnee,
-                       !(animerParcours && courbe.count < 2 && colis.coordonneeActuelle == nil) {
+                       !animerParcours {
                         Annotation("", coordinate: drvCoord, anchor: .center) {
                             ZStack {
                                 Circle().fill(KargoPalette.emeraude.opacity(0.20)).frame(width: 48, height: 48)
