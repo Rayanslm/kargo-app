@@ -469,35 +469,3 @@ jobs:
           export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["version"])')"
           export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["buildVersion"])')"
           python3 ../scripts/publish-sidestore-release.py
-  publish:
-    name: Publier sur SideStore après validation complète
-    needs: [build]
-    # Publication SideStore déclenchable manuellement depuis GitHub Actions après validation complète.
-    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/kargo-3.2')
-    runs-on: bitrise-runner-Kargo
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: Kargo-ipa
-          path: release-files
-
-      - name: Vérifier les versions puis publier atomiquement sur SideStore
-        working-directory: release-files
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO_SLUG: ${{ github.repository }}
-          RELEASE_TAG: latest
-          CM_COMMIT: ${{ github.sha }}
-          CM_BRANCH: ${{ github.ref_name }}
-          CM_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-        run: |
-          set -euo pipefail
-          export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["version"])')"
-          export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["buildVersion"])')"
-          python3 ../scripts/publish-sidestore-release.py
-
