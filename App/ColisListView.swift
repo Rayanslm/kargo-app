@@ -1752,6 +1752,9 @@ private struct KargoHeroMapPage: View {
                     }
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                // Même extension bord à bord que le fond d'accueil, y compris sous les safe areas.
+                .ignoresSafeArea(edges: [.top, .horizontal])
+                .clipped()
                 .allowsHitTesting(false)
 
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
