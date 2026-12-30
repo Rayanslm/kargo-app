@@ -2082,20 +2082,8 @@ private struct KargoHeroMapPage: View {
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .background(alignment: .bottom) {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.00),
-                        .init(color: KargoPalette.fond.opacity(0.08), location: 0.18),
-                        .init(color: KargoPalette.fond.opacity(0.22), location: 0.36),
-                        .init(color: KargoPalette.fond.opacity(0.42), location: 0.54),
-                        .init(color: KargoPalette.fond.opacity(0.70), location: 0.74),
-                        .init(color: KargoPalette.fond.opacity(0.94), location: 0.92),
-                        .init(color: KargoPalette.fond, location: 1.00)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 360)
+                KargoPalette.heroBottomFade(colorScheme)
+                    .frame(height: 360)
                 .allowsHitTesting(false)
             }
         }
