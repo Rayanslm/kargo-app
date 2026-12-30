@@ -130,7 +130,8 @@ struct KargoLiveActivity: Widget {
                                 .truncationMode(.tail)
                         }
                     }
-                    .padding(.leading, 2)
+                    .padding(.leading, 5)
+                    .padding(.top, 5)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -210,6 +211,8 @@ struct KargoLiveActivity: Widget {
                         }
 
                         KargoLiveProgressBar(progression: prog, accent: accent)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 7)
                     }
                     .padding(.top, 4)
                 }
