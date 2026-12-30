@@ -10,6 +10,8 @@ struct KargoWatchParcel: Codable, Identifiable, Hashable {
     let progress: Double
     let location: String
     let eta: String
+    var pickupCode: String? = nil
+    var pickupMode: String? = nil
     /// Coordonnées du point relais (destination), absentes des anciens envois.
     var relayLatitude: Double? = nil
     var relayLongitude: Double? = nil
