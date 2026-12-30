@@ -358,8 +358,7 @@ struct ColisDetailView: View {
                     Annotation("", coordinate: pt) {
                         Circle()
                             .fill(KargoPalette.encre.opacity(0.82))
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.8))
+                            .frame(width: 8, height: 8)
                     }
                 }
             }
@@ -372,7 +371,6 @@ struct ColisDetailView: View {
                         Circle()
                             .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
                             .frame(width: 32, height: 32)
-                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.5))
                         Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(c.statut == .exception ? .white : KargoPalette.encreInverse)
@@ -388,7 +386,6 @@ struct ColisDetailView: View {
                         Circle()
                             .fill(KargoPalette.emeraude)
                             .frame(width: 30, height: 30)
-                            .overlay(Circle().stroke(.white, lineWidth: 2.5))
                         Image(systemName: "box.truck.fill")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white)
