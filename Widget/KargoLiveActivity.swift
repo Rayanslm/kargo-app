@@ -95,7 +95,7 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
+                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     KargoIslandExpandedTrailing(
@@ -613,18 +613,22 @@ private struct KargoIslandLeading: View {
     @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
     let transporteurId: String?
     let transporteurNom: String
+    var expanded = false
 
     var body: some View {
-        // Logo vectoriel resserré en largeur limitée pour rester dans la zone système.
+        // Le logo étendu garde une marge intérieure pour ne pas toucher l'arrondi système.
         KargoCarrierMark(
             id: transporteurId,
             nom: transporteurNom,
             compact: true,
-            taille: 24
+            taille: expanded ? 24 : (widthLimitee ? 18 : 22)
         )
-        .frame(width: 26, height: 26)
-        .padding(.leading, 3)
-        .padding(.top, 3)
+        .frame(
+            width: expanded ? 26 : (widthLimitee ? 20 : 24),
+            height: expanded ? 26 : (widthLimitee ? 20 : 24)
+        )
+        .padding(.leading, expanded ? 3 : 0)
+        .padding(.top, expanded ? 3 : 0)
     }
 }
 
