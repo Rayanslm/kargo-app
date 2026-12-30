@@ -465,6 +465,7 @@ final class LiveActivityManager {
             arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil,
             modeTransportLibelle: colis.modeTransportCarte?.libelle,
             modeTransportSymbole: colis.modeTransportCarte?.symbole,
+            modeRetraitLibelle: colis.libelleDestinationLiveActivity,
             accentTheme: KargoAccent.monochrome.rawValue
         )
     }
