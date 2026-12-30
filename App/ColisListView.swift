@@ -595,21 +595,6 @@ struct ColisListView: View {
 
                         if total > 1 {
                             HStack(spacing: 7) {
-                                ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                                    let actif = (heroSelectedId ?? items.first?.id) == item.id
-                                    Button {
-                                        withAnimation(KargoAnim.swipe(reduceMotion)) {
-                                            heroSelectedId = item.id
-                                        }
-                                    } label: {
-                                        Capsule()
-                                            .fill(actif ? KargoPalette.couleurTransporteur(item.transporteurId, fallback: item.transporteur.couleur) : KargoPalette.encre.opacity(0.24))
-                                            .frame(width: actif ? 22 : 6, height: 5.5)
-                                            .animation(KargoAnim.interaction(reduceMotion), value: actif)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Colis vedette \(idx + 1) sur \(total)")
-                                }
                                 Text("\(heroIndexCourant + 1)/\(total)")
                                     .font(.caption2.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(KargoPalette.encre)
