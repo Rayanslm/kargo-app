@@ -23,6 +23,8 @@ final class KargoTests: XCTestCase {
     func testAnimationVehiculeEstAdapteeAuModeDeTransport() {
         XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeInclinaison, ModeTransportCarte.voiture.amplitudeInclinaison)
         XCTAssertGreaterThan(ModeTransportCarte.bateau.amplitudeVerticale, ModeTransportCarte.camion.amplitudeVerticale)
+        XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeHorizontale, ModeTransportCarte.voiture.amplitudeHorizontale)
+        XCTAssertGreaterThan(ModeTransportCarte.bateau.amplitudeInclinaison, ModeTransportCarte.voiture.amplitudeInclinaison)
         XCTAssertNotEqual(ModeTransportCarte.avion.dureeAnimation, ModeTransportCarte.voiture.dureeAnimation)
     }
 
