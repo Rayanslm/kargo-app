@@ -14,8 +14,10 @@ struct KargoLiveActivity: Widget {
         return Int((min(max(value, 0.0), 1.0) * 100.0).rounded())
     }
 
-    private static func pinVisible(_ code: String?) -> String? {
-        guard !KargoReglagesPartages.masquerPinVerrouille else { return nil }
+    private static func pinVisible(_ code: String?, respecterConfidentialite: Bool = false) -> String? {
+        // Le réglage protège l'écran verrouillé, mais ne doit pas supprimer le PIN
+        // de la Dynamic Island développée ni de la Smart Stack de la montre.
+        if respecterConfidentialite && KargoReglagesPartages.masquerPinVerrouille { return nil }
         guard let c = code?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else { return nil }
         return c
     }
@@ -54,7 +56,7 @@ struct KargoLiveActivity: Widget {
         ActivityConfiguration(for: KargoActivityAttributes.self) { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait)
+            let pin = Self.pinVisible(s.codeRetrait, respecterConfidentialite: true)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
@@ -265,7 +267,8 @@ private struct KargoLockScreenLiveView: View {
                 prog: prog,
                 icone: icone,
                 accent: accent,
-                numeroSuivi: numeroSuivi
+                numeroSuivi: numeroSuivi,
+                pin: pin
             )
         } else if let carteImage {
             ZStack(alignment: .bottom) {
@@ -431,6 +434,7 @@ private struct KargoWatchLiveView: View {
     let icone: String
     let accent: Color
     let numeroSuivi: String
+    let pin: String?
 
     private var informationSecondaire: String {
         let eta = state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -474,6 +478,24 @@ private struct KargoWatchLiveView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
                     .frame(maxWidth: 86, alignment: .trailing)
+            }
+
+            if let pin {
+                HStack(spacing: 5) {
+                    Image(systemName: "key.horizontal.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accent)
+                    Text("Code de retrait")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(pin)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .tracking(0.8)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
 
             KargoLiveProgressBar(progression: prog, accent: accent)
