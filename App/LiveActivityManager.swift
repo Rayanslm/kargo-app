@@ -442,8 +442,10 @@ final class LiveActivityManager {
     ) -> KargoActivityAttributes.ContentState {
         let prog = colis.progression.isFinite ? min(max(colis.progression, 0.0), 1.0) : 0.0
         let dernierTitre = colis.etapes.sorted { $0.date > $1.date }.first?.titre
+        // Le libellé de retrait est affiché séparément dans la zone détaillée.
+        // La Dynamic Island compacte doit conserver une information courte et temporelle.
         let etaAffichage = colis.estDisponibleRetrait
-            ? "À retirer au point relais"
+            ? "Disponible"
             : (colis.suiviLivreur?.creneau ?? colis.compteAReboursETA ?? colis.etaTexte ?? "")
         return KargoActivityAttributes.ContentState(
             nom: borner(colis.nom, max: 64),
