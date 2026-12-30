@@ -1,0 +1,157 @@
+name: Kargo Autopilot — QA visuelle nocturne
+
+on:
+  schedule:
+    - cron: "0 0,2,4 * * *"
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Branche Kargo à analyser
+        required: true
+        default: feat/kargo-3.2
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: kargo-autopilot-visual
+  cancel-in-progress: false
+
+jobs:
+  visual-qa-and-fix:
+    name: Captures, analyse IA, correction et tests
+    runs-on: bitrise-runner-Kargo
+    timeout-minutes: 100
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: gpt-6.3-astra
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TARGET_BRANCH: ${{ github.event.inputs.target_branch || 'feat/kargo-3.2' }}
+    steps:
+      - name: Checkout des scripts Autopilot depuis main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: autopilot
+
+      - name: Checkout du code Kargo à analyser
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.target_branch || 'feat/kargo-3.2' }}
+          path: repo
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Vérifier les prérequis et préparer Xcode
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          test -n "$OPENAI_API_KEY" || { echo "::error::Ajoute OPENAI_API_KEY dans Settings > Secrets and variables > Actions."; exit 1; }
+          xcodebuild -version
+          xcodegen --version
+          xcodegen generate
+          xcrun simctl list runtimes available
+          python3 - <<'PY'
+          import subprocess,sys
+          s=subprocess.check_output(["xcrun","simctl","list","runtimes","available"],text=True)
+          if "iOS 27.3 (" not in s:
+              raise SystemExit("Runtime iOS 27.3 absent du runner ; aucun test visuel ne sera simulé sur une autre version.")
+          PY
+
+      - name: Sélectionner iPhone 18 Pro Max iOS 27.3
+        id: simulator
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,re,subprocess
+          data=json.load(open(__import__("os").environ["RUNNER_TEMP"]+"/devices.json"))
+          choices=[]
+          for runtime,devices in data["devices"].items():
+              if not re.search(r"iOS-27-3(?:-|$)",runtime): continue
+              for d in devices:
+                  if d.get("isAvailable") and d.get("name")=="iPhone 18 Pro Max":
+                      choices.append(d["udid"])
+          if not choices: raise SystemExit("iPhone 18 Pro Max iOS 27.3 introuvable.")
+          print("udid="+choices[0])
+          PY
+          xcrun simctl boot "${{ steps.simulator.outputs.udid }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}" -b
+
+      - name: Tests UI réels clair/sombre et export des captures
+        working-directory: repo
+        run: |
+          set -o pipefail
+          mkdir -p ui-captures
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoUITests \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath "$PWD/dd-autopilot" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee autopilot-ui-tests.log
+          RESULT="$(find dd-autopilot/Logs/Test -maxdepth 1 -name '*.xcresult' -print | sort | tail -n 1)"
+          test -n "$RESULT"
+          xcrun xcresulttool export attachments --path "$RESULT" --output-path "$PWD/ui-captures" --test-results-activities
+          COUNT="$(find ui-captures -type f -iname '*.png' | wc -l | tr -d ' ')"
+          echo "Captures exportées : $COUNT"
+          test "$COUNT" -ge 8
+
+      - name: Installer les dépendances de l'agent
+        run: python3 -m pip install --user requests pillow
+
+      - name: Analyse visuelle OpenAI et patch borné
+        id: review
+        run: |
+          python3 autopilot/scripts/kargo_autopilot.py --repo repo --captures repo/ui-captures
+
+      - name: Recompiler et rejouer les tests après correction
+        if: steps.review.outputs.has_patch == 'true'
+        working-directory: repo
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild test -project Kargo.xcodeproj -scheme Kargo \
+            -only-testing:KargoTests -only-testing:KargoUITests \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath "$PWD/dd-autopilot" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee autopilot-postfix-tests.log
+          xcodebuild build -project Kargo.xcodeproj -scheme Kargo -configuration Release \
+            -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee autopilot-release-build.log
+          grep -q "BUILD SUCCEEDED" autopilot-release-build.log
+
+      - name: Incrémenter la version après validation réussie
+        if: steps.review.outputs.has_patch == 'true'
+        run: python3 autopilot/scripts/kargo_autopilot.py --repo repo --captures repo/ui-captures --bump-version
+
+      - name: Créer une branche de correction et une PR (sans fusion automatique)
+        if: steps.review.outputs.has_patch == 'true'
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          BRANCH="autopilot/kargo-visual-$(date -u +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add App Widget Watch Shared project.yml .github/workflows/build.yml
+          git commit -m "fix(ui): corrections visuelles vérifiées par Kargo Autopilot"
+          git push origin "$BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$TARGET_BRANCH" --head "$BRANCH" \
+            --title "Kargo Autopilot : corrections UI vérifiées" \
+            --body "Corrections proposées après analyse des captures réelles iOS 27.3 par OpenAI. Les tests unitaires, UI et la compilation Release ont réussi après patch. Version incrémentée. Cette PR n'est pas fusionnée automatiquement. Rapport et patch dans les artefacts du workflow."
+
+      - name: Archiver le rapport, les captures et les logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-Autopilot-${{ github.run_id }}
+          path: |
+            repo/autopilot-report.json
+            repo/autopilot.patch
+            repo/ui-captures/
+            repo/autopilot-ui-tests.log
+            repo/autopilot-postfix-tests.log
+            repo/autopilot-release-build.log
+          if-no-files-found: warn
