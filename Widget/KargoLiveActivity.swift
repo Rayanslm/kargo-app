@@ -262,6 +262,35 @@ private struct KargoLockScreenLiveView: View {
         accent.opacity(0.16)
     }
 
+    private var pinEcranVerrouille: String? {
+        KargoReglagesPartages.masquerPinVerrouille ? nil : pin
+    }
+
+    private var ligneCodeRetrait: some View {
+        Group {
+            if let pin = pinEcranVerrouille {
+                HStack(spacing: 6) {
+                    Image(systemName: "key.horizontal.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accent)
+                    Text("Code de retrait")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.78))
+                    Spacer(minLength: 4)
+                    Text(pin)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .tracking(0.9)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.42), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+            }
+        }
+    }
+
     var body: some View {
         if activityFamily == .small {
             KargoWatchLiveView(
@@ -371,6 +400,7 @@ private struct KargoLockScreenLiveView: View {
                                 .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.75)
                         }
 
+                        ligneCodeRetrait
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                 }
@@ -407,6 +437,7 @@ private struct KargoLockScreenLiveView: View {
                         .frame(maxWidth: 132, alignment: .trailing)
                 }
 
+                ligneCodeRetrait
                 KargoLiveProgressBar(progression: prog, accent: accent)
 
                 HStack {
