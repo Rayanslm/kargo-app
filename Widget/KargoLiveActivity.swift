@@ -96,6 +96,8 @@ struct KargoLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
+                        .padding(.leading, 5)
+                        .padding(.top, 3)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     KargoIslandExpandedTrailing(
@@ -157,11 +159,12 @@ struct KargoLiveActivity: Widget {
                         }
 
                         KargoLiveProgressBar(progression: prog, accent: accent)
+                            .padding(.horizontal, 4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
                     .padding(.horizontal, 2)
-                    .padding(.bottom, 5)
+                    .padding(.bottom, 7)
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
@@ -277,10 +280,10 @@ private struct KargoLockScreenLiveView: View {
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.46), location: 0.0),
-                        .init(color: Color.black.opacity(0.34), location: 0.28),
-                        .init(color: Color.black.opacity(0.78), location: 0.62),
-                        .init(color: Color.black.opacity(0.97), location: 1.0),
+                        .init(color: Color.black.opacity(0.76), location: 0.0),
+                        .init(color: Color.black.opacity(0.62), location: 0.28),
+                        .init(color: Color.black.opacity(0.86), location: 0.62),
+                        .init(color: Color.black.opacity(0.985), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -301,10 +304,10 @@ private struct KargoLockScreenLiveView: View {
                                 .minimumScaleFactor(0.78)
                                 .truncationMode(.tail)
                         }
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.58), in: .capsule)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        .background(Color.black.opacity(0.68), in: .capsule)
+                        .fixedSize(horizontal: true, vertical: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         Spacer(minLength: 0)
@@ -345,7 +348,7 @@ private struct KargoLockScreenLiveView: View {
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 16)
             }
