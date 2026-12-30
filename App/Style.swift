@@ -394,25 +394,25 @@ struct KargoCarrierMonogram: View {
     private var assetName: String? {
         let id = transporteur.id.lowercased().filter { $0.isLetter || $0.isNumber }
         switch id {
-        case "chronopost", "shop2shop": return "KargoCarrierChronopost"
-        case "colissimo": return "KargoCarrierColissimo"
-        case "laposte", "pickup": return "KargoCarrierLaPoste"
-        case "mondialrelay": return "KargoCarrierMondialRelay"
-        case "relaiscolis": return "KargoCarrierRelaisColis"
-        case "dpd": return "KargoCarrierDPD"
-        case "gls": return "KargoCarrierGLS"
-        case "ups": return "KargoCarrierUPS"
-        case "fedex": return "KargoCarrierFedEx"
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHL"
-        case "inpost": return "KargoCarrierInPost"
-        case "amazon", "swiship": return "KargoCarrierAmazon"
-        case "vintedgo": return "KargoCarrierVintedGo"
-        case "cainiao": return "KargoCarrierCainiao"
-        case "colisprive": return "KargoCarrierColisPrive"
-        case "postnl": return "KargoCarrierPostNL"
-        case "bpost": return "KargoCarrierBPost"
-        case "royalmail": return "KargoCarrierRoyalMail"
-        case "usps": return "KargoCarrierUSPS"
+        case "chronopost", "shop2shop": return "KargoCarrierChronopostWordmark"
+        case "colissimo": return "KargoCarrierColissimoWordmark"
+        case "laposte", "pickup": return "KargoCarrierLaPosteWordmark"
+        case "mondialrelay": return "KargoCarrierMondialRelayWordmark"
+        case "relaiscolis": return nil
+        case "dpd": return "KargoCarrierDPDWordmark"
+        case "gls": return "KargoCarrierGLSWordmark"
+        case "ups": return "KargoCarrierUPSWordmark"
+        case "fedex": return "KargoCarrierFedExWordmark"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHLWordmark"
+        case "inpost": return "KargoCarrierInPostWordmark"
+        case "amazon", "swiship": return "KargoCarrierAmazonWordmark"
+        case "vintedgo": return "KargoCarrierVintedGoWordmark"
+        case "cainiao": return "KargoCarrierCainiaoWordmark"
+        case "colisprive": return "KargoCarrierColisPriveWordmark"
+        case "postnl": return "KargoCarrierPostNLWordmark"
+        case "bpost": return "KargoCarrierBPostWordmark"
+        case "royalmail": return "KargoCarrierRoyalMailWordmark"
+        case "usps": return "KargoCarrierUSPSWordmark"
         default: return nil
         }
     }
@@ -456,7 +456,7 @@ struct KargoCarrierMonogram: View {
                 Image(assetName)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: taille, height: taille)
+                    .frame(width: taille * 1.55, height: taille)
             } else {
                 Text(initiales)
                     .font(.system(size: taille * 0.31, weight: .black, design: .rounded))
