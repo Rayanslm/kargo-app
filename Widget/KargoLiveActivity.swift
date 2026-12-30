@@ -541,7 +541,7 @@ private struct KargoCarrierMark: View {
     }
 
     private var initialesCompactes: String {
-        switch (id ?? "").lowercased() {
+        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
         case "colissimo": return "CO"
         case "laposte", "pickup": return "LP"
         case "chronopost", "shop2shop": return "CP"
