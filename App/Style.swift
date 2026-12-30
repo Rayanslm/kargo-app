@@ -400,10 +400,14 @@ struct KargoCarrierMonogram: View {
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
                     .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
 
-                Image(systemName: transporteur.symbole)
-                    .font(.system(size: taille * 0.38, weight: .semibold))
-                    .symbolRenderingMode(.hierarchical)
+                // Wordmark vectoriel dédié par transporteur ; garde un repli stable via initiales.
+                Text(initiales)
+                    .font(.system(size: taille * 0.27, weight: .black, design: .rounded))
+                    .tracking(-0.7)
                     .foregroundStyle(couleur)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(maxWidth: taille * 0.86)
             }
             .frame(width: taille, height: taille)
 
