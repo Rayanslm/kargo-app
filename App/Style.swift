@@ -93,9 +93,24 @@ enum KargoPalette {
             : UIColor.black.withAlphaComponent(0.075)
     })
 
-    /// Accent unique de Kargo, indépendant du transporteur et adaptatif au mode clair/sombre.
+    /// Teinte de marque par transporteur ; repli sur la couleur fournie pour les IDs inconnus.
     static func couleurTransporteur(_ carrierId: String, fallback: Color = encre) -> Color {
-        accent
+        let id = carrierId.lowercased().filter { $0.isLetter || $0.isNumber }
+        switch id {
+        case "chronopost", "shop2shop": return Color(red: 0.91, green: 0.29, blue: 0.08)
+        case "colissimo", "laposte", "pickup": return Color(red: 0.94, green: 0.72, blue: 0.02)
+        case "mondialrelay": return Color(red: 0.94, green: 0.39, blue: 0.08)
+        case "relaiscolis": return Color(red: 0.88, green: 0.28, blue: 0.10)
+        case "dpd": return Color(red: 0.83, green: 0.02, blue: 0.13)
+        case "gls": return Color(red: 0.05, green: 0.30, blue: 0.55)
+        case "ups": return Color(red: 0.38, green: 0.22, blue: 0.13)
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return Color(red: 0.84, green: 0.04, blue: 0.10)
+        case "fedex": return Color(red: 0.35, green: 0.16, blue: 0.53)
+        case "inpost": return Color(red: 0.96, green: 0.72, blue: 0.02)
+        case "amazon", "swiship": return Color(red: 0.96, green: 0.53, blue: 0.08)
+        case "vintedgo": return Color(red: 0.08, green: 0.49, blue: 0.48)
+        default: return fallback
+        }
     }
 
     /// Une seule teinte pour les états normaux ; le rouge reste réservé aux incidents.
