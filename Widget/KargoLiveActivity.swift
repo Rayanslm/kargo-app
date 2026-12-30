@@ -521,7 +521,7 @@ private struct KargoCarrierMark: View {
     let nom: String
     var compact: Bool = false
     private var marque: String {
-        switch (id ?? "").lowercased() {
+        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
         case "colissimo": return "colissimo"
         case "laposte", "pickup": return "LA POSTE"
         case "chronopost", "shop2shop": return "Chronopost"
@@ -531,7 +531,7 @@ private struct KargoCarrierMark: View {
         case "gls": return "GLS"
         case "ups": return "UPS"
         case "fedex": return "FedEx"
-        case "dhl_express", "dhl_paket", "dhl_ecommerce": return "DHL"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "DHL"
         case "inpost": return "inpost"
         case "amazon": return "amazon"
         case "vintedgo": return "Vinted Go"
@@ -551,7 +551,7 @@ private struct KargoCarrierMark: View {
         case "gls": return "GL"
         case "ups": return "UP"
         case "fedex": return "FX"
-        case "dhl", "dhl_express", "dhl_paket", "dhl_ecommerce": return "DH"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "DH"
         case "inpost": return "IN"
         case "amazon": return "AZ"
         case "vintedgo", "vinted_go": return "VG"
