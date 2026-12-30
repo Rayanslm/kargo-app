@@ -42,13 +42,15 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
 
 private enum KargoWatchPalette {
     static func accent(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.62, green: 0.63, blue: 0.67)
-            : Color(red: 0.36, green: 0.37, blue: 0.42)
+        Color.blue
     }
 
     static func status(_ status: String, scheme: ColorScheme) -> Color {
-        status == "exception" ? .red : accent(scheme)
+        switch status.lowercased() {
+        case "exception": return .red
+        case "delivered": return .green
+        default: return accent(scheme)
+        }
     }
 }
 
