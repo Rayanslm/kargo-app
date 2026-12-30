@@ -1976,7 +1976,7 @@ private struct KargoHeroMapPage: View {
                 stops: [
                     .init(color: .clear, location: 0.00),
                     .init(color: .clear, location: 0.48),
-                    .init(color: couleurTrace.opacity(colorScheme == .dark ? 0.12 : 0.065), location: 0.58),
+                    .init(color: couleurTrajetHero.opacity(colorScheme == .dark ? 0.12 : 0.065), location: 0.58),
                     .init(color: KargoPalette.fond.opacity(0.22), location: 0.66),
                     .init(color: KargoPalette.fond.opacity(0.68), location: 0.78),
                     .init(color: KargoPalette.fond.opacity(0.92), location: 0.90),
