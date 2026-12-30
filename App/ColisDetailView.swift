@@ -170,6 +170,8 @@ struct ColisDetailView: View {
                     coffreFortRetrait(c)
                 }
 
+                carteProchaineEtape(c)
+
                 // Historique puis preuves : ordre demandé pour la fiche.
                 carteCarteDetaillee(c)
                 cartePreuvesEtRetours(c)
@@ -590,6 +592,53 @@ struct ColisDetailView: View {
         }
         .padding(18)
         .kargoContentCard(cornerRadius: KargoRayon.primaire)
+    }
+
+    // MARK: - Prochaine étape / alerte compacte
+
+    @ViewBuilder
+    private func carteProchaineEtape(_ c: Colis) -> some View {
+        let derniereEtape = c.etapes.sorted { $0.date > $1.date }.first
+        let texte = [derniereEtape?.titre, derniereEtape?.detail, derniereEtape?.lieu]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        let normalise = texte.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        let estDouane = normalise.contains("douane") || normalise.contains("customs")
+        let estRelais = c.estEnPointRelais || c.aUnCodeRetrait || normalise.contains("relais") || normalise.contains("pickup")
+        let creneau = c.suiviLivreur?.creneau?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let titre = c.statutEffectif == .exception ? "Alerte à traiter" : (estDouane ? "Étape douanière" : (estRelais ? "Retrait en relais" : (creneau?.isEmpty == false ? "Créneau de livraison" : "Prochaine étape")))
+        let detail = c.statutEffectif == .exception ? (texte.isEmpty ? "Une anomalie a été signalée par le transporteur." : texte)
+            : (estDouane || estRelais ? (texte.isEmpty ? c.lieuExactAffiche : texte)
+                : (creneau?.isEmpty == false ? creneau! : (c.compteAReboursETA ?? c.etaTexte ?? "En attente de la prochaine mise à jour")))
+        let accent = c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.accent
+
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: c.statutEffectif == .exception ? "exclamationmark.triangle.fill" : (estDouane ? "globe.europe.africa.fill" : (estRelais ? "mappin.and.ellipse" : "clock.fill")))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 32, height: 32)
+                .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(titre).font(.caption.weight(.bold)).foregroundStyle(.primary)
+                Text(detail).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if let deadline = c.dateLimiteRetrait, estRelais {
+                Text(compteAReboursRetrait(deadline))
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(KargoPalette.ambre)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(alignment: .leading) {
+            Capsule().fill(accent.opacity(0.8)).frame(width: 3).padding(.vertical, 9)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 3. Coffre-fort Retrait (PIN + QR Code CoreImage)
