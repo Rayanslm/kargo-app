@@ -101,7 +101,12 @@ struct KargoWidgetView: View {
     }
 
     private var masquerPin: Bool {
-        entry.snapshot.masquerPinVerrouille || KargoReglagesPartages.masquerPinVerrouille
+        // Le réglage partagé est la source de vérité dès que l'App Group est disponible.
+        // Le snapshot ne sert de repli que si l'extension ne peut pas ouvrir le groupe.
+        if WidgetSnapshot.appGroupActif() != nil {
+            return KargoReglagesPartages.masquerPinVerrouille
+        }
+        return entry.snapshot.masquerPinVerrouille
     }
 
     private func pinVisible(pour item: WidgetColisItem) -> String? {
