@@ -523,6 +523,22 @@ struct Colis: Identifiable, Codable, Hashable {
         estDisponibleRetrait || aUnCodeRetrait || !(noteRelais?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
 
+    /// Destination lisible pour les Activités en direct : locker, relais ou domicile.
+    var libelleDestinationLiveActivity: String {
+        guard estEnPointRelais else { return "Livraison à domicile" }
+        let source = [
+            noteRelais ?? "",
+            lieuActuel,
+            dernierEvenement?.titre ?? "",
+            dernierEvenement?.detail ?? ""
+        ].joined(separator: " ").folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "fr_FR")
+        ).lowercased()
+        let estLocker = ["locker", "consigne", "amazon hub", "parcel locker", "inpost box", "lockers"].contains { source.contains($0) }
+        return estLocker ? "À retirer au locker" : "À retirer en point relais"
+    }
+
     /// Position la plus précise du colis : privilégie le point relais géocodé s'il est disponible en relais ou sans étape GPS.
     var coordonneeActuelle: CLLocationCoordinate2D? {
         if let relay = coordonneePointRelais, (statutEffectif == .outForDelivery || estDisponibleRetrait || (latitude == nil && longitude == nil)) {
