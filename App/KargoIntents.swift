@@ -415,9 +415,9 @@ struct KargoShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: ETAProchainColisIntent(),
             phrases: [
-                "Quand arrive mon prochain colis sur \\(.applicationName)",
-                "Mon ETA colis dans \\(.applicationName)",
-                "Estimation de livraison avec \\(.applicationName)",
+                "Quand arrive mon prochain colis sur \(.applicationName)",
+                "Mon ETA colis dans \(.applicationName)",
+                "Estimation de livraison avec \(.applicationName)",
             ],
             shortTitle: "ETA colis",
             systemImageName: "clock.fill"
