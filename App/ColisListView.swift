@@ -50,7 +50,6 @@ struct ColisListView: View {
     @State private var navigationId: UUID?
     @State private var splitSelectionId: UUID?
     @State private var heroSelectedId: UUID?
-    @State private var listeDefilee = false
     @State private var progressionDefilementHero: CGFloat = 0
     @State private var heroSelectionInitialisee = false
     @State private var liveManager = LiveActivityManager.shared
@@ -305,9 +304,8 @@ struct ColisListView: View {
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
                             .opacity(1 - 0.18 * progressionDefilementHero)
-                            .scaleEffect(1 - 0.055 * progressionDefilementHero, anchor: .top)
-                            .offset(y: -10 * progressionDefilementHero)
-                            .animation(.interactiveSpring(response: 0.34, dampingFraction: 0.88), value: progressionDefilementHero)
+                            .scaleEffect(1 - 0.075 * progressionDefilementHero, anchor: .top)
+                            .offset(y: -12 * progressionDefilementHero)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
@@ -365,10 +363,7 @@ struct ColisListView: View {
                 min(max((geo.contentOffset.y + geo.contentInsets.top) / 190, 0), 1)
             } action: { _, progression in
                 progressionDefilementHero = progression
-                let defile = progression > 0.10
-                if listeDefilee != defile {
-                    withAnimation(.easeOut(duration: 0.20)) { listeDefilee = defile }
-                }
+                // La progression suit directement le geste : pas d'animation retardée pendant le scroll.
             }
             .kargoMargeBasTabBar()
             .refreshable {
@@ -516,19 +511,9 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        .background {
-            if listeDefilee {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(.regularMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
-                    }
-            } else {
-                Color.clear
-            }
-        }
-        .animation(.easeInOut(duration: 0.18), value: listeDefilee)
+        // En-tête compact sans bandeau flottant : seuls les contrôles gardent leur surface tactile.
+        .scaleEffect(1 - 0.025 * progressionDefilementHero, anchor: .leading)
+        .animation(.easeInOut(duration: 0.16), value: progressionDefilementHero)
     }
 
     private var barreRechercheOuverte: some View {
@@ -904,6 +889,11 @@ struct ColisListView: View {
         }
         .buttonStyle(CartePressionStyle())
         .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
+        .scrollTransition(.interactive, axis: .vertical) { content, phase in
+            content
+                .opacity(reduceMotion || phase.isIdentity ? 1 : 0.88)
+                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.985)
+        }
         .transition(.opacity)
         .contextMenu {
             if item.estActif || item.aUnCodeRetrait || item.estEnPointRelais {
