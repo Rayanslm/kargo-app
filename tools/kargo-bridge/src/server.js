@@ -122,7 +122,9 @@ if (process.env.TRANSPORT === "http") {
     await transport.handleRequest(req, res, req.body);
   });
   app.get("/health", (_req, res) => res.json({ ok: true, service: "kargo-bridge", branch: BRANCH }));
-  app.listen(Number(process.env.PORT || 8787), "0.0.0.0", () => console.log("Kargo Bridge listening on 8787"));
+  const port = Number(process.env.PORT || 8787);
+  const host = process.env.HOST || "127.0.0.1";
+  app.listen(port, host, () => console.log(`Kargo Bridge listening on ${host}:${port}`));
 } else {
   const mcp = server();
   await mcp.connect(new StdioServerTransport());
