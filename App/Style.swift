@@ -481,6 +481,42 @@ struct KargoCarrierMonogram: View {
     }
 }
 
+// MARK: - Marqueur de colis uniforme pour les cartes MapKit
+
+struct KargoParcelMapMarker: View {
+    let symbol: String
+    let accent: Color
+    var selected: Bool = false
+    var size: CGFloat = 34
+    var rotationRadians: Double = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .fill(KargoPalette.surfaceCalme)
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .strokeBorder(
+                    selected ? accent.opacity(0.92) : KargoPalette.bordureSubtile,
+                    lineWidth: selected ? 1.8 : 0.8
+                )
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(accent)
+                .rotationEffect(.radians(rotationRadians))
+                .symbolEffect(
+                    .pulse,
+                    options: .repeating,
+                    isActive: selected && !reduceMotion && !KargoAnim.estEnTestUI
+                )
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(selected ? 0.16 : 0.09), radius: selected ? 5 : 3, y: 2)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Séparateur perforé Boarding-Pass (Apple Wallet / Flighty)
 
 struct BoardingPassDivider: View {

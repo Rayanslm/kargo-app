@@ -90,9 +90,6 @@ struct KargoLiveActivity: Widget {
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let accent = Self.accent(pour: s)
-            let neutre = Self.estAccentNeutre(pour: s)
-            let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
-            let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
             let modeCourt = KargoLiveActivityFormatter.modeRetraitCourt(s.modeRetraitLibelle)
             let lieuCourt = s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -102,79 +99,79 @@ struct KargoLiveActivity: Widget {
                         .frame(width: 26, height: 26)
                         .fixedSize()
                 }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // Titre et transporteur occupent toute la largeur utile, sans ETA en concurrence.
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(s.nom)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(s.transporteurNom)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.72))
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Text(s.statutLibelle)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.96))
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 72, alignment: .trailing)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.nom)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
+                            .minimumScaleFactor(0.78)
+                        Text(s.statutLibelle)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 7) {
                         if modeCourt != nil || !lieuCourt.isEmpty {
-                            HStack(alignment: .top, spacing: 5) {
+                            HStack(spacing: 5) {
                                 Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
-                                    .padding(.top, 1)
                                 Text([modeCourt, lieuCourt.isEmpty ? nil : lieuCourt].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.88))
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
 
-                        Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.9))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
                         if let code = pin {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Image(systemName: "key.horizontal.fill")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.9))
                                 Text("Code de retrait")
                                     .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.82))
                                 Spacer(minLength: 4)
                                 Text(code)
                                     .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
                                     .tracking(0.7)
+                                    .foregroundStyle(.white)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                                    .minimumScaleFactor(0.72)
                             }
-                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
+
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 5)
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 26, height: 26)
                     .fixedSize()
             } compactTrailing: {
                 KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
-                    .frame(maxWidth: 72)
+                    .frame(maxWidth: 64)
                     .fixedSize(horizontal: true, vertical: false)
             } minimal: {
                 KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
@@ -183,7 +180,9 @@ struct KargoLiveActivity: Widget {
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
-            .contentMargins(.all, 8, for: .expanded)
+            .contentMargins(.all, 7, for: .expanded)
+            .contentMargins(.all, 4, for: .compact)
+            .contentMargins(.all, 2, for: .minimal)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])

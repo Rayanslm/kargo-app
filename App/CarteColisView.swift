@@ -179,34 +179,13 @@ struct CarteColisView: View {
                                 selectionCarteId = prochain.id
                                 centrerPrecisement(prochain)
                             } label: {
-                                ZStack {
-                                    if selectionCarteId == c.id {
-                                        Circle()
-                                            .fill((estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur).opacity(0.13))
-                                            .frame(width: 46, height: 46)
-                                            .blur(radius: 1.5)
-                                    }
-                                    Circle()
-                                        .fill(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
-                                        .frame(width: 30, height: 30)
-                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
-                                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
-                                    Image(systemName: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte)
-                                        .symbolEffect(.pulse, options: .repeating, isActive: selectionCarteId == c.id && !reduceMotion)
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(KargoPalette.encreInverse)
-                                }
-                                .overlay(alignment: .topTrailing) {
-                                    if cluster.count > 1 {
-                                        Text("\(cluster.count)")
-                                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                                            .foregroundStyle(KargoPalette.encreInverse)
-                                            .padding(4)
-                                            .background(KargoPalette.accent, in: Circle())
-                                            .offset(x: 5, y: -5)
-                                    }
-                                }
-                                .scaleEffect(selectionCarteId == c.id ? 1.18 : 1.0)
+                                KargoParcelMapMarker(
+                                    symbol: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte,
+                                    accent: c.statutEffectif == .exception ? KargoPalette.carmin : (estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur),
+                                    selected: selectionCarteId == c.id,
+                                    size: 34
+                                )
+                                .scaleEffect(selectionCarteId == c.id ? 1.08 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
                                 .animation(KargoAnim.interaction(reduceMotion), value: selectionCarteId)
@@ -228,20 +207,12 @@ struct CarteColisView: View {
                                     ))
                                 }
                             } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(KargoPalette.accent.opacity(0.13))
-                                        .frame(width: 48, height: 48)
-                                        .blur(radius: 1.5)
-                                    Circle()
-                                        .fill(KargoPalette.accent)
-                                        .frame(width: 32, height: 32)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
-                                        .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
-                                    Image(systemName: "box.truck.fill")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(KargoPalette.encreInverse)
-                                }
+                                KargoParcelMapMarker(
+                                    symbol: "box.truck.fill",
+                                    accent: KargoPalette.accent,
+                                    selected: selectionCarteId == c.id,
+                                    size: 34
+                                )
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
                             }
@@ -255,12 +226,13 @@ struct CarteColisView: View {
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
+            // Seul le fond cartographique passe sous la barre d'état ; le panneau garde
+            // la zone sûre inférieure pour ne jamais traverser le Liquid Glass de l'onglet.
+            .ignoresSafeArea(edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas(date: horloge.date)
                     .padding(.bottom, 10)
             }
-            // La carte MapKit reste bord à bord comme le fond de l'accueil.
-            .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
                 if !geolocalises.isEmpty {
                     hudSuperieurGauche

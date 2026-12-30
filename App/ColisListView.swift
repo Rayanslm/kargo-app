@@ -1389,19 +1389,41 @@ enum KargoHeroRouteGeometry {
         return t * t * (3.0 - 2.0 * t)
     }
 
-    /// Liste chronologique des coordonnées traversées (origine → étapes → point relais / livreur live).
+    /// Segment local réellement visible dans le cadrage du Hero.
+    /// Évite d'animer le marqueur depuis un ancien hub à l'autre bout du monde
+    /// alors que la caméra reste centrée sur la dernière position connue.
     static func pointsParcours(pour colis: Colis) -> [CLLocationCoordinate2D] {
-        var pts = colis.itineraire
-        if let drv = colis.suiviLivreur?.coordonnee {
-            if let last = pts.last {
-                if abs(last.latitude - drv.latitude) >= 0.0005 || abs(last.longitude - drv.longitude) >= 0.0005 {
-                    pts.append(drv)
-                }
+        var points = colis.itineraire
+        let gpsRecent: CLLocationCoordinate2D? = {
+            guard let coord = colis.suiviLivreur?.coordonnee,
+                  let date = colis.suiviLivreur?.dernierePositionDate else { return nil }
+            let age = Date().timeIntervalSince(date)
+            return age >= 0 && age <= 20 * 60 ? coord : nil
+        }()
+        let positionCourante = gpsRecent ?? colis.coordonneeActuelle
+
+        if let positionCourante {
+            let centre = CLLocation(latitude: positionCourante.latitude, longitude: positionCourante.longitude)
+            let indicesLocaux = points.indices.filter { index in
+                let point = points[index]
+                return centre.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude)) <= 350_000
+            }
+            if let premierIndexLocal = indicesLocaux.first {
+                points = Array(points[premierIndexLocal...])
             } else {
-                pts.append(drv)
+                points = []
+            }
+
+            if let dernier = points.last {
+                let distance = CLLocation(latitude: dernier.latitude, longitude: dernier.longitude)
+                    .distance(from: centre)
+                if distance > 120 { points.append(positionCourante) }
+            } else {
+                points = [positionCourante]
             }
         }
-        return pts
+
+        return points
     }
 
     /// Génère une courbe douce (légèrement arquée sur les longs trajets) reliant toutes les étapes traversées.
@@ -1724,8 +1746,8 @@ private struct KargoHeroMapPage: View {
                     if courbe.count >= 2 {
                         MapPolyline(coordinates: courbe)
                             .stroke(
-                                couleurTrace.opacity(colorScheme == .dark ? 0.18 : 0.14),
-                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                                couleurTrace.opacity(colorScheme == .dark ? 0.42 : 0.32),
+                                style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round)
                             )
                     }
 
@@ -1743,29 +1765,24 @@ private struct KargoHeroMapPage: View {
                     if let coord = colis.coordonneeActuelle, !(animerParcours && courbe.count >= 2) {
                         let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
-                            ZStack {
-                                Circle().fill(couleurTrace.opacity(0.20)).frame(width: 54, height: 54)
-                                Circle().fill(couleurTrace).frame(width: 35, height: 35)
-                                    .overlay(Circle().stroke(.white, lineWidth: 2.2))
-                                    .shadow(color: .black.opacity(0.26), radius: 5, y: 2)
-                                Image(systemName: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte))
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(KargoPalette.encreInverse)
-                            }
+                            KargoParcelMapMarker(
+                                symbol: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte),
+                                accent: couleurTrace,
+                                selected: true,
+                                size: 36
+                            )
                         }
                     }
 
                     if let drvCoord = colis.suiviLivreur?.coordonnee,
                        !animerParcours {
                         Annotation("", coordinate: drvCoord, anchor: .center) {
-                            ZStack {
-                                Circle().fill(KargoPalette.emeraude.opacity(0.20)).frame(width: 48, height: 48)
-                                Circle().fill(KargoPalette.emeraude).frame(width: 28, height: 28)
-                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2))
-                                Image(systemName: "box.truck.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(KargoPalette.encreInverse)
-                            }
+                            KargoParcelMapMarker(
+                                symbol: "box.truck.fill",
+                                accent: KargoPalette.emeraude,
+                                selected: false,
+                                size: 34
+                            )
                         }
                     }
                 }
@@ -1825,24 +1842,14 @@ private struct KargoHeroMapPage: View {
                         .allowsHitTesting(false)
 
                         if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
-                            ZStack {
-                                Circle()
-                                    .fill(RadialGradient(colors: [couleurTrace.opacity(0.48), couleurTrace.opacity(0.14), .clear], center: .center, startRadius: 3, endRadius: 30))
-                                    .frame(width: 62, height: 62)
-                                    .scaleEffect(1.0 + 0.12 * pulse)
-                                Circle()
-                                    .fill(couleurTrace)
-                                    .frame(width: 34, height: 34)
-                                    .overlay(Circle().stroke(.white, lineWidth: 2.2))
-                                    .overlay {
-                                        Image(systemName: colis.symboleVehiculeCarte)
-                                            .font(.system(size: 15, weight: .bold))
-                                            .foregroundStyle(KargoPalette.encreInverse)
-                                            .rotationEffect(.radians(angleVoyageur))
-                                    }
-                                    .shadow(color: couleurTrace.opacity(0.42), radius: 11, y: 3)
-                                    .scaleEffect(0.94 + 0.10 * pulse)
-                            }
+                            KargoParcelMapMarker(
+                                symbol: colis.symboleVehiculeCarte,
+                                accent: couleurTrace,
+                                selected: true,
+                                size: 36,
+                                rotationRadians: angleVoyageur
+                            )
+                            .scaleEffect(0.98 + 0.06 * pulse)
                             .opacity(fondu)
                             .position(point)
                             .allowsHitTesting(false)
@@ -1982,10 +1989,7 @@ private struct KargoHeroMapPage: View {
                         .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(KargoPalette.surfaceSubtile, in: .capsule)
-                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.5))
+                .padding(.horizontal, 4)
 
                 // Nom du colis (titre fort centré)
                 Button(action: onOuvrir) {
@@ -2084,15 +2088,19 @@ private struct KargoHeroMapPage: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.00),
-                        .init(color: Color.black.opacity(0.24), location: 0.28),
-                        .init(color: Color.black.opacity(0.56), location: 0.54),
-                        .init(color: KargoPalette.fond, location: 0.90),
+                        .init(color: KargoPalette.fond.opacity(0.08), location: 0.18),
+                        .init(color: KargoPalette.fond.opacity(0.22), location: 0.36),
+                        .init(color: KargoPalette.fond.opacity(0.42), location: 0.54),
+                        .init(color: KargoPalette.fond.opacity(0.70), location: 0.74),
+                        .init(color: KargoPalette.fond.opacity(0.42), location: 0.54),
+                        .init(color: KargoPalette.fond.opacity(0.70), location: 0.74),
+                        .init(color: KargoPalette.fond.opacity(0.94), location: 0.92),
                         .init(color: KargoPalette.fond, location: 1.00)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 292)
+                .frame(height: 360)
                 .allowsHitTesting(false)
             }
         }

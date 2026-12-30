@@ -763,6 +763,12 @@ final class KargoTests: XCTestCase {
         let liege = CLLocationCoordinate2D(latitude: 50.6326, longitude: 5.5797)
         let roissy = CLLocationCoordinate2D(latitude: 49.0097, longitude: 2.5479)
 
+        let colisDemo = try XCTUnwrap(Colis.exemplesDemo().first)
+        let segmentLocal = KargoHeroRouteGeometry.pointsParcours(pour: colisDemo)
+        XCTAssertEqual(segmentLocal.count, 2, "Le Hero doit conserver le segment visible près du dernier scan, pas le trajet international hors champ.")
+        XCTAssertEqual(try XCTUnwrap(segmentLocal.first).latitude, liege.latitude, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(segmentLocal.last).longitude, roissy.longitude, accuracy: 0.01)
+
         let courbe = KargoHeroRouteGeometry.interpolerCourbe(points: [shanghai, liege, roissy], echantillonsParSegment: 16)
         XCTAssertEqual(courbe.count, 33)
         XCTAssertEqual(try XCTUnwrap(courbe.first).latitude, shanghai.latitude, accuracy: 0.0001)
@@ -1038,6 +1044,14 @@ final class KargoTests: XCTestCase {
         """.data(using: .utf8)!
 
         let decoded = try JSONDecoder().decode(KargoActivityAttributes.ContentState.self, from: legacyJSON)
+        XCTAssertEqual(decoded.codeRetrait, "482910")
+        var colisAvecCode = try XCTUnwrap(Colis.exemplesDemo().first)
+        colisAvecCode.codeRetrait = "482910"
+        XCTAssertEqual(
+            LiveActivityManager.makeContentState(colisAvecCode).codeRetrait,
+            "482910",
+            "Le code de retrait doit traverser le modèle colis jusqu'au ContentState ActivityKit."
+        )
         XCTAssertEqual(decoded.nom, "Casque Studio")
         XCTAssertEqual(decoded.statutRaw, "out_for_delivery")
         XCTAssertNil(decoded.carteFichier)
