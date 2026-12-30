@@ -1702,10 +1702,6 @@ private struct KargoHeroMapPage: View {
         let t = animerParcours ? etat.progression : 1.0
         let fondu = animerParcours ? etat.opaciteGlobale : 1.0
         let pulse = animerParcours ? etat.pulseArrivee : 0.0
-        let soloOpacite = animerParcours
-            ? KargoHeroRouteGeometry.smoothstep(0.0, 0.22, etat.phaseHaloSeul) * (1.0 - KargoHeroRouteGeometry.smoothstep(0.45, 0.96, etat.phaseHaloSeul))
-            : 0.0
-        let soloEchelle = 0.85 + 0.95 * KargoHeroRouteGeometry.smoothstep(0.0, 0.96, etat.phaseHaloSeul)
         let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
         let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: 0.0, a: t) : []
         let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.44), a: t) : []
@@ -1714,191 +1710,111 @@ private struct KargoHeroMapPage: View {
         let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.09), a: t) : []
         let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: cum, a: t) : nil
         let angleVoyageur = KargoHeroRouteGeometry.angle(sur: courbe, a: t)
-        let opacitePointe = fondu * (1.0 - KargoHeroRouteGeometry.smoothstep(0.90, 1.0, t))
 
-        Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
-            if courbe.count >= 2 {
-                // 1. Trace de fond permanente ultra-discrète (ancrage de tout le chemin traversé)
-                MapPolyline(coordinates: courbe)
-                    .stroke(
-                        couleurTrace.opacity(colorScheme == .dark ? 0.20 : 0.16),
-                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
-                    )
+        // MapKit ne reçoit que des données stables. Le tracé animé et le véhicule
+        // sont dessinés au-dessus en SwiftUI/Canvas : les mises à jour de TimelineView
+        // ne reconstruisent plus les annotations natives à chaque image.
+        MapReader { proxy in
+            ZStack {
+                Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
+                    if courbe.count >= 2 {
+                        MapPolyline(coordinates: courbe)
+                            .stroke(
+                                couleurTrace.opacity(colorScheme == .dark ? 0.18 : 0.14),
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                            )
+                    }
 
-                // 2. Traînée animée en fondu progressif (nappes superposées pour un vrai dégradé doux)
-                if sFond.count >= 2 {
-                    MapPolyline(coordinates: sFond)
-                        .stroke(
-                            couleurTrace.opacity(0.24 * fondu),
-                            style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
-                        )
-                }
-                if sQueueLarge.count >= 2 {
-                    MapPolyline(coordinates: sQueueLarge)
-                        .stroke(
-                            couleurTrace.opacity(0.36 * fondu),
-                            style: StrokeStyle(lineWidth: 3.1, lineCap: .round, lineJoin: .round)
-                        )
-                }
-                if sQueueDouce.count >= 2 {
-                    MapPolyline(coordinates: sQueueDouce)
-                        .stroke(
-                            couleurTrace.opacity(0.60 * fondu),
-                            style: StrokeStyle(lineWidth: 3.6, lineCap: .round, lineJoin: .round)
-                        )
-                }
-                if sHaloTete.count >= 2 {
-                    MapPolyline(coordinates: sHaloTete)
-                        .stroke(
-                            couleurTrace.opacity(0.16 * fondu),
-                            style: StrokeStyle(lineWidth: 9.5, lineCap: .round, lineJoin: .round)
-                        )
-                }
-                if sCoeurTete.count >= 2 {
-                    MapPolyline(coordinates: sCoeurTete)
-                        .stroke(
-                            couleurTrace.opacity(0.92 * fondu),
-                            style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round)
-                        )
-                }
+                    ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
+                        if idx < route.count - 1 {
+                            Annotation("", coordinate: pt, anchor: .center) {
+                                Circle()
+                                    .fill(couleurTrace.opacity(0.58))
+                                    .frame(width: idx == 0 ? 9 : 7, height: idx == 0 ? 9 : 7)
+                                    .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(0.9), lineWidth: 1.4))
+                            }
+                        }
+                    }
 
-                // 3. Étapes traversées (origine + checkpoints) illuminées en fondu au passage de l'onde
-                ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                    if idx < route.count - 1 {
-                        let tEtape = Double(idx) / Double(max(route.count - 1, 1))
-                        let passage = KargoHeroRouteGeometry.smoothstep(tEtape - 0.07, tEtape + 0.05, t) * fondu
-                        let estOrigine = idx == 0
-                        Annotation("", coordinate: pt, anchor: .center) {
+                    if let coord = colis.coordonneeActuelle {
+                        let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
+                        Annotation("", coordinate: coord, anchor: .center) {
                             ZStack {
-                                Circle()
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [couleurTrace.opacity(0.28 * passage), .clear],
-                                            center: .center,
-                                            startRadius: 1,
-                                            endRadius: estOrigine ? 13 : 10
-                                        )
-                                    )
-                                    .frame(width: estOrigine ? 26 : 20, height: estOrigine ? 26 : 20)
-                                Circle()
-                                    .fill(couleurTrace.opacity(0.36 + 0.56 * passage))
-                                    .frame(width: estOrigine ? 9 : 7.5, height: estOrigine ? 9 : 7.5)
-                                    .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(0.9), lineWidth: 1.5))
+                                Circle().fill(couleurTrace.opacity(0.20)).frame(width: 54, height: 54)
+                                Circle().fill(couleurTrace).frame(width: 35, height: 35)
+                                    .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                                    .shadow(color: .black.opacity(0.26), radius: 5, y: 2)
+                                Image(systemName: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(KargoPalette.encreInverse)
+                            }
+                        }
+                    }
+
+                    if let drvCoord = colis.suiviLivreur?.coordonnee {
+                        Annotation("", coordinate: drvCoord, anchor: .center) {
+                            ZStack {
+                                Circle().fill(KargoPalette.emeraude.opacity(0.20)).frame(width: 48, height: 48)
+                                Circle().fill(KargoPalette.emeraude).frame(width: 28, height: 28)
+                                    .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2))
+                                Image(systemName: "box.truck.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(KargoPalette.encreInverse)
                             }
                         }
                     }
                 }
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                .allowsHitTesting(false)
 
-                // 4. Pointe voyageuse fondue qui se dissout doucement en atteignant la position actuelle
-                if let ptActuel = ptVoyageur, opacitePointe > 0.02 {
-                    Annotation("", coordinate: ptActuel, anchor: .center) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            couleurTrace.opacity(0.48 * opacitePointe),
-                                            couleurTrace.opacity(0.16 * opacitePointe),
-                                            .clear
-                                        ],
-                                        center: .center,
-                                        startRadius: 3,
-                                        endRadius: 31
-                                    )
-                                )
-                                .frame(width: 62, height: 62)
-                            Circle()
-                                .fill(couleurTrace.opacity(0.98 * opacitePointe))
-                                .frame(width: 34, height: 34)
-                                .overlay(Circle().stroke(.white.opacity(opacitePointe), lineWidth: 2.2))
-                                .overlay {
-                                    Image(systemName: colis.symboleVehiculeCarte)
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(KargoPalette.encreInverse.opacity(opacitePointe))
-                                        .rotationEffect(.radians(angleVoyageur))
-                                }
-                                .shadow(color: couleurTrace.opacity(0.48 * opacitePointe), radius: 12, y: 3)
-                                .scaleEffect(0.94 + 0.06 * pulse)
+                Canvas { context, _ in
+                    func dessiner(_ points: [CLLocationCoordinate2D], couleur: Color, largeur: CGFloat) {
+                        guard points.count >= 2 else { return }
+                        var path = Path()
+                        var commence = false
+                        for coord in points {
+                            guard let point = proxy.convert(coord, to: .local) else { continue }
+                            if !commence {
+                                path.move(to: point)
+                                commence = true
+                            } else {
+                                path.addLine(to: point)
+                            }
                         }
+                        context.stroke(path, with: .color(couleur), style: StrokeStyle(lineWidth: largeur, lineCap: .round, lineJoin: .round))
                     }
+                    dessiner(sFond, couleur: couleurTrace.opacity(0.24 * fondu), largeur: 2.6)
+                    dessiner(sQueueLarge, couleur: couleurTrace.opacity(0.38 * fondu), largeur: 3.2)
+                    dessiner(sQueueDouce, couleur: couleurTrace.opacity(0.62 * fondu), largeur: 3.8)
+                    dessiner(sHaloTete, couleur: couleurTrace.opacity(0.17 * fondu), largeur: 9.5)
+                    dessiner(sCoeurTete, couleur: couleurTrace.opacity(0.94 * fondu), largeur: 3.4)
                 }
-            }
+                .allowsHitTesting(false)
 
-            if let coord = colis.coordonneeActuelle {
-                let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
-                Annotation("", coordinate: coord, anchor: .center) {
+                if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
                     ZStack {
-                        if route.count < 2 && soloOpacite > 0.01 {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [couleurTrace.opacity(0.24 * soloOpacite), .clear],
-                                        center: .center,
-                                        startRadius: 8,
-                                        endRadius: 34
-                                    )
-                                )
-                                .frame(width: 68, height: 68)
-                                .scaleEffect(soloEchelle)
-                        }
-                        if pulse > 0.01 {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [couleurTrace.opacity(0.32 * pulse), .clear],
-                                        center: .center,
-                                        startRadius: 10,
-                                        endRadius: 36
-                                    )
-                                )
-                                .frame(width: 72, height: 72)
-                                .scaleEffect(0.95 + 0.35 * pulse)
-                        }
                         Circle()
-                            .fill(couleurTrace.opacity(0.16 + 0.10 * pulse))
-                            .frame(width: 58, height: 58)
+                            .fill(RadialGradient(colors: [couleurTrace.opacity(0.44), couleurTrace.opacity(0.12), .clear], center: .center, startRadius: 3, endRadius: 30))
+                            .frame(width: 62, height: 62)
                         Circle()
                             .fill(couleurTrace)
-                            .frame(width: 36, height: 36)
-                            .overlay(Circle().stroke(.white, lineWidth: 2.4))
-                            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-                        Image(systemName: route.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte))
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(KargoPalette.encreInverse)
-                            .rotationEffect(.degrees(route.count < 2 && animerParcours ? sin(etat.phaseHaloSeul * 2 * .pi) * 10 : 0))
-                            .scaleEffect(route.count < 2 && animerParcours ? (0.92 + 0.12 * soloEchelle) : 1)
+                            .frame(width: 34, height: 34)
+                            .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                            .overlay {
+                                Image(systemName: colis.symboleVehiculeCarte)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(KargoPalette.encreInverse)
+                                    .rotationEffect(.radians(angleVoyageur))
+                            }
+                            .shadow(color: couleurTrace.opacity(0.42), radius: 11, y: 3)
+                            .scaleEffect(0.94 + 0.06 * pulse)
                     }
-                }
-            }
-
-            if let drvCoord = colis.suiviLivreur?.coordonnee {
-                Annotation("", coordinate: drvCoord, anchor: .center) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [KargoPalette.emeraude.opacity(0.28 + 0.16 * pulse), .clear],
-                                    center: .center,
-                                    startRadius: 8,
-                                    endRadius: 28
-                                )
-                            )
-                            .frame(width: 56, height: 56)
-                        Circle()
-                            .fill(KargoPalette.emeraude)
-                            .frame(width: 28, height: 28)
-                            .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
-                            .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
-                        Image(systemName: "box.truck.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(KargoPalette.encreInverse)
-                    }
+                    .position(point)
+                    .allowsHitTesting(false)
                 }
             }
         }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted))
         .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.latitude ?? 0)-\(colis.longitude ?? 0)-\(colis.pickupLat ?? 0)-\(colis.pickupLon ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)-\(colis.suiviLivreur?.longitude ?? 0)")
-        .allowsHitTesting(false)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
