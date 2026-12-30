@@ -263,16 +263,16 @@ struct CarteColisView: View {
                     15_000_000
                 )
                 let duree = reduceMotion ? 0.01 : 1.8
-                KeyframeTrack(\\MapCamera.centerCoordinate) {
+                KeyframeTrack(\MapCamera.centerCoordinate) {
                     CubicKeyframe(region.center, duration: duree)
                 }
-                KeyframeTrack(\\MapCamera.distance) {
+                KeyframeTrack(\MapCamera.distance) {
                     CubicKeyframe(distanceCible, duration: duree)
                 }
-                KeyframeTrack(\\MapCamera.heading) {
+                KeyframeTrack(\MapCamera.heading) {
                     LinearKeyframe(camera.heading, duration: duree)
                 }
-                KeyframeTrack(\\MapCamera.pitch) {
+                KeyframeTrack(\MapCamera.pitch) {
                     LinearKeyframe(camera.pitch, duration: duree)
                 }
             }
