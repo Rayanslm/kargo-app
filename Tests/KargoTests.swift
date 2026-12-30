@@ -1214,6 +1214,15 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(badgeAujourdhui, "Livraison", "Le badge doit différencier l'échéance du libellé Aujourd'hui.")
     }
 
+    func testLiveActivityAutoriseTroisColisSimultanes() {
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 0))
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 1))
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 2))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 3))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 4))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: -1))
+    }
+
     @MainActor
     func testDetectionExtensionWidgetNeConfondPasAvecShareExtension() {
         let share = URL(fileURLWithPath: "/tmp/KargoShareExtension.appex")
