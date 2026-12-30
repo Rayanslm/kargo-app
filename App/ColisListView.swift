@@ -303,10 +303,9 @@ struct ColisListView: View {
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
-                            .opacity(1 - 0.42 * progressionDefilementHero)
-                            .scaleEffect(1 - 0.055 * progressionDefilementHero, anchor: .top)
-                            .blur(radius: 5.5 * progressionDefilementHero)
-                            .offset(y: -18 * progressionDefilementHero)
+                            // Le défilement reste piloté par scrollGeometry, sans masquer les commandes.
+                            .scaleEffect(1 - 0.025 * progressionDefilementHero, anchor: .top)
+                            .offset(y: -8 * progressionDefilementHero)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
