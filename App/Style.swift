@@ -22,7 +22,7 @@ enum KargoPalette {
     static let encreInverse = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.075, green: 0.095, blue: 0.135, alpha: 1)
-            : UIColor(red: 0.99, green: 0.99, blue: 1.00, alpha: 1)
+            : UIColor(red: 0.965, green: 0.970, blue: 0.980, alpha: 1)
     })
 
     static let graphite = Color(uiColor: UIColor { t in
@@ -78,7 +78,7 @@ enum KargoPalette {
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.105, green: 0.135, blue: 0.19, alpha: 1)
-            : UIColor(red: 0.955, green: 0.963, blue: 0.975, alpha: 1)
+            : UIColor(red: 0.940, green: 0.948, blue: 0.962, alpha: 1)
     })
 
     static let surfaceSubtile = Color(uiColor: UIColor { t in
@@ -451,7 +451,7 @@ struct KargoCarrierMonogram: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Monogramme typographique sans tuile/capsule générique : teinte dédiée au transporteur.
+            // Logo vectoriel du transporteur, sans tuile ajoutée autour de sa marque.
             if let assetName {
                 Image(assetName)
                     .resizable()
@@ -489,18 +489,25 @@ struct KargoParcelMapMarker: View {
     var selected: Bool = false
     var size: CGFloat = 34
     var rotationRadians: Double = 0
+    var mode: ModeTransportCarte? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .fill(KargoPalette.surfaceCalme)
-            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .strokeBorder(
-                    selected ? accent.opacity(0.92) : KargoPalette.bordureSubtile,
-                    lineWidth: selected ? 1.8 : 0.8
-                )
+    @ViewBuilder
+    private var symboleAnime: some View {
+        if let mode, selected, !reduceMotion, !KargoAnim.estEnTestUI {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(accent)
+                .phaseAnimator([false, true]) { image, phase in
+                    image
+                        .rotationEffect(.radians(rotationRadians + (phase ? mode.amplitudeInclinaison : -mode.amplitudeInclinaison)))
+                        .offset(y: phase ? -mode.amplitudeVerticale : mode.amplitudeVerticale)
+                        .scaleEffect(phase ? 1.035 : 0.985)
+                } animation: { _ in
+                    .easeInOut(duration: mode.dureeAnimation)
+                }
+        } else {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(accent)
@@ -508,8 +515,18 @@ struct KargoParcelMapMarker: View {
                 .symbolEffect(
                     .pulse,
                     options: .repeating,
-                    isActive: selected && !reduceMotion && !KargoAnim.estEnTestUI
+                    isActive: selected && mode == nil && !reduceMotion && !KargoAnim.estEnTestUI
                 )
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .fill(KargoPalette.surfaceCalme)
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .strokeBorder(KargoPalette.bordureSubtile.opacity(0.72), lineWidth: 0.8)
+            symboleAnime
         }
         .frame(width: size, height: size)
         .shadow(color: .black.opacity(selected ? 0.16 : 0.09), radius: selected ? 5 : 3, y: 2)
@@ -650,7 +667,6 @@ struct KargoMiniRail: View {
                 Circle()
                     .fill(couleur)
                     .frame(width: 7.5, height: 7.5)
-                    .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
                     .offset(x: max(0, min(w - 7.5, w * p - 3.75)))
             }
             .frame(maxHeight: .infinity)
@@ -737,7 +753,6 @@ struct BarreEtapes: View {
                     Circle()
                         .fill(fillColor)
                         .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
                         .offset(x: max(0, min(w - 10, w * p - 5)))
                 }
                 .frame(maxHeight: .infinity)

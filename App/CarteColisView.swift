@@ -87,12 +87,10 @@ struct CarteColisView: View {
         return groupes
     }
 
-    /// Signature des positions GPS réelles pour animer les mises à jour sans simuler un trajet.
-    private var signaturePositionsCarte: String {
-        geolocalises.compactMap { colis in
-            guard let coord = coordonneeCarte(for: colis) else { return nil }
-            return "\(colis.id.uuidString):\(coord.latitude),\(coord.longitude)"
-        }.joined(separator: "|")
+    /// Signature de la seule position suivie : un autre colis ne doit pas déplacer la caméra.
+    private var signaturePositionSelectionnee: String {
+        guard let colis = colisSelectionne, let coord = coordonneeCarte(for: colis) else { return "aucune-position" }
+        return "\(colis.id.uuidString):\(coord.latitude),\(coord.longitude)"
     }
 
     private var selectedColisID: UUID? { selectionCarteId ?? selectionId ?? geolocalises.first?.id }
@@ -100,6 +98,29 @@ struct CarteColisView: View {
     private var colisSelectionne: Colis? {
         guard let id = selectedColisID else { return geolocalises.first }
         return geolocalises.first { $0.id == id }
+    }
+
+    /// Cadre tous les points connus du colis autour de sa position courante.
+    /// La caméra suit le GPS tout en gardant visibles l'origine, les scans et le relais.
+    private func regionSuivi(for colis: Colis, centre: CLLocationCoordinate2D) -> MKCoordinateRegion {
+        let points = colis.itineraire + [centre] + [colis.coordonneePointRelais].compactMap { $0 }
+        let latitudes = points.map(\.latitude)
+        let longitudes = points.map(\.longitude)
+        let base = min(max(spanCarte.isFinite ? spanCarte : 0.12, 0.12), 0.55)
+        let latDelta: Double
+        let lonDelta: Double
+        if let minLat = latitudes.min(), let maxLat = latitudes.max(),
+           let minLon = longitudes.min(), let maxLon = longitudes.max() {
+            latDelta = min(max(max(base, max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35), 0.12), 140)
+            lonDelta = min(max(max(base, max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35), 0.12), 300)
+        } else {
+            latDelta = base
+            lonDelta = base
+        }
+        return MKCoordinateRegion(
+            center: centre,
+            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+        )
     }
 
     private func fractionInterpolation(aLaDate date: Date, depuis debut: Date) -> Double {
@@ -183,7 +204,8 @@ struct CarteColisView: View {
                                     symbol: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte,
                                     accent: c.statutEffectif == .exception ? KargoPalette.carmin : (estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur),
                                     selected: selectionCarteId == c.id,
-                                    size: 34
+                                    size: 34,
+                                    mode: estRelaisPin ? nil : c.modeTransportCarte
                                 )
                                 .scaleEffect(selectionCarteId == c.id ? 1.08 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -211,7 +233,8 @@ struct CarteColisView: View {
                                     symbol: "box.truck.fill",
                                     accent: KargoPalette.accent,
                                     selected: selectionCarteId == c.id,
-                                    size: 34
+                                    size: 34,
+                                    mode: .camion
                                 )
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
@@ -312,7 +335,7 @@ struct CarteColisView: View {
                 debutInterpolationCoordonnee = maintenant
                 debutInterpolationProgression = maintenant
             }
-            .onChange(of: signaturePositionsCarte) { _, _ in
+            .onChange(of: signaturePositionSelectionnee) { _, _ in
                 guard let colis = colisSelectionne, let cible = coordonneeCarte(for: colis) else { return }
                 let maintenant = Date()
                 let depart = coordonneeAffichee(for: colis, aLaDate: maintenant)
@@ -320,6 +343,9 @@ struct CarteColisView: View {
                 coordonneeDepartInterpolation = depart
                 coordonneeCibleInterpolation = CoordonneesColisAffichees(cible)
                 debutInterpolationCoordonnee = maintenant
+                withAnimation(KargoAnim.camera(reduceMotion)) {
+                    position = .region(regionSuivi(for: colis, centre: cible))
+                }
             }
             .onChange(of: colisSelectionne?.progression) { _, nouvelleProgression in
                 guard let colis = colisSelectionne, let nouvelleProgression else { return }

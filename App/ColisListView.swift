@@ -1616,6 +1616,7 @@ private struct KargoHeroMapPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var debutCycle: Date = Date()
     @State private var geometrieCachee: GeometrieParcoursHero?
+    @State private var positionCarteHero: MapCameraPosition = .automatic
 
     private struct GeometrieParcoursHero {
         let signature: String
@@ -1692,10 +1693,6 @@ private struct KargoHeroMapPage: View {
         return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4), span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0))
     }
 
-    private var cameraPositionInitiale: MapCameraPosition {
-        .region(regionCarteHero)
-    }
-
     private var aPositionReelle: Bool {
         colis.coordonneeActuelle != nil || colis.suiviLivreur?.coordonnee != nil
     }
@@ -1742,7 +1739,7 @@ private struct KargoHeroMapPage: View {
         // et le marqueur du colis sont recalculés à 20 images/s.
         MapReader { proxy in
             ZStack {
-                Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
+                Map(position: $positionCarteHero, interactionModes: []) {
                     if courbe.count >= 2 {
                         MapPolyline(coordinates: courbe)
                             .stroke(
@@ -1757,7 +1754,7 @@ private struct KargoHeroMapPage: View {
                                 Circle()
                                     .fill(couleurTrace.opacity(0.58))
                                     .frame(width: idx == 0 ? 9 : 7, height: idx == 0 ? 9 : 7)
-                                    .overlay(Circle().stroke(KargoPalette.encreInverse.opacity(0.9), lineWidth: 1.4))
+                                    .overlay(Circle().stroke(KargoPalette.bordureSubtile.opacity(0.7), lineWidth: 0.8))
                             }
                         }
                     }
@@ -1769,7 +1766,8 @@ private struct KargoHeroMapPage: View {
                                 symbol: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte),
                                 accent: couleurTrace,
                                 selected: true,
-                                size: 36
+                                size: 36,
+                                mode: estRelais ? nil : colis.modeTransportCarte
                             )
                         }
                     }
@@ -1781,13 +1779,13 @@ private struct KargoHeroMapPage: View {
                                 symbol: "box.truck.fill",
                                 accent: KargoPalette.emeraude,
                                 selected: false,
-                                size: 34
+                                size: 34,
+                                mode: .camion
                             )
                         }
                     }
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-                .environment(\.colorScheme, .dark)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
@@ -1847,7 +1845,8 @@ private struct KargoHeroMapPage: View {
                                 accent: couleurTrace,
                                 selected: true,
                                 size: 36,
-                                rotationRadians: angleVoyageur
+                                rotationRadians: angleVoyageur,
+                                mode: colis.modeTransportCarte
                             )
                             .scaleEffect(0.98 + 0.06 * pulse)
                             .opacity(fondu)
@@ -1884,15 +1883,24 @@ private struct KargoHeroMapPage: View {
                         }
                         if estSelectionnee {
                             debutCycle = Date()
+                            positionCarteHero = .region(regionCarteHero)
                         }
                     }
                     .onChange(of: signatureGeometrie) { _, _ in
                         geometrieCachee = construireGeometrie()
-                        if estSelectionnee { debutCycle = Date() }
+                        if estSelectionnee {
+                            debutCycle = Date()
+                            withAnimation(KargoAnim.camera(reduceMotion)) {
+                                positionCarteHero = .region(regionCarteHero)
+                            }
+                        }
                     }
                     .onChange(of: estSelectionnee) { _, selectionnee in
                         if selectionnee {
                             debutCycle = Date()
+                            withAnimation(KargoAnim.camera(reduceMotion)) {
+                                positionCarteHero = .region(regionCarteHero)
+                            }
                         }
                     }
                     .onChange(of: scenePhase) { _, phase in
@@ -1986,7 +1994,7 @@ private struct KargoHeroMapPage: View {
                     Text(ligneEyebrow)
                         .font(.caption2.weight(.semibold))
                         .tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(colorScheme == .dark ? .white.opacity(0.88) : KargoPalette.encre.opacity(0.76))
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 4)
@@ -1997,14 +2005,14 @@ private struct KargoHeroMapPage: View {
                         Text(colis.nom)
                             .font(.system(.title2, design: .default, weight: .bold))
                             .tracking(-0.3)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(colorScheme == .dark ? .white : KargoPalette.encre)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.86))
+                            .foregroundStyle(colorScheme == .dark ? .white.opacity(0.86) : KargoPalette.encre.opacity(0.72))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
@@ -2026,7 +2034,7 @@ private struct KargoHeroMapPage: View {
                             Text("Ouvrir")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(KargoPalette.encreInverse)
+                        .foregroundStyle(colorScheme == .dark ? KargoPalette.encreInverse : KargoPalette.encre)
                         .padding(.horizontal, 26)
                         .frame(height: 44)
                         .background(couleurTrajetHero, in: .capsule)

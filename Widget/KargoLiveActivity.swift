@@ -95,30 +95,28 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true)
-                        .frame(width: 26, height: 26)
-                        .fixedSize()
+                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.92))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 72, alignment: .trailing)
+                    KargoIslandTrailing(
+                        eta: s.etaTexte,
+                        accent: accent,
+                        estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
+                    )
+                    .frame(maxWidth: 60, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(s.nom)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.78)
+                            .minimumScaleFactor(0.70)
                         Text(s.statutLibelle)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.9))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.78)
+                            .minimumScaleFactor(0.70)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -127,10 +125,10 @@ struct KargoLiveActivity: Widget {
                         if modeCourt != nil || !lieuCourt.isEmpty {
                             HStack(spacing: 5) {
                                 Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
                                 Text([modeCourt, lieuCourt.isEmpty ? nil : lieuCourt].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 9.5, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(1)
                                     .truncationMode(.tail)
@@ -144,18 +142,18 @@ struct KargoLiveActivity: Widget {
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(.white.opacity(0.9))
                                 Text("Code de retrait")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 9.5, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.82))
                                 Spacer(minLength: 4)
                                 Text(code)
-                                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                                    .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                                     .tracking(0.7)
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.72)
                             }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 6)
                             .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
@@ -163,16 +161,16 @@ struct KargoLiveActivity: Widget {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
+                    .padding(.horizontal, 2)
                     .padding(.bottom, 5)
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 24, height: 24)
                     .fixedSize()
             } compactTrailing: {
                 KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
-                    .frame(maxWidth: 64)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: 58, alignment: .trailing)
             } minimal: {
                 KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
                     .frame(width: 20, height: 20)
@@ -180,10 +178,10 @@ struct KargoLiveActivity: Widget {
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
-            .contentMargins(.all, 7, for: .expanded)
-            .contentMargins(.all, 4, for: .compactLeading)
-            .contentMargins(.all, 4, for: .compactTrailing)
-            .contentMargins(.all, 2, for: .minimal)
+            .contentMargins(.all, 8, for: .expanded)
+            .contentMargins(.all, 5, for: .compactLeading)
+            .contentMargins(.all, 5, for: .compactTrailing)
+            .contentMargins(.all, 3, for: .minimal)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
@@ -618,10 +616,14 @@ private struct KargoIslandLeading: View {
     let transporteurNom: String
 
     var body: some View {
-        // En largeur réduite (plusieurs Live Activities sur iPhone 18 Pro),
-        // un monogramme circulaire évite tout débordement.
-        KargoCarrierMark(id: transporteurId, nom: transporteurNom, compact: true)
-            .frame(width: widthLimitee ? 28 : 30, height: widthLimitee ? 28 : 30)
+        // Logo vectoriel resserré en largeur limitée pour rester dans la zone système.
+        KargoCarrierMark(
+            id: transporteurId,
+            nom: transporteurNom,
+            compact: true,
+            taille: widthLimitee ? 18 : 22
+        )
+        .frame(width: widthLimitee ? 20 : 24, height: widthLimitee ? 20 : 24)
     }
 }
 
@@ -633,7 +635,7 @@ private struct KargoIslandTrailing: View {
 
     private var etaCourte: String {
         let value = eta.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? (estLivraisonAujourdhui ? "Aujourd’hui" : "En transit") : KargoLiveActivityFormatter.bornerLabel(value, max: 10)
+        return value.isEmpty ? (estLivraisonAujourdhui ? "Aujourd’hui" : "En transit") : KargoLiveActivityFormatter.bornerLabel(value, max: 9)
     }
 
     @ViewBuilder
@@ -646,12 +648,12 @@ private struct KargoIslandTrailing: View {
             HStack(spacing: 4) {
                 if estLivraisonAujourdhui { Circle().fill(accent).frame(width: 5, height: 5) }
                 Text(etaCourte)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
-            .padding(.trailing, 2)
+            .padding(.trailing, 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Heure estimée : \(etaCourte)")
         }

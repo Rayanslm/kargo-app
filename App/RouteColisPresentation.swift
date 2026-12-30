@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 
 /// Moyen de transport déduit uniquement des événements réellement reçus du transporteur.
-enum ModeTransportCarte {
+enum ModeTransportCarte: Equatable {
     case avion
     case bateau
     case voiture
@@ -27,6 +27,36 @@ enum ModeTransportCarte {
         case .voiture: return "Voiture"
         case .velo: return "Vélo"
         case .camion: return "Camion"
+        }
+    }
+
+    var amplitudeInclinaison: Double {
+        switch self {
+        case .avion: return 0.075
+        case .bateau: return 0.045
+        case .voiture: return 0.024
+        case .velo: return 0.060
+        case .camion: return 0.018
+        }
+    }
+
+    var amplitudeVerticale: CGFloat {
+        switch self {
+        case .avion: return 1.4
+        case .bateau: return 2.2
+        case .voiture: return 0.9
+        case .velo: return 1.3
+        case .camion: return 0.7
+        }
+    }
+
+    var dureeAnimation: Double {
+        switch self {
+        case .avion: return 1.05
+        case .bateau: return 1.65
+        case .voiture: return 0.48
+        case .velo: return 0.58
+        case .camion: return 0.62
         }
     }
 

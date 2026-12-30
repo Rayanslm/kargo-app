@@ -20,6 +20,12 @@ final class KargoTests: XCTestCase {
         XCTAssertNil(ModeTransportCarte.detecter(dans: "Colis en cours de traitement au centre logistique"))
     }
 
+    func testAnimationVehiculeEstAdapteeAuModeDeTransport() {
+        XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeInclinaison, ModeTransportCarte.voiture.amplitudeInclinaison)
+        XCTAssertGreaterThan(ModeTransportCarte.bateau.amplitudeVerticale, ModeTransportCarte.camion.amplitudeVerticale)
+        XCTAssertNotEqual(ModeTransportCarte.avion.dureeAnimation, ModeTransportCarte.voiture.dureeAnimation)
+    }
+
     // MARK: - Présentation cartographique du trajet
 
     func testRouteColisPresentationSepareParcoursEtTrajetRestantAvecGPSRecent() {
