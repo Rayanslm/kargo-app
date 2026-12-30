@@ -167,8 +167,8 @@ private struct KargoWatchParcelCard: View {
                     Text(parcel.name)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text(parcel.carrier)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -183,13 +183,42 @@ private struct KargoWatchParcelCard: View {
                     .padding(.top, 4)
             }
 
-            Text(parcel.statusLabel)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(color)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Text(parcel.statusLabel)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                if let mode = parcel.pickupMode, !mode.isEmpty {
+                    Text(mode)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+
+            if let code = parcel.pickupCode, !code.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "key.horizontal.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(color)
+                    Text(code)
+                        .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
 
             ProgressView(value: progress)
+            if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label(parcel.eta, systemImage: "clock")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
                 .tint(color)
 
             if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
