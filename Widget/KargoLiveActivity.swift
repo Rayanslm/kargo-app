@@ -554,7 +554,7 @@ private struct KargoCarrierMark: View {
         switch (id ?? "").lowercased() {
         case "colissimo": return "colissimo"
         case "laposte", "pickup": return "LA POSTE"
-        case "chronopost", "shop2shop": return "chrono"
+        case "chronopost", "shop2shop": return "Chronopost"
         case "mondialrelay": return "MONDIAL RELAY"
         case "relaiscolis": return "relais colis"
         case "dpd": return "dpd"
