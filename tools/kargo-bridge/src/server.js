@@ -86,7 +86,7 @@ function server() {
     }
   }, async ({ path, content, message }) => {
     ensurePath(path);
-    const encoded = Buffer.from(path).toString("base64url");
+    const encoded = encodeURIComponent(path).replaceAll("%2F", "/");
     let sha;
     try {
       const current = await gh(apiPath(`/contents/${encoded}?ref=${encodeURIComponent(BRANCH)}`));
