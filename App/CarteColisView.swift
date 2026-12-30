@@ -24,6 +24,8 @@ struct CarteColisView: View {
         )
     )
     @State private var selectionId: UUID?
+    @State private var positionsColisAnimees: [UUID: CLLocationCoordinate2D] = [:]
+    @State private var positionsLivreurAnimees: [UUID: CLLocationCoordinate2D] = [:]
     @State private var ouvrirDetailId: UUID?
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
@@ -40,6 +42,34 @@ struct CarteColisView: View {
     private var indexSelectionne: Int {
         guard let id = selectionId, let idx = geolocalises.firstIndex(where: { $0.id == id }) else { return 0 }
         return idx
+    }
+
+    private var signaturePositions: String {
+        geolocalises.map { c in
+            let colis = c.coordonneeActuelle
+            let livreur = c.suiviLivreur?.coordonnee
+            return "\(c.id.uuidString):\(colis?.latitude ?? 0),\(colis?.longitude ?? 0):\(livreur?.latitude ?? 0),\(livreur?.longitude ?? 0)"
+        }.joined(separator: "|")
+    }
+
+    private func synchroniserPositions(initial: Bool) {
+        let appliquer = {
+            for c in geolocalises {
+                if let coord = c.coordonneeActuelle {
+                    positionsColisAnimees[c.id] = coord
+                }
+                if let coord = c.suiviLivreur?.coordonnee {
+                    positionsLivreurAnimees[c.id] = coord
+                }
+            }
+        }
+        guard !initial, !reduceMotion, !KargoAnim.estEnTestUI else {
+            appliquer()
+            return
+        }
+        withAnimation(.smooth(duration: 1.15)) {
+            appliquer()
+        }
     }
 
     var body: some View {
@@ -63,8 +93,7 @@ struct CarteColisView: View {
                                 Annotation("", coordinate: pt) {
                                     Circle()
                                         .fill(KargoPalette.encre.opacity(0.8))
-                                        .frame(width: 9, height: 9)
-                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 1.8))
+                                        .frame(width: 8, height: 8)
                                 }
                             }
                         }
@@ -72,7 +101,7 @@ struct CarteColisView: View {
 
                     if let coord = c.coordonneeActuelle {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statut == .outForDelivery || c.aUnCodeRetrait)
-                        Annotation("", coordinate: coord, anchor: .center) {
+                        Annotation("", coordinate: positionsColisAnimees[c.id] ?? coord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
                                 selectionId = c.id
@@ -85,7 +114,6 @@ struct CarteColisView: View {
                                     Circle()
                                         .fill(c.statut == .exception ? KargoPalette.carmin : KargoPalette.encre)
                                         .frame(width: 30, height: 30)
-                                        .overlay(Circle().stroke(KargoPalette.encreInverse, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
                                     Image(systemName: estRelaisPin ? "lock.open.fill" : c.transporteur.symbole)
                                         .font(.caption2.weight(.bold))
@@ -102,7 +130,7 @@ struct CarteColisView: View {
                     }
 
                     if let drvCoord = c.suiviLivreur?.coordonnee {
-                        Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
+                        Annotation("Livreur · \(c.nom)", coordinate: positionsLivreurAnimees[c.id] ?? drvCoord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
                                 selectionId = c.id
@@ -120,7 +148,6 @@ struct CarteColisView: View {
                                     Circle()
                                         .fill(KargoPalette.emeraude)
                                         .frame(width: 32, height: 32)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
                                         .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
                                     Image(systemName: "box.truck.fill")
                                         .font(.caption2.weight(.bold))
@@ -174,6 +201,8 @@ struct CarteColisView: View {
                 .padding(.trailing, 16)
             }
             .mapScope(carteScope)
+            .onAppear { synchroniserPositions(initial: true) }
+            .onChange(of: signaturePositions) { _, _ in synchroniserPositions(initial: false) }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ouvrirDetailId) { id in
                 ColisDetailView(colisId: id)
