@@ -591,7 +591,9 @@ struct ColisListView: View {
                     }
                     .scrollIndicators(.hidden)
                     .scrollTargetBehavior(.paging)
-                    .clipped()
+                    // Laisser respirer les effets de transition du carrousel :
+                    // le clipping supplémentaire rognait les bords et les halos de la carte.
+                    .scrollClipDisabled()
                     .scrollPosition(id: $heroSelectedId)
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                     .frame(height: hauteurHero)
