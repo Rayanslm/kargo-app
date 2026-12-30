@@ -112,6 +112,7 @@ struct ReglagesView: View {
                         }
                     }
                     .accessibilityIdentifier("setting-live-activity-auto")
+                    .accessibilityLabel("Live Activity auto le jour de livraison")
                     .onChange(of: liveActivityAutoJour) { _, newValue in
                         KargoReglagesPartages.liveActivityAutoJourLivraison = newValue
                         if newValue {
@@ -159,6 +160,7 @@ struct ReglagesView: View {
 
                     Toggle("Alertes de changement de statut", isOn: $notifsActives)
                         .accessibilityIdentifier("setting-alertes-status")
+                        .accessibilityLabel("Alertes de changement de statut")
                         .onChange(of: notifsActives) { _, actif in
                             if actif {
                                 Task {
@@ -180,6 +182,7 @@ struct ReglagesView: View {
                         }
                     }
                     .accessibilityIdentifier("setting-masquer-pin")
+                    .accessibilityLabel("Masquer le PIN sur l’écran verrouillé")
                     .onChange(of: masquerPinVerrouille) { _, newValue in
                         KargoReglagesPartages.masquerPinVerrouille = newValue
                         store.synchroniserWidget(reloadImmediat: true)

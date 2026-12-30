@@ -169,18 +169,14 @@ final class KargoUITests: XCTestCase {
         }
         XCTAssertTrue(app.tabBars.buttons["Réglages"].waitForExistence(timeout: 8), "La barre d'onglets doit redevenir accessible.")
         onglet("Réglages")
-        // Parcourir la Form jusqu'à ce que le contrôle soit réellement visible, pas seulement chargé dans l'arbre d'accessibilité.
-        let liveToggle = app.descendants(matching: .any).matching(identifier: "setting-live-activity-auto").firstMatch
-        let pinToggle = app.descendants(matching: .any).matching(identifier: "setting-masquer-pin").firstMatch
-        let statusToggle = app.descendants(matching: .any).matching(identifier: "setting-alertes-status").firstMatch
-        for _ in 0..<12 {
-            if liveToggle.exists && liveToggle.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit rester accessible.")
+        // Les interrupteurs sont recherchés par leur libellé VoiceOver, pas par un identifiant SwiftUI non exposé comme label de switch.
+        let liveToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Live Activity auto le jour de livraison")).firstMatch
+        let statusToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Alertes de changement de statut")).firstMatch
+        let pinToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Masquer le PIN sur l’écran verrouillé")).firstMatch
+        XCTAssertTrue(liveToggle.waitForExistence(timeout: 8), "Le réglage Live Activity doit être accessible par VoiceOver.")
         XCTAssertTrue(liveToggle.isHittable, "Le réglage Live Activity doit être visible et utilisable.")
         for toggle in [statusToggle, pinToggle] {
-            for _ in 0..<8 {
+            for _ in 0..<6 {
                 if toggle.exists && toggle.isHittable { break }
                 app.swipeUp()
             }

@@ -221,7 +221,7 @@ enum KargoRayon {
 
 enum KargoLayout {
     /// Réserve inférieure uniforme au-dessus de la Tab Bar flottante Liquid Glass iOS 26.
-    static let margeBasTabBar: CGFloat = 44
+    static let margeBasTabBar: CGFloat = 96
 }
 
 // MARK: - Surfaces hiérarchisées (HIG iOS 26 : contenu calme vs Liquid Glass interactif)
