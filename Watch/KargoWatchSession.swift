@@ -212,13 +212,6 @@ private struct KargoWatchParcelCard: View {
             }
 
             ProgressView(value: progress)
-            if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Label(parcel.eta, systemImage: "clock")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
                 .tint(color)
 
             if !parcel.eta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
