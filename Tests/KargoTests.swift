@@ -1027,6 +1027,7 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(store.colis.first(where: { $0.id == cPerso.id })?.nom, "Cadeau Anniversaire")
     }
 
+    @MainActor
     func testLiveActivityContentStateRetrocompatibiliteEtTaillePayload() throws {
         let legacyJSON = """
         {
