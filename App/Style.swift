@@ -625,8 +625,10 @@ enum KargoScrollChrome {
     }
     static func opacity(_ progression: CGFloat) -> Double { Double(1 - borne(progression)) }
     static func offset(_ progression: CGFloat) -> CGFloat { -28 * borne(progression) }
-    static func estInteractif(_ progression: CGFloat) -> Bool { borne(progression) < 0.98 }
-    static func estAccessible(_ progression: CGFloat) -> Bool { borne(progression) < 0.98 }
+    // Le bandeau quitte l'accessibilité et le hit-testing dès que son fondu devient perceptible.
+    // Le seuil haut précédent (98 %) le laissait exposé pendant presque tout le scroll.
+    static func estInteractif(_ progression: CGFloat) -> Bool { borne(progression) < 0.35 }
+    static func estAccessible(_ progression: CGFloat) -> Bool { borne(progression) < 0.35 }
 }
 
 // MARK: - Courbes d'animation Kargo
