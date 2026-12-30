@@ -93,6 +93,8 @@ struct KargoLiveActivity: Widget {
             let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
             let fondBadge: Color = neutre ? Color.white.opacity(0.18) : accent.opacity(0.92)
+            let modeCourt = KargoLiveActivityFormatter.modeRetraitCourt(s.modeRetraitLibelle)
+            let lieuCourt = s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -137,28 +139,16 @@ struct KargoLiveActivity: Widget {
                                 .minimumScaleFactor(0.65)
                         }
 
-                        if let mode = s.modeRetraitLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if modeCourt != nil || !lieuCourt.isEmpty {
                             HStack(spacing: 5) {
-                                Image(systemName: s.modeTransportSymbole ?? "shippingbox")
+                                Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
-                                Text(KargoLiveActivityFormatter.modeRetraitCourt(mode) ?? mode)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.92))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                        }
-                        if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            HStack(spacing: 5) {
-                                Image(systemName: "mappin")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.82))
-                                Text(s.lieuActuel)
+                                Text([modeCourt, lieuCourt.isEmpty ? nil : lieuCourt].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.65)
+                                    .minimumScaleFactor(0.68)
                                     .truncationMode(.tail)
                             }
                         }
@@ -179,7 +169,6 @@ struct KargoLiveActivity: Widget {
                         }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
                     .padding(.bottom, 8)
@@ -599,8 +588,8 @@ private struct KargoCarrierMark: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(width: 26, height: 26)
-                    .background(Color.white.opacity(0.15), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+                    .background(couleurMarque.opacity(0.34), in: Circle())
+                    .overlay(Circle().strokeBorder(couleurMarque.opacity(0.72), lineWidth: 0.5))
             } else {
                 Text(marque)
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
