@@ -779,6 +779,23 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(queue.count, 2)
         XCTAssertTrue(KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.5, a: 0.5).isEmpty)
 
+        XCTAssertTrue(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: false,
+            estUITest: false, aPositionReelle: true, nombrePoints: 1
+        ), "Un seul point GPS doit déclencher l'animation du colis sur place.")
+        XCTAssertTrue(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: false,
+            estUITest: false, aPositionReelle: false, nombrePoints: 1
+        ), "Un scan géolocalisé unique doit aussi animer son halo.")
+        XCTAssertFalse(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: false,
+            estUITest: false, aPositionReelle: false, nombrePoints: 0
+        ))
+        XCTAssertFalse(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: true,
+            estUITest: false, aPositionReelle: true, nombrePoints: 1
+        ))
+
         // Le Hero utilise un cycle ralenti de 10,8 s pour rendre le déplacement plus fluide.
         let dureeCycle: TimeInterval = 10.8
         let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: dureeCycle)

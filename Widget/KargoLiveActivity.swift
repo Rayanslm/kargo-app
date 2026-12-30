@@ -102,68 +102,72 @@ struct KargoLiveActivity: Widget {
                         .frame(width: 30, height: 30)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Titre et transporteur occupent toute la largeur utile, sans ETA en concurrence.
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(s.nom)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(s.transporteurNom)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                                .layoutPriority(1)
-                            Spacer(minLength: 4)
-                            Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
-                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .frame(maxWidth: 92, alignment: .trailing)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        HStack(spacing: 6) {
-                            Image(systemName: "shippingbox")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.82))
+                        HStack(alignment: .center, spacing: 8) {
                             Text(s.statutLibelle)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.96))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
                             Text(badge)
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(neutre ? Color.white : Color.black)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
                                 .background(fondBadge, in: .capsule)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.65)
+                                .minimumScaleFactor(0.72)
                         }
 
                         if modeCourt != nil || !lieuCourt.isEmpty {
-                            HStack(spacing: 5) {
+                            HStack(alignment: .top, spacing: 5) {
                                 Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
+                                    .padding(.top, 1)
                                 Text([modeCourt, lieuCourt.isEmpty ? nil : lieuCourt].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.88))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.68)
-                                    .truncationMode(.tail)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
+
+                        Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
                         if let code = pin {
                             HStack(spacing: 5) {
                                 Image(systemName: "key.horizontal.fill")
                                     .font(.system(size: 10, weight: .semibold))
                                 Text("Code de retrait")
                                     .font(.system(size: 10, weight: .medium))
-                                Spacer(minLength: 3)
+                                Spacer(minLength: 4)
                                 Text(code)
                                     .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
                                     .tracking(0.7)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
+                                    .minimumScaleFactor(0.8)
                             }
                             .foregroundStyle(.white)
                         }

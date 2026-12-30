@@ -1498,7 +1498,14 @@ struct ColisDetailView: View {
             }
 
             if let dernierEvenement {
-                Divider()
+                Rectangle()
+                    .fill(LinearGradient(
+                        colors: [.clear, KargoPalette.bordureSubtile.opacity(0.62), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ))
+                    .frame(height: 0.7)
+                    .padding(.horizontal, 8)
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "clock").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
@@ -1552,7 +1559,10 @@ struct ColisDetailView: View {
             .tint(KargoPalette.accent)
         }
         .padding(18)
-        .kargoContentCard(cornerRadius: KargoRayon.primaire)
+        .kargoHeroCard(
+            tint: KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statutEffectif.couleur),
+            cornerRadius: KargoRayon.primaire
+        )
     }
 
     @ViewBuilder

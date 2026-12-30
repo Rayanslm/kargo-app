@@ -207,6 +207,22 @@ struct KargoGlassBackground: View {
                 )
                 .ignoresSafeArea()
 
+                RadialGradient(
+                    colors: [KargoPalette.cyan.opacity(scheme == .dark ? 0.075 : 0.032), .clear],
+                    center: .topLeading,
+                    startRadius: 12,
+                    endRadius: 430
+                )
+                .ignoresSafeArea()
+
+                RadialGradient(
+                    colors: [KargoPalette.indigo.opacity(scheme == .dark ? 0.065 : 0.028), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 16,
+                    endRadius: 470
+                )
+                .ignoresSafeArea()
+
                 LinearGradient(
                     colors: scheme == .dark
                         ? [Color.white.opacity(0.035), Color.clear, KargoPalette.accent.opacity(0.018)]
@@ -411,9 +427,9 @@ struct KargoCarrierMonogram: View {
         ZStack(alignment: .bottomTrailing) {
             ZStack {
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .fill(KargoPalette.surfaceSubtile)
+                    .fill(couleur.opacity(0.12))
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
+                    .strokeBorder(couleur.opacity(0.25), lineWidth: 0.75)
 
                 // Wordmark vectoriel dédié par transporteur ; garde un repli stable via initiales.
                 Text(initiales)

@@ -1373,6 +1373,18 @@ struct KargoHeroAnimationState: Equatable {
 
 /// Géométrie et courbe temporelle fondue du trajet traversé par un colis sur le Hero Map.
 enum KargoHeroRouteGeometry {
+    static func animationAutorisee(
+        estSelectionnee: Bool,
+        sceneActive: Bool,
+        reduceMotion: Bool,
+        estUITest: Bool,
+        aPositionReelle: Bool,
+        nombrePoints: Int
+    ) -> Bool {
+        estSelectionnee && sceneActive && !reduceMotion && !estUITest
+            && (aPositionReelle || nombrePoints >= 1)
+    }
+
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
         guard edge1 > edge0 else { return x >= edge1 ? 1.0 : 0.0 }
         let t = min(max((x - edge0) / (edge1 - edge0), 0.0), 1.0)
@@ -1615,11 +1627,19 @@ private struct KargoHeroMapPage: View {
     }
 
     private var animerParcours: Bool {
-        // Une route issue d'événements transporteur suffit à animer le tracé :
-        // ne pas bloquer l'animation parce que le dernier scan n'a pas de GPS.
-        estSelectionnee && scenePhase == .active && !reduceMotion
-            && !KargoRuntime.estModeUITest
-            && (aPositionReelle || pointsParcours.count >= 2)
+        // Une seule position confirmée suffit : le colis pulse sur place tant qu'un trajet complet n'existe pas.
+        KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: estSelectionnee,
+            sceneActive: scenePhase == .active,
+            reduceMotion: reduceMotion,
+            estUITest: KargoRuntime.estModeUITest,
+            aPositionReelle: aPositionReelle,
+            nombrePoints: pointsParcours.count
+        )
+    }
+
+    private var coordonneeAnimation: CLLocationCoordinate2D? {
+        colis.coordonneeActuelle ?? colis.suiviLivreur?.coordonnee ?? pointsParcours.last
     }
 
     private var regionCarteHero: MKCoordinateRegion {
@@ -1737,7 +1757,8 @@ private struct KargoHeroMapPage: View {
                         }
                     }
 
-                    if let drvCoord = colis.suiviLivreur?.coordonnee {
+                    if let drvCoord = colis.suiviLivreur?.coordonnee,
+                       !(animerParcours && courbe.count < 2 && colis.coordonneeActuelle == nil) {
                         Annotation("", coordinate: drvCoord, anchor: .center) {
                             ZStack {
                                 Circle().fill(KargoPalette.emeraude.opacity(0.20)).frame(width: 48, height: 48)
@@ -1752,7 +1773,8 @@ private struct KargoHeroMapPage: View {
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                 // Même extension bord à bord que le fond d'accueil, y compris sous les safe areas.
-                .ignoresSafeArea()
+                // La carte reste strictement dans la géométrie du Hero : l'extension safe-area
+                // ici la faisait déborder puis se faire rogner lors du pull-to-refresh.
                 .clipped()
                 .allowsHitTesting(false)
 
@@ -1763,15 +1785,23 @@ private struct KargoHeroMapPage: View {
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
                     let t = animerParcours ? etat.progression : 1.0
                     let fondu = animerParcours ? etat.opaciteGlobale : 1.0
-                    let pulse = animerParcours ? etat.pulseArrivee : 0.0
+                    let pulse = animerParcours
+                        ? (courbe.count >= 2 ? etat.pulseArrivee : 0.5 + 0.5 * sin(etat.phaseHaloSeul * 2.0 * .pi))
+                        : 0.0
                     let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
                     let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: 0.0, a: t) : []
                     let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.44), a: t) : []
                     let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.24), a: t) : []
                     let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.16), a: t) : []
                     let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.09), a: t) : []
-                    let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: t) : nil
-                    let angleVoyageur = KargoHeroRouteGeometry.angle(sur: courbe, a: t)
+                    let ptVoyageur: CLLocationCoordinate2D? = {
+                        guard animerParcours else { return nil }
+                        if courbe.count >= 2 {
+                            return KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: t)
+                        }
+                        return coordonneeAnimation
+                    }()
+                    let angleVoyageur = courbe.count >= 2 ? KargoHeroRouteGeometry.angle(sur: courbe, a: t) : 0.0
 
                     ZStack {
                         Canvas { context, _ in
@@ -1801,8 +1831,9 @@ private struct KargoHeroMapPage: View {
                         if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
                             ZStack {
                                 Circle()
-                                    .fill(RadialGradient(colors: [couleurTrace.opacity(0.44), couleurTrace.opacity(0.12), .clear], center: .center, startRadius: 3, endRadius: 30))
+                                    .fill(RadialGradient(colors: [couleurTrace.opacity(0.48), couleurTrace.opacity(0.14), .clear], center: .center, startRadius: 3, endRadius: 30))
                                     .frame(width: 62, height: 62)
+                                    .scaleEffect(1.0 + 0.12 * pulse)
                                 Circle()
                                     .fill(couleurTrace)
                                     .frame(width: 34, height: 34)
@@ -1814,8 +1845,9 @@ private struct KargoHeroMapPage: View {
                                             .rotationEffect(.radians(angleVoyageur))
                                     }
                                     .shadow(color: couleurTrace.opacity(0.42), radius: 11, y: 3)
-                                    .scaleEffect(0.94 + 0.06 * pulse)
+                                    .scaleEffect(0.94 + 0.10 * pulse)
                             }
+                            .opacity(fondu)
                             .position(point)
                             .allowsHitTesting(false)
                         }
@@ -1823,14 +1855,15 @@ private struct KargoHeroMapPage: View {
                 }
             }
         }
-        .id("\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.latitude ?? 0)-\(colis.longitude ?? 0)-\(colis.pickupLat ?? 0)-\(colis.pickupLon ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)-\(colis.suiviLivreur?.longitude ?? 0)")
+        // Ne pas reconstruire MapKit à chaque actualisation des scans/GPS : cela réinitialisait
+        // son cadrage et provoquait le rognage supérieur visible après un refresh.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
-            if aPositionReelle || pointsParcours.count >= 2 {
+            if aPositionReelle || !pointsParcours.isEmpty {
                 if KargoRuntime.estModeUITest {
                     KargoHeroMapSnapshotView(
                         colis: colis,
@@ -1943,8 +1976,9 @@ private struct KargoHeroMapPage: View {
                 stops: [
                     .init(color: .clear, location: 0.00),
                     .init(color: .clear, location: 0.48),
-                    .init(color: KargoPalette.fond.opacity(0.22), location: 0.60),
-                    .init(color: KargoPalette.fond.opacity(0.68), location: 0.76),
+                    .init(color: couleurTrace.opacity(colorScheme == .dark ? 0.12 : 0.065), location: 0.58),
+                    .init(color: KargoPalette.fond.opacity(0.22), location: 0.66),
+                    .init(color: KargoPalette.fond.opacity(0.68), location: 0.78),
                     .init(color: KargoPalette.fond.opacity(0.92), location: 0.90),
                     .init(color: KargoPalette.fond, location: 1.00)
                 ],
