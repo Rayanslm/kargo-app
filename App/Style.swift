@@ -149,7 +149,7 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 
     var couleur: Color {
         switch self {
-        case .monochrome: return KargoPalette.graphite
+        case .monochrome: return KargoPalette.bleuApple
         case .cobalt: return KargoPalette.cobalt
         case .indigo: return KargoPalette.indigo
         case .emeraude: return KargoPalette.emeraude
