@@ -93,11 +93,7 @@ struct KargoLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 8) {
-                        Image(systemName: icone)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(neutre ? .white : accent)
-                            .frame(width: 30, height: 30)
-                            .background(neutre ? Color.white.opacity(0.13) : accent.opacity(0.20), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.nom)
                                 .font(.system(size: 14, weight: .semibold))
@@ -128,9 +124,10 @@ struct KargoLiveActivity: Widget {
                             .lineLimit(1)
                             .minimumScaleFactor(0.78)
                             .truncationMode(.tail)
-                        Text("\(pct)%")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        Label(s.etaTexte.isEmpty ? "En transit" : s.etaTexte, systemImage: "clock")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1).minimumScaleFactor(0.72)
                     }
                     .frame(maxWidth: 88, alignment: .trailing)
                     .dynamicIsland(verticalPlacement: .belowIfTooWide)
@@ -173,27 +170,27 @@ struct KargoLiveActivity: Widget {
                                     .truncationMode(.tail)
                             }
                         }
+                        if let code = pin {
+                            HStack(spacing: 6) {
+                                Image(systemName: "key.horizontal.fill").font(.system(size: 11, weight: .semibold))
+                                Text("Code de retrait").font(.system(size: 11, weight: .medium))
+                                Spacer(minLength: 3)
+                                Text(code).font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit()).tracking(1)
+                            }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        if let destination = s.modeRetraitLibelle, !destination.isEmpty {
+                            Text(destination).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
+                        }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                     .padding(.top, 5)
                 }
             } compactLeading: {
-                KargoIslandLeading(icone: icone, accent: accent, neutre: neutre)
+                KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
             } compactTrailing: {
-                KargoIslandTrailing(
-                    pct: pct,
-                    accent: accent,
-                    estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery,
-                    progression: prog
-                )
+                KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
             } minimal: {
-                Gauge(value: max(prog, 0.08)) {
-                    Image(systemName: icone)
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(neutre ? Color.white : accent)
+                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true)
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
@@ -318,11 +315,7 @@ private struct KargoLockScreenLiveView: View {
 
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(alignment: .center, spacing: 10) {
-                            Image(systemName: icone)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .background(fondIcone, in: .rect(cornerRadius: 9, style: .continuous))
+                            KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(state.nom)
@@ -344,9 +337,9 @@ private struct KargoLockScreenLiveView: View {
 
                             Spacer(minLength: 6)
 
-                            Text("\(pct) %")
-                                .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.92))
+                            Text(state.etaTexte.isEmpty ? "En transit" : state.etaTexte)
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.75)
                         }
 
                         KargoLiveProgressBar(progression: prog, accent: accent)
@@ -361,11 +354,7 @@ private struct KargoLockScreenLiveView: View {
             // Repli architectural sobre si aucune coordonnée GPS n'est encore connue
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    Image(systemName: icone)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 36, height: 36)
-                        .background(fondIcone, in: .rect(cornerRadius: 10, style: .continuous))
+                    KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.nom)
                             .font(.subheadline.weight(.semibold))
@@ -400,9 +389,8 @@ private struct KargoLockScreenLiveView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
-                    Text("\(pct) %")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text(state.etaTexte.isEmpty ? state.statutLibelle : state.etaTexte)
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .padding(14)
@@ -431,11 +419,7 @@ private struct KargoWatchLiveView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
-                Image(systemName: icone)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 26, height: 26)
-                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom, compact: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.nom)
                         .font(.headline.weight(.semibold))
@@ -449,10 +433,9 @@ private struct KargoWatchLiveView: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
-                Text("\(pct)%")
-                    .font(.footnote.weight(.bold).monospacedDigit())
-                    .foregroundStyle(accent)
-                    .fixedSize(horizontal: true, vertical: false)
+                Text(state.etaTexte.isEmpty ? "Suivi actif" : KargoLiveActivityFormatter.bornerLabel(state.etaTexte, max: 12))
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.75)
             }
 
             HStack(spacing: 6) {
@@ -482,57 +465,67 @@ private struct KargoWatchLiveView: View {
     }
 }
 
+private struct KargoCarrierMark: View {
+    let id: String?
+    let nom: String
+    var compact: Bool = false
+    private var marque: String {
+        switch (id ?? "").lowercased() {
+        case "colissimo": return "colissimo"
+        case "laposte", "pickup": return "LA POSTE"
+        case "chronopost", "shop2shop": return "chrono"
+        case "mondialrelay": return "MONDIAL RELAY"
+        case "relaiscolis": return "relais colis"
+        case "dpd": return "dpd"
+        case "gls": return "GLS"
+        case "ups": return "UPS"
+        case "fedex": return "FedEx"
+        case "dhl_express", "dhl_paket", "dhl_ecommerce": return "DHL"
+        case "inpost": return "inpost"
+        case "amazon": return "amazon"
+        case "vintedgo": return "Vinted Go"
+        case "cainiao": return "Cainiao"
+        default: return KargoLiveActivityFormatter.bornerLabel(nom, max: 12)
+        }
+    }
+    var body: some View {
+        Text(marque).font(.system(size: compact ? 8 : 10, weight: .heavy, design: .rounded)).tracking(-0.25)
+            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
+            .padding(.horizontal, compact ? 5 : 8)
+            .frame(width: compact ? 30 : nil, height: compact ? 24 : 30)
+            .background(Color.white.opacity(0.13), in: RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            .accessibilityLabel(nom)
+    }
+}
 private struct KargoIslandLeading: View {
     @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
-    let icone: String
-    let accent: Color
-    let neutre: Bool
+    let transporteurId: String?
+    let transporteurNom: String
 
     var body: some View {
-        Image(systemName: icone)
-            .font(.system(size: widthLimitee ? 11 : 12, weight: .semibold))
-            .foregroundStyle(neutre ? .white : accent)
-        .contentTransition(.symbolEffect(.replace))
-        .animation(.snappy(duration: 0.28), value: icone)
+        KargoCarrierMark(id: transporteurId, nom: transporteurNom, compact: true)
     }
 }
 
 private struct KargoIslandTrailing: View {
     @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
-    let pct: Int
+    let eta: String
     let accent: Color
     let estLivraisonAujourdhui: Bool
-    let progression: Double
+
+    private var etaCourte: String {
+        let value = eta.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? (estLivraisonAujourdhui ? "Aujourd’hui" : "En transit") : KargoLiveActivityFormatter.bornerLabel(value, max: 10)
+    }
 
     var body: some View {
-        Group {
-            if widthLimitee {
-                Circle()
-                    .trim(from: 0, to: min(max(progression, 0.06), 1))
-                    .stroke(accent, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 17, height: 17)
-                    .animation(.snappy(duration: 0.4), value: progression)
-            } else {
-                HStack(spacing: 4) {
-                    if estLivraisonAujourdhui {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 5, height: 5)
-                    }
-                    Text("\(pct)%")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .contentTransition(.numericText())
-                        .animation(.snappy(duration: 0.32), value: pct)
-                }
-                .padding(.trailing, 2)
-            }
-        }
+        HStack(spacing: 4) {
+            if estLivraisonAujourdhui { Circle().fill(accent).frame(width: 5, height: 5) }
+            Text(etaCourte).font(.system(size: widthLimitee ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+        }.padding(.trailing, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Progression : \(pct) %")
+        .accessibilityLabel("Heure estimée : \(etaCourte)")
     }
 }
 
