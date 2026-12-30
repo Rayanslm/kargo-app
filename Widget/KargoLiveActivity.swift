@@ -553,22 +553,40 @@ private struct KargoCarrierMark: View {
 
     private var initialesCompactes: String {
         switch (id ?? "").lowercased() {
-        case "colissimo": return "C"
+        case "colissimo": return "CO"
         case "laposte", "pickup": return "LP"
-        case "chronopost", "shop2shop": return "CH"
+        case "chronopost", "shop2shop": return "CP"
         case "mondialrelay": return "MR"
         case "relaiscolis": return "RC"
-        case "dpd": return "D"
-        case "gls": return "G"
-        case "ups": return "U"
-        case "fedex": return "F"
-        case "dhl_express", "dhl_paket", "dhl_ecommerce": return "DHL"
-        case "inpost": return "I"
-        case "amazon": return "A"
-        case "vintedgo": return "VG"
+        case "dpd": return "DP"
+        case "gls": return "GL"
+        case "ups": return "UP"
+        case "fedex": return "FX"
+        case "dhl", "dhl_express", "dhl_paket", "dhl_ecommerce": return "DH"
+        case "inpost": return "IN"
+        case "amazon": return "AZ"
+        case "vintedgo", "vinted_go": return "VG"
         case "cainiao": return "CN"
         default:
             return String(KargoLiveActivityFormatter.bornerLabel(nom, max: 2).prefix(2)).uppercased()
+        }
+    }
+
+    private var couleurMarque: Color {
+        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
+        case "chronopost", "shop2shop": return Color(red: 0.91, green: 0.29, blue: 0.08)
+        case "colissimo", "laposte", "pickup": return Color(red: 0.94, green: 0.72, blue: 0.02)
+        case "mondialrelay": return Color(red: 0.94, green: 0.39, blue: 0.08)
+        case "relaiscolis": return Color(red: 0.88, green: 0.28, blue: 0.10)
+        case "dpd": return Color(red: 0.83, green: 0.02, blue: 0.13)
+        case "gls": return Color(red: 0.05, green: 0.30, blue: 0.55)
+        case "ups": return Color(red: 0.38, green: 0.22, blue: 0.13)
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return Color(red: 0.84, green: 0.04, blue: 0.10)
+        case "fedex": return Color(red: 0.35, green: 0.16, blue: 0.53)
+        case "inpost": return Color(red: 0.96, green: 0.72, blue: 0.02)
+        case "amazon": return Color(red: 0.96, green: 0.53, blue: 0.08)
+        case "vintedgo": return Color(red: 0.08, green: 0.49, blue: 0.48)
+        default: return Color.white.opacity(0.25)
         }
     }
 
