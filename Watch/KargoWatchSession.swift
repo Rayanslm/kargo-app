@@ -60,7 +60,7 @@ private enum KargoWatchPalette {
         case "exception": return .red
         case "delivered": return .green
         case "outfordelivery", "out_for_delivery": return .orange
-        case "availableforpickup", "available_for_pickup", "readyforpickup": return .orange
+        case "availableforpickup", "available_for_pickup", "readyforpickup", "ready_for_pickup": return .orange
         default: return accent(scheme)
         }
     }
