@@ -203,7 +203,7 @@ struct CarteColisView: View {
                                 KargoParcelMapMarker(
                                     symbol: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte,
                                     accent: c.statutEffectif == .exception ? KargoPalette.carmin : (estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur),
-                                    selected: selectionCarteId == c.id,
+                                    selected: selectedColisID == c.id,
                                     size: 34,
                                     mode: estRelaisPin ? nil : c.modeTransportCarte
                                 )
@@ -232,7 +232,7 @@ struct CarteColisView: View {
                                 KargoParcelMapMarker(
                                     symbol: "box.truck.fill",
                                     accent: KargoPalette.accent,
-                                    selected: selectionCarteId == c.id,
+                                    selected: selectedColisID == c.id,
                                     size: 34,
                                     mode: .camion
                                 )
