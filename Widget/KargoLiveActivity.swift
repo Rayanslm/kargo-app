@@ -98,12 +98,11 @@ struct KargoLiveActivity: Widget {
                     KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    KargoIslandTrailing(
-                        eta: s.etaTexte,
+                    KargoIslandExpandedTrailing(
+                        libelle: modeCourt ?? KargoLiveActivityFormatter.bornerLabel(s.statutLibelle, max: 12),
                         accent: accent,
                         estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
                     )
-                    .frame(maxWidth: 60, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -621,9 +620,11 @@ private struct KargoIslandLeading: View {
             id: transporteurId,
             nom: transporteurNom,
             compact: true,
-            taille: widthLimitee ? 18 : 22
+            taille: 24
         )
-        .frame(width: widthLimitee ? 20 : 24, height: widthLimitee ? 20 : 24)
+        .frame(width: 26, height: 26)
+        .padding(.leading, 3)
+        .padding(.top, 3)
     }
 }
 
@@ -657,6 +658,33 @@ private struct KargoIslandTrailing: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Heure estimée : \(etaCourte)")
         }
+    }
+}
+
+private struct KargoIslandExpandedTrailing: View {
+    let libelle: String
+    let accent: Color
+    let estLivraisonAujourdhui: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if estLivraisonAujourdhui {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 5, height: 5)
+            }
+            Text(libelle)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(libelle)
     }
 }
 
