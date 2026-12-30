@@ -7,6 +7,7 @@ struct KargoActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var nom: String
         var transporteurNom: String
+        var transporteurId: String? = nil
         var symbole: String
         var statutRaw: String
         var statutLibelle: String
@@ -28,7 +29,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         var accentTheme: String? = nil
 
         enum CodingKeys: String, CodingKey {
-            case nom, transporteurNom, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
+            case nom, transporteurNom, transporteurId, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
             case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
             case modeTransportLibelle, modeTransportSymbole, modeRetraitLibelle, accentTheme
@@ -37,6 +38,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         init(
             nom: String,
             transporteurNom: String,
+            transporteurId: String? = nil,
             symbole: String,
             statutRaw: String,
             statutLibelle: String,
@@ -59,6 +61,7 @@ struct KargoActivityAttributes: ActivityAttributes {
         ) {
             self.nom = nom
             self.transporteurNom = transporteurNom
+            self.transporteurId = transporteurId
             self.symbole = symbole
             self.statutRaw = statutRaw
             self.statutLibelle = statutLibelle
@@ -84,6 +87,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             nom = try c.decode(String.self, forKey: .nom)
             transporteurNom = try c.decode(String.self, forKey: .transporteurNom)
+            transporteurId = try c.decodeIfPresent(String.self, forKey: .transporteurId)
             symbole = try c.decode(String.self, forKey: .symbole)
             statutRaw = try c.decode(String.self, forKey: .statutRaw)
             statutLibelle = try c.decode(String.self, forKey: .statutLibelle)
