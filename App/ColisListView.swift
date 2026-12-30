@@ -512,8 +512,7 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        // En-tête compact sans bandeau flottant : seuls les contrôles gardent leur surface tactile.
-        .scaleEffect(1 - 0.025 * progressionDefilementHero, anchor: .leading)
+        // Header et actions restent indépendants du mouvement du carrousel.
         .animation(.easeInOut(duration: 0.16), value: progressionDefilementHero)
     }
 
