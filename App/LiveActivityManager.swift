@@ -14,9 +14,9 @@ final class LiveActivityManager {
     private static let autoColisIdKey = "kargo_live_activity_auto_colis_v1"
     private static let ignoresDuJourKey = "kargo_live_activity_dismissed_day_v1"
     private static let carteVersionKey = "kargo_live_activity_map_ver_v1"
-    static let limiteActivitesSimultanees = 3
+    nonisolated static let limiteActivitesSimultanees = 3
 
-    static func peutAjouterLiveActivity(nombreActives: Int) -> Bool {
+    nonisolated static func peutAjouterLiveActivity(nombreActives: Int) -> Bool {
         nombreActives >= 0 && nombreActives < limiteActivitesSimultanees
     }
 
