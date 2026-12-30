@@ -458,7 +458,7 @@ final class LiveActivityManager {
             lieuActuel: borner(colis.lieuExactAffiche, max: 96),
             etaTexte: borner(etaAffichage, max: 40),
             derniereMaj: colis.derniereMaj,
-            codeRetrait: KargoReglagesPartages.masquerPinVerrouille ? nil : bornerOpt(colis.codeRetrait, max: 20),
+            codeRetrait: bornerOpt(colis.codeRetrait, max: 20),
             etaIA: colis.affichePredictionLivraison ? bornerOpt(HistoriquePredictionsIA.suivi(colis.id)?.dernierLibelle, max: 40) : nil,
             dernierEvenement: bornerOpt(dernierTitre, max: 80),
             carteFichier: bornerOpt(carteFichier, max: 80),
