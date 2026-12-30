@@ -159,23 +159,24 @@ struct KargoLiveActivity: Widget {
                         }
 
                         KargoLiveProgressBar(progression: prog, accent: accent)
-                            .padding(.horizontal, 4)
+                            .padding(.horizontal, 7)
+                            .padding(.bottom, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
-                    .padding(.horizontal, 2)
-                    .padding(.bottom, 7)
+                    .padding(.horizontal, 0)
+                    .padding(.bottom, 8)
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 30, height: 30)
                     .fixedSize()
             } compactTrailing: {
                 KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
                     .frame(maxWidth: 58, alignment: .trailing)
             } minimal: {
-                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
-                    .frame(width: 20, height: 20)
+                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 28)
+                    .frame(width: 30, height: 30)
                     .fixedSize()
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
@@ -493,125 +494,7 @@ private struct KargoWatchLiveView: View {
     }
 }
 
-private struct KargoCarrierMark: View {
-    let id: String?
-    let nom: String
-    var compact: Bool = false
-    var taille: CGFloat = 26
-    private var assetName: String? {
-        let key = (id ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
-        switch key {
-        case "colissimo": return "KargoCarrierColissimo"
-        case "laposte", "pickup": return "KargoCarrierLaPoste"
-        case "chronopost", "shop2shop": return "KargoCarrierChronopost"
-        case "mondialrelay": return "KargoCarrierMondialRelay"
-        case "relaiscolis": return "KargoCarrierRelaisColis"
-        case "dpd": return "KargoCarrierDPD"
-        case "gls": return "KargoCarrierGLS"
-        case "ups": return "KargoCarrierUPS"
-        case "fedex": return "KargoCarrierFedEx"
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHL"
-        case "inpost": return "KargoCarrierInPost"
-        case "amazon", "swiship": return "KargoCarrierAmazon"
-        case "vintedgo": return "KargoCarrierVintedGo"
-        case "cainiao": return "KargoCarrierCainiao"
-        case "colisprive": return "KargoCarrierColisPrive"
-        case "postnl": return "KargoCarrierPostNL"
-        case "bpost": return "KargoCarrierBPost"
-        case "royalmail": return "KargoCarrierRoyalMail"
-        case "usps": return "KargoCarrierUSPS"
-        default: return nil
-        }
-    }
-    private var marque: String {
-        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
-        case "colissimo": return "colissimo"
-        case "laposte", "pickup": return "LA POSTE"
-        case "chronopost", "shop2shop": return "Chronopost"
-        case "mondialrelay": return "MONDIAL RELAY"
-        case "relaiscolis": return "relais colis"
-        case "dpd": return "dpd"
-        case "gls": return "GLS"
-        case "ups": return "UPS"
-        case "fedex": return "FedEx"
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "DHL"
-        case "inpost": return "inpost"
-        case "amazon": return "amazon"
-        case "vintedgo": return "Vinted Go"
-        case "cainiao": return "Cainiao"
-        default: return KargoLiveActivityFormatter.bornerLabel(nom, max: 12)
-        }
-    }
-
-    private var initialesCompactes: String {
-        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
-        case "colissimo": return "CO"
-        case "laposte", "pickup": return "LP"
-        case "chronopost", "shop2shop": return "CP"
-        case "mondialrelay": return "MR"
-        case "relaiscolis": return "RC"
-        case "dpd": return "DP"
-        case "gls": return "GL"
-        case "ups": return "UP"
-        case "fedex": return "FX"
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "DH"
-        case "inpost": return "IN"
-        case "amazon": return "AZ"
-        case "vintedgo", "vinted_go": return "VG"
-        case "cainiao": return "CN"
-        default:
-            return String(KargoLiveActivityFormatter.bornerLabel(nom, max: 2).prefix(2)).uppercased()
-        }
-    }
-
-    private var couleurMarque: Color {
-        switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
-        case "chronopost", "shop2shop": return Color(red: 0.91, green: 0.29, blue: 0.08)
-        case "colissimo", "laposte", "pickup": return Color(red: 0.94, green: 0.72, blue: 0.02)
-        case "mondialrelay": return Color(red: 0.94, green: 0.39, blue: 0.08)
-        case "relaiscolis": return Color(red: 0.88, green: 0.28, blue: 0.10)
-        case "dpd": return Color(red: 0.83, green: 0.02, blue: 0.13)
-        case "gls": return Color(red: 0.05, green: 0.30, blue: 0.55)
-        case "ups": return Color(red: 0.38, green: 0.22, blue: 0.13)
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return Color(red: 0.84, green: 0.04, blue: 0.10)
-        case "fedex": return Color(red: 0.35, green: 0.16, blue: 0.53)
-        case "inpost": return Color(red: 0.96, green: 0.72, blue: 0.02)
-        case "amazon": return Color(red: 0.96, green: 0.53, blue: 0.08)
-        case "vintedgo": return Color(red: 0.08, green: 0.49, blue: 0.48)
-        default: return Color.white.opacity(0.25)
-        }
-    }
-
-    var body: some View {
-        Group {
-            if let assetName {
-                Image(assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: compact ? taille : 28, height: compact ? taille : 28)
-            } else if compact {
-                Text(initialesCompactes)
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundStyle(couleurMarque)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: taille, height: taille)
-            } else {
-                Text(marque)
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(-0.25)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
-                    .background(Color.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-            }
-        }
-        .accessibilityLabel(nom)
-    }
-}
+private typealias KargoCarrierMark = CarrierBadge
 private struct KargoIslandLeading: View {
     @Environment(\.isDynamicIslandLimitedInWidth) private var widthLimitee
     let transporteurId: String?
