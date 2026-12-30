@@ -376,7 +376,7 @@ struct KargoCarrierMonogram: View {
     }
 
     private var initiales: String {
-        switch transporteur.id.lowercased() {
+        switch transporteur.id.lowercased().filter({ $0.isLetter || $0.isNumber }) {
         case "chronopost": return "CP"
         case "colissimo": return "CO"
         case "laposte": return "LP"
@@ -384,7 +384,7 @@ struct KargoCarrierMonogram: View {
         case "cainiao": return "CN"
         case "inpost": return "IN"
         case "vintedgo", "vinted_go": return "VG"
-        case "dhl", "dhlexpress": return "DH"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "DH"
         case "ups": return "UP"
         case "fedex": return "FX"
         case "amazon", "swiship": return "AZ"
