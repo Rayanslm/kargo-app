@@ -75,7 +75,7 @@ struct CarteColisView: View {
                 return origine.distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude)) <= seuil
             }
             groupes[colis.id] = groupe
-            visites.formUnion(groupe.map(\\.id))
+            visites.formUnion(groupe.map(\.id))
         }
         return groupes
     }
