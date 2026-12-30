@@ -232,6 +232,22 @@ struct ProchainColisIntent: AppIntent {
     }
 }
 
+struct ETAProchainColisIntent: AppIntent {
+    static let title: LocalizedStringResource = "Quand arrive mon prochain colis ?"
+    static let description = IntentDescription("Annonce l'estimation de livraison du prochain colis actif dans Kargo.")
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let colis = KargoIntentLoader.prochainColis(),
+              let eta = colis.eta?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !eta.isEmpty else {
+            return .result(dialog: "Aucune estimation de livraison disponible pour le moment dans Kargo.")
+        }
+        return .result(dialog: IntentDialog(stringLiteral: "Pour « \\(colis.nom) », la livraison est estimée : \\(eta)."))
+    }
+}
+
 struct CopierCodeRetraitIntent: AppIntent {
     static let title: LocalizedStringResource = "Copier mon code de retrait"
     static let description = IntentDescription("Copie le code de retrait de ton prochain colis en point relais dans le presse-papiers.")
@@ -395,6 +411,16 @@ struct KargoShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Prochain colis",
             systemImageName: "shippingbox.fill"
+        )
+        AppShortcut(
+            intent: ETAProchainColisIntent(),
+            phrases: [
+                "Quand arrive mon prochain colis sur \\(.applicationName)",
+                "Mon ETA colis dans \\(.applicationName)",
+                "Estimation de livraison avec \\(.applicationName)",
+            ],
+            shortTitle: "ETA colis",
+            systemImageName: "clock.fill"
         )
         AppShortcut(
             intent: CopierCodeRetraitIntent(),
