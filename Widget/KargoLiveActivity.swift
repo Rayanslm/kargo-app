@@ -511,14 +511,53 @@ private struct KargoCarrierMark: View {
         default: return KargoLiveActivityFormatter.bornerLabel(nom, max: 12)
         }
     }
+
+    private var initialesCompactes: String {
+        switch (id ?? "").lowercased() {
+        case "colissimo": return "C"
+        case "laposte", "pickup": return "LP"
+        case "chronopost", "shop2shop": return "CH"
+        case "mondialrelay": return "MR"
+        case "relaiscolis": return "RC"
+        case "dpd": return "D"
+        case "gls": return "G"
+        case "ups": return "U"
+        case "fedex": return "F"
+        case "dhl_express", "dhl_paket", "dhl_ecommerce": return "DHL"
+        case "inpost": return "I"
+        case "amazon": return "A"
+        case "vintedgo": return "VG"
+        case "cainiao": return "CN"
+        default:
+            return String(KargoLiveActivityFormatter.bornerLabel(nom, max: 2).prefix(2)).uppercased()
+        }
+    }
+
     var body: some View {
-        Text(marque).font(.system(size: compact ? 8 : 10, weight: .heavy, design: .rounded)).tracking(-0.25)
-            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
-            .padding(.horizontal, compact ? 5 : 8)
-            .frame(width: compact ? 30 : nil, height: compact ? 24 : 30)
-            .background(Color.white.opacity(0.13), in: RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-            .accessibilityLabel(nom)
+        Group {
+            if compact {
+                Text(initialesCompactes)
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.15), in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+            } else {
+                Text(marque)
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(-0.25)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .background(Color.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            }
+        }
+        .accessibilityLabel(nom)
     }
 }
 private struct KargoIslandLeading: View {
@@ -527,7 +566,10 @@ private struct KargoIslandLeading: View {
     let transporteurNom: String
 
     var body: some View {
+        // En largeur réduite (plusieurs Live Activities sur iPhone 18 Pro),
+        // un monogramme circulaire évite tout débordement.
         KargoCarrierMark(id: transporteurId, nom: transporteurNom, compact: true)
+            .frame(width: widthLimitee ? 28 : 30, height: widthLimitee ? 28 : 30)
     }
 }
 
@@ -542,13 +584,25 @@ private struct KargoIslandTrailing: View {
         return value.isEmpty ? (estLivraisonAujourdhui ? "Aujourd’hui" : "En transit") : KargoLiveActivityFormatter.bornerLabel(value, max: 10)
     }
 
+    @ViewBuilder
     var body: some View {
-        HStack(spacing: 4) {
-            if estLivraisonAujourdhui { Circle().fill(accent).frame(width: 5, height: 5) }
-            Text(etaCourte).font(.system(size: widthLimitee ? 10 : 11, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-        }.padding(.trailing, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Heure estimée : \(etaCourte)")
+        if widthLimitee {
+            // Apple recommande de laisser la vue trailing vide quand la largeur
+            // est trop faible : le système masque alors cet élément sans couper le texte.
+            EmptyView()
+        } else {
+            HStack(spacing: 4) {
+                if estLivraisonAujourdhui { Circle().fill(accent).frame(width: 5, height: 5) }
+                Text(etaCourte)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.trailing, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Heure estimée : \(etaCourte)")
+        }
     }
 }
 
