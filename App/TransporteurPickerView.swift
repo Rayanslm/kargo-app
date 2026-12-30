@@ -18,18 +18,11 @@ struct TransporteurPickerRow: View {
         return "\(tr.nom) (\(tr.pays))"
     }
 
-    private var symboleSelection: String {
+    private var transporteurSelectionne: Transporteur {
         if selection == "auto" {
-            return detecteAuto?.id != "other" ? (detecteAuto?.symbole ?? "sparkles") : "sparkles"
+            return detecteAuto.flatMap { $0.id == "other" ? nil : $0 } ?? .inconnu
         }
-        return Transporteur.trouver(selection).symbole
-    }
-
-    private var couleurSelection: Color {
-        if selection == "auto" {
-            return detecteAuto?.id != "other" ? (detecteAuto?.couleur ?? .accentColor) : .accentColor
-        }
-        return Transporteur.trouver(selection).couleur
+        return Transporteur.trouver(selection)
     }
 
     var body: some View {
@@ -41,9 +34,13 @@ struct TransporteurPickerRow: View {
                     .foregroundStyle(.primary)
                 Spacer()
                 HStack(spacing: 6) {
-                    Image(systemName: symboleSelection)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(couleurSelection)
+                    if selection == "auto" && transporteurSelectionne.id == "other" {
+                        Image(systemName: "sparkles")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                    } else {
+                        KargoCarrierMonogram(transporteur: transporteurSelectionne, taille: 27)
+                    }
                     Text(libelleSelection)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -130,14 +127,7 @@ struct TransporteurPickerSheet: View {
                                 dismiss()
                             } label: {
                                 HStack(spacing: 12) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(tr.couleur.opacity(0.14))
-                                            .frame(width: 32, height: 32)
-                                        Image(systemName: tr.symbole)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(tr.couleur)
-                                    }
+                                    KargoCarrierMonogram(transporteur: tr, taille: 32)
                                     Text(tr.nom)
                                         .foregroundStyle(.primary)
                                     Spacer()
