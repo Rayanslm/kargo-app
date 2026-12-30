@@ -137,17 +137,16 @@ struct KargoLiveActivity: Widget {
                                 .minimumScaleFactor(0.65)
                         }
 
-                        if let mode = s.modeTransportLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if let mode = s.modeRetraitLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             HStack(spacing: 5) {
                                 Image(systemName: s.modeTransportSymbole ?? "shippingbox")
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
-                                Text(mode)
-                                    .font(.system(size: 10, weight: .medium))
+                                Text(KargoLiveActivityFormatter.modeRetraitCourt(mode) ?? mode)
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.92))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.68)
-                                    .truncationMode(.tail)
+                                    .minimumScaleFactor(0.75)
                             }
                         }
                         if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -178,17 +177,12 @@ struct KargoLiveActivity: Widget {
                             }
                             .foregroundStyle(.white)
                         }
-                        if let destination = s.modeRetraitLibelle, !destination.isEmpty {
-                            Text(KargoLiveActivityFormatter.modeRetraitCourt(destination) ?? destination)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.68)
-                        }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 3)
+                    .padding(.bottom, 8)
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
