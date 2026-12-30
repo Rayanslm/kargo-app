@@ -1206,6 +1206,7 @@ final class KargoTests: XCTestCase {
         sansETA.statutLibelle = "En transit"
         let badgeSansETA = KargoLiveActivityFormatter.badgeCourt(pour: sansETA, pin: nil, pct: 85)
         XCTAssertEqual(badgeSansETA, "Suivi actif", "Le badge ne doit pas répéter le pourcentage déjà affiché à côté.")
+        XCTAssertEqual(KargoLiveActivityFormatter.compactTrailingText(pour: sansETA, pct: 85), "Suivi", "Le mode compact ne doit pas afficher un pourcentage superflu.")
 
         sansETA.estLivraisonAujourdhui = true
         sansETA.statutRaw = StatutColis.outForDelivery.rawValue
