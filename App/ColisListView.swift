@@ -303,8 +303,6 @@ struct ColisListView: View {
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
-                            // Le Hero conserve sa largeur native pendant le scroll : aucun scale horizontal.
-                            .offset(y: -8 * progressionDefilementHero)
                             .zIndex(0)
                     } else {
                         barreRechercheOuverte
@@ -392,6 +390,8 @@ struct ColisListView: View {
                     .foregroundStyle(KargoPalette.encre)
                     .tracking(-0.75)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .layoutPriority(0)
                     .accessibilityIdentifier("home-header-title")
                 if sizeClass == .regular {
                     HStack(spacing: 6) {
@@ -508,6 +508,8 @@ struct ColisListView: View {
                     }
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
         }
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
@@ -577,12 +579,6 @@ struct ColisListView: View {
                                     )
                                     .frame(width: viewport.size.width, height: hauteurHero)
                                     .id(c.id)
-                                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                        content
-                                            .opacity(phase.isIdentity ? 1 : 0.78)
-                                            // Pas de réduction d'échelle : les cartes voisines ne créent plus de faux rognage.
-                                            .blur(radius: phase.isIdentity ? 0 : 0.8)
-                                    }
                                     .accessibilityIdentifier("hero-card-\(idx)")
                                 }
                             }
@@ -1742,7 +1738,7 @@ private struct KargoHeroMapPage: View {
                         }
                     }
 
-                    if let coord = colis.coordonneeActuelle {
+                    if let coord = colis.coordonneeActuelle, !(animerParcours && courbe.count >= 2) {
                         let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             ZStack {
@@ -1772,6 +1768,7 @@ private struct KargoHeroMapPage: View {
                     }
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                .environment(\.colorScheme, .dark)
                 // Même extension bord à bord que le fond d'accueil, y compris sous les safe areas.
                 // La carte reste strictement dans la géométrie du Hero : l'extension safe-area
                 // ici la faisait déborder puis se faire rogner lors du pull-to-refresh.
@@ -1885,6 +1882,7 @@ private struct KargoHeroMapPage: View {
                     }
                     .onChange(of: signatureGeometrie) { _, _ in
                         geometrieCachee = construireGeometrie()
+                        if estSelectionnee { debutCycle = Date() }
                     }
                     .onChange(of: estSelectionnee) { _, selectionnee in
                         if selectionnee {
@@ -1969,22 +1967,6 @@ private struct KargoHeroMapPage: View {
                 .frame(height: 150)
                 Spacer()
             }
-            .allowsHitTesting(false)
-
-            // 3. Fondu dégradé cinématique à 6 stops vers la couleur de fond de la liste
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0.00),
-                    .init(color: .clear, location: 0.48),
-                    .init(color: couleurTrajetHero.opacity(colorScheme == .dark ? 0.12 : 0.065), location: 0.58),
-                    .init(color: KargoPalette.fond.opacity(0.22), location: 0.66),
-                    .init(color: KargoPalette.fond.opacity(0.68), location: 0.78),
-                    .init(color: KargoPalette.fond.opacity(0.92), location: 0.90),
-                    .init(color: KargoPalette.fond, location: 1.00)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
             .allowsHitTesting(false)
 
             // 4. Bandeau overlay centré façon Apple TV
@@ -2107,12 +2089,11 @@ private struct KargoHeroMapPage: View {
             .frame(maxWidth: .infinity)
             .background(alignment: .bottom) {
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.30), Color.black.opacity(0.58)],
+                    colors: [.clear, Color.black.opacity(0.22), Color.black.opacity(0.46), .clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .frame(height: 236)
-                .padding(.horizontal, -12)
                 .allowsHitTesting(false)
             }
         }

@@ -282,10 +282,10 @@ private struct KargoLockScreenLiveView: View {
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.18), location: 0.0),
-                        .init(color: Color.black.opacity(0.08), location: 0.28),
-                        .init(color: Color.black.opacity(0.68), location: 0.62),
-                        .init(color: Color.black.opacity(0.94), location: 1.0),
+                        .init(color: Color.black.opacity(0.46), location: 0.0),
+                        .init(color: Color.black.opacity(0.34), location: 0.28),
+                        .init(color: Color.black.opacity(0.78), location: 0.62),
+                        .init(color: Color.black.opacity(0.97), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -339,38 +339,32 @@ private struct KargoLockScreenLiveView: View {
                     Spacer(minLength: 8)
 
                     VStack(alignment: .leading, spacing: 7) {
-                        HStack(alignment: .center, spacing: 10) {
-                            KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom)
-
-                            VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .top, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(state.nom)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                HStack(spacing: 5) {
-                                    Text(state.transporteurNom)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.white.opacity(0.76))
-                                    Text("·")
-                                        .foregroundStyle(.white.opacity(0.45))
-                                    Text(state.lieuActuel.isEmpty ? numeroSuivi : state.lieuActuel)
-                                        .font(.caption2)
-                                        .foregroundStyle(.white.opacity(0.76))
-                                        .lineLimit(1)
-                                }
+                                    .minimumScaleFactor(0.76)
+                                Text([
+                                    state.transporteurNom,
+                                    KargoLiveActivityFormatter.modeRetraitCourt(state.modeRetraitLibelle)
+                                ].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.82))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .layoutPriority(1)
 
-                            Spacer(minLength: 4)
-
                             Text(state.etaTexte.isEmpty ? "En transit" : state.etaTexte)
                                 .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.92))
+                                .foregroundStyle(.white.opacity(0.94))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
-                                .frame(maxWidth: 76, alignment: .trailing)
+                                .frame(maxWidth: 72, alignment: .trailing)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         ligneCodeRetrait

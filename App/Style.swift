@@ -425,22 +425,14 @@ struct KargoCarrierMonogram: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            ZStack {
-                RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .fill(couleur.opacity(0.12))
-                RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .strokeBorder(couleur.opacity(0.25), lineWidth: 0.75)
-
-                // Wordmark vectoriel dédié par transporteur ; garde un repli stable via initiales.
-                Text(initiales)
-                    .font(.system(size: taille * 0.27, weight: .black, design: .rounded))
-                    .tracking(-0.7)
-                    .foregroundStyle(couleur)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .frame(maxWidth: taille * 0.86)
-            }
-            .frame(width: taille, height: taille)
+            // Monogramme typographique sans tuile/capsule générique : teinte dédiée au transporteur.
+            Text(initiales)
+                .font(.system(size: taille * 0.31, weight: .black, design: .rounded))
+                .tracking(-0.7)
+                .foregroundStyle(couleur)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(width: taille, height: taille)
 
             if estLive {
                 Circle()

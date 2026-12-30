@@ -41,6 +41,12 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
 }
 
 private enum KargoWatchPickupFormatter {
+    static func statusShort(_ raw: String) -> String {
+        let value = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        if value.contains("retirer") || value.contains("disponible") { return "À retirer" }
+        return raw
+    }
+
     static func short(_ raw: String) -> String {
         let value = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
         if value.contains("locker") || value.contains("consigne") { return "Locker" }
@@ -56,13 +62,7 @@ private enum KargoWatchPalette {
     }
 
     static func status(_ status: String, scheme: ColorScheme) -> Color {
-        switch status.lowercased() {
-        case "exception": return .red
-        case "delivered": return .green
-        case "outfordelivery", "out_for_delivery": return .orange
-        case "availableforpickup", "available_for_pickup", "readyforpickup", "ready_for_pickup": return .orange
-        default: return accent(scheme)
-        }
+        status.lowercased() == "exception" ? .red : accent(scheme)
     }
 }
 
@@ -180,7 +180,7 @@ private struct KargoWatchParcelCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.62)
+                        .minimumScaleFactor(0.72)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(parcel.carrier)
                         .font(.system(size: 9, weight: .medium))
@@ -197,11 +197,11 @@ private struct KargoWatchParcelCard: View {
             }
 
             HStack(spacing: 6) {
-                Text(parcel.statusLabel)
+                Text(KargoWatchPickupFormatter.statusShort(parcel.statusLabel))
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.72)
+                    .minimumScaleFactor(0.78)
                 Spacer(minLength: 2)
                 if let mode = parcel.pickupMode, !mode.isEmpty {
                     Text(KargoWatchPickupFormatter.short(mode))

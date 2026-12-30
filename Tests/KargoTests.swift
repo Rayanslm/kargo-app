@@ -796,23 +796,27 @@ final class KargoTests: XCTestCase {
             estUITest: false, aPositionReelle: true, nombrePoints: 1
         ))
 
-        // Le Hero utilise un cycle ralenti de 10,8 s pour rendre le déplacement plus fluide.
-        let dureeCycle: TimeInterval = 10.8
+        // Le Hero boucle en continu sur un cycle ralenti de 18 s.
+        let dureeCycle: TimeInterval = 18.0
         let debut = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.0, dureeCycle: dureeCycle)
         XCTAssertEqual(debut.opaciteGlobale, 0.0, accuracy: 0.001)
         XCTAssertEqual(debut.progression, 0.0, accuracy: 0.001)
 
-        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 4.5, dureeCycle: dureeCycle)
+        let milieu = KargoHeroRouteGeometry.etatAnimationFondue(temps: 8.0, dureeCycle: dureeCycle)
         XCTAssertGreaterThan(milieu.opaciteGlobale, 0.95)
         XCTAssertGreaterThan(milieu.progression, 0.4)
         XCTAssertLessThan(milieu.progression, 0.85)
 
-        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 10.1, dureeCycle: dureeCycle)
+        let arrivee = KargoHeroRouteGeometry.etatAnimationFondue(temps: 16.4, dureeCycle: dureeCycle)
         XCTAssertEqual(arrivee.progression, 1.0, accuracy: 0.001)
         XCTAssertGreaterThan(arrivee.pulseArrivee, 0.5)
 
-        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 10.79, dureeCycle: dureeCycle)
+        let fin = KargoHeroRouteGeometry.etatAnimationFondue(temps: 17.99, dureeCycle: dureeCycle)
         XCTAssertEqual(fin.opaciteGlobale, 0.0, accuracy: 0.001)
+        let cycleSuivant = KargoHeroRouteGeometry.etatAnimationFondue(temps: 18.25, dureeCycle: dureeCycle)
+        let memePhase = KargoHeroRouteGeometry.etatAnimationFondue(temps: 0.25, dureeCycle: dureeCycle)
+        XCTAssertEqual(cycleSuivant.progression, memePhase.progression, accuracy: 0.0001)
+        XCTAssertEqual(cycleSuivant.opaciteGlobale, memePhase.opaciteGlobale, accuracy: 0.0001)
     }
 
     // MARK: - 10. Livraison du jour, Live Activity carte & extraction auto du nom produit
