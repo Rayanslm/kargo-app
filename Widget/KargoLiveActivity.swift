@@ -505,6 +505,8 @@ private struct KargoIslandLeading: View {
         Image(systemName: icone)
             .font(.system(size: widthLimitee ? 11 : 12, weight: .semibold))
             .foregroundStyle(neutre ? .white : accent)
+        .contentTransition(.symbolEffect(.replace))
+        .animation(.snappy(duration: 0.28), value: icone)
     }
 }
 
@@ -523,6 +525,7 @@ private struct KargoIslandTrailing: View {
                     .stroke(accent, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .frame(width: 17, height: 17)
+                    .animation(.snappy(duration: 0.4), value: progression)
             } else {
                 HStack(spacing: 4) {
                     if estLivraisonAujourdhui {
@@ -535,6 +538,8 @@ private struct KargoIslandTrailing: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
+                        .contentTransition(.numericText())
+                        .animation(.snappy(duration: 0.32), value: pct)
                 }
                 .padding(.trailing, 2)
             }
