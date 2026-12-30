@@ -398,7 +398,7 @@ struct KargoCarrierMonogram: View {
         case "colissimo": return "KargoCarrierColissimoWordmark"
         case "laposte", "pickup": return "KargoCarrierLaPosteWordmark"
         case "mondialrelay": return "KargoCarrierMondialRelayWordmark"
-        case "relaiscolis": return nil
+        case "relaiscolis": return "KargoCarrierRelaisColis"
         case "dpd": return "KargoCarrierDPDWordmark"
         case "gls": return "KargoCarrierGLSWordmark"
         case "ups": return "KargoCarrierUPSWordmark"
