@@ -99,42 +99,37 @@ struct KargoLiveActivity: Widget {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                                .minimumScaleFactor(0.72)
                                 .truncationMode(.tail)
                             Text(s.transporteurNom)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.78))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                                .minimumScaleFactor(0.75)
                                 .truncationMode(.tail)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(badge)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Image(systemName: "clock")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(neutre ? Color.white : Color.black)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(fondBadge, in: .capsule)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                            .truncationMode(.tail)
-                        Label(s.etaTexte.isEmpty ? "En transit" : s.etaTexte, systemImage: "clock")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(1).minimumScaleFactor(0.72)
+                            .foregroundStyle(.white.opacity(0.72))
+                        Text(s.etaTexte.isEmpty ? "En transit" : s.etaTexte)
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.trailing)
+                            .minimumScaleFactor(0.72)
                     }
-                    .frame(maxWidth: 88, alignment: .trailing)
-                    .dynamicIsland(verticalPlacement: .belowIfTooWide)
+                    .frame(maxWidth: 76, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 7) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 6) {
                             Image(systemName: "shippingbox")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.82))
@@ -142,9 +137,20 @@ struct KargoLiveActivity: Widget {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.96))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                            Spacer(minLength: 4)
+                                .minimumScaleFactor(0.78)
+                            Spacer(minLength: 0)
+                            Text(badge)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(neutre ? Color.white : Color.black)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(fondBadge, in: .capsule)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                         if let mode = s.modeTransportLibelle, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             HStack(spacing: 6) {
                                 Image(systemName: s.modeTransportSymbole ?? "shippingbox")
@@ -154,8 +160,10 @@ struct KargoLiveActivity: Widget {
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.92))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
+                                    .minimumScaleFactor(0.75)
+                                    .truncationMode(.tail)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             HStack(spacing: 6) {
@@ -166,23 +174,38 @@ struct KargoLiveActivity: Widget {
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.86))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
+                                    .minimumScaleFactor(0.72)
                                     .truncationMode(.tail)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let code = pin {
                             HStack(spacing: 6) {
-                                Image(systemName: "key.horizontal.fill").font(.system(size: 11, weight: .semibold))
-                                Text("Code de retrait").font(.system(size: 11, weight: .medium))
-                                Spacer(minLength: 3)
-                                Text(code).font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit()).tracking(1)
-                            }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                                Image(systemName: "key.horizontal.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text("Code de retrait")
+                                    .font(.system(size: 11, weight: .medium))
+                                Spacer(minLength: 4)
+                                Text(code)
+                                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                                    .tracking(1)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let destination = s.modeRetraitLibelle, !destination.isEmpty {
-                            Text(destination).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
+                            Text(destination)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.82))
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 5)
                 }
             } compactLeading: {
