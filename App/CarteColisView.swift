@@ -423,7 +423,7 @@ struct CarteColisView: View {
             .kargoGlassCard(cornerRadius: KargoRayon.primaire)
             .padding()
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if geolocalises.count > 1 && !estPaysageCompact {
                     HStack(spacing: 6) {
                         Button {
@@ -454,8 +454,9 @@ struct CarteColisView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Colis suivant sur la carte")
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .padding(.bottom, 2)
                     .kargoGlassCapsule(interactive: true)
                 }
 
@@ -478,8 +479,8 @@ struct CarteColisView: View {
                     .padding(.vertical, 6)
                     .scrollTargetLayout()
                 }
-                // Préserve les ombres et les bords arrondis pendant le défilement horizontal.
-                .scrollClipDisabled()
+                // Le viewport natif doit clipper les cartes aux bords du panneau :
+                // scrollClipDisabled laissait les cartes et leurs ombres déborder latéralement.
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
@@ -725,7 +726,6 @@ struct CarteColisView: View {
                     .allowsHitTesting(false)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .shadow(color: .black.opacity(estActif ? 0.085 : 0.045), radius: estActif ? 11 : 7, y: estActif ? 4 : 2)
         .contentShape(RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
         .animation(KargoAnim.swipe(reduceMotion), value: estActif)
