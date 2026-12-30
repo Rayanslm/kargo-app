@@ -24,13 +24,14 @@ struct KargoActivityAttributes: ActivityAttributes {
         var arretsRestants: Int? = nil
         var modeTransportLibelle: String? = nil
         var modeTransportSymbole: String? = nil
+        var modeRetraitLibelle: String? = nil
         var accentTheme: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case nom, transporteurNom, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
             case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
-            case modeTransportLibelle, modeTransportSymbole, accentTheme
+            case modeTransportLibelle, modeTransportSymbole, modeRetraitLibelle, accentTheme
         }
 
         init(
@@ -53,6 +54,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             arretsRestants: Int? = nil,
             modeTransportLibelle: String? = nil,
             modeTransportSymbole: String? = nil,
+            modeRetraitLibelle: String? = nil,
             accentTheme: String? = nil
         ) {
             self.nom = nom
@@ -74,6 +76,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             self.arretsRestants = arretsRestants
             self.modeTransportLibelle = modeTransportLibelle
             self.modeTransportSymbole = modeTransportSymbole
+            self.modeRetraitLibelle = modeRetraitLibelle
             self.accentTheme = accentTheme
         }
 
@@ -98,6 +101,7 @@ struct KargoActivityAttributes: ActivityAttributes {
             arretsRestants = try c.decodeIfPresent(Int.self, forKey: .arretsRestants)
             modeTransportLibelle = try c.decodeIfPresent(String.self, forKey: .modeTransportLibelle)
             modeTransportSymbole = try c.decodeIfPresent(String.self, forKey: .modeTransportSymbole)
+            modeRetraitLibelle = try c.decodeIfPresent(String.self, forKey: .modeRetraitLibelle)
             accentTheme = try c.decodeIfPresent(String.self, forKey: .accentTheme)
         }
 
