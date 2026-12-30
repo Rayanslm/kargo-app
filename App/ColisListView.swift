@@ -863,11 +863,11 @@ struct ColisListView: View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
                 .foregroundStyle(.secondary)
-            Text("Des colis de démonstration sont affichés.")
+            Text("Aperçu des colis actif.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
-            Button("Retirer") {
+            Button("Quitter") {
                 withAnimation(.snappy) { store.supprimerDemos() }
             }
             .font(.caption.weight(.semibold))
