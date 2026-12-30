@@ -270,7 +270,22 @@ private struct KargoHeroSurfaceModifier: ViewModifier {
                 .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 1))
         } else {
             content
-                .background(KargoPalette.surfaceCalme.opacity(colorScheme == .dark ? 0.82 : 0.90), in: shape)
+                .background {
+                    shape
+                        .fill(KargoPalette.surfaceCalme.opacity(colorScheme == .dark ? 0.82 : 0.90))
+                        .overlay {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [
+                                        tintColor.opacity(colorScheme == .dark ? 0.075 : 0.045),
+                                        .clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        }
+                }
                 .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
                 .shadow(
@@ -291,6 +306,10 @@ private struct KargoGlassCapsuleModifier: ViewModifier {
             content
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: .capsule)
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8))
+        } else if interactive {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.65))
         } else {
             content
                 .background(KargoPalette.surfaceCalme.opacity(0.96), in: .capsule)
