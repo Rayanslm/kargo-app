@@ -1752,7 +1752,7 @@ private struct KargoHeroMapPage: View {
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                 // Même extension bord à bord que le fond d'accueil, y compris sous les safe areas.
-                .ignoresSafeArea(edges: [.top, .horizontal])
+                .ignoresSafeArea()
                 .clipped()
                 .allowsHitTesting(false)
 
