@@ -1,0 +1,11 @@
+{
+  "name": "kargo-bridge-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.js", "start:http": "TRANSPORT=http node src/server.js" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "express": "^5.1.0"
+  }
+}
