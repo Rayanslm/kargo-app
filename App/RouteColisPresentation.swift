@@ -32,31 +32,41 @@ enum ModeTransportCarte: Equatable {
 
     var amplitudeInclinaison: Double {
         switch self {
-        case .avion: return 0.075
-        case .bateau: return 0.045
-        case .voiture: return 0.024
-        case .velo: return 0.060
-        case .camion: return 0.018
+        case .avion: return 0.13
+        case .bateau: return 0.095
+        case .voiture: return 0.035
+        case .velo: return 0.070
+        case .camion: return 0.020
+        }
+    }
+
+    var amplitudeHorizontale: CGFloat {
+        switch self {
+        case .avion: return 1.8
+        case .bateau: return 0.8
+        case .voiture: return 1.35
+        case .velo: return 1.0
+        case .camion: return 0.45
         }
     }
 
     var amplitudeVerticale: CGFloat {
         switch self {
-        case .avion: return 1.4
-        case .bateau: return 2.2
-        case .voiture: return 0.9
-        case .velo: return 1.3
-        case .camion: return 0.7
+        case .avion: return 1.8
+        case .bateau: return 1.6
+        case .voiture: return 0.35
+        case .velo: return 0.9
+        case .camion: return 0.25
         }
     }
 
     var dureeAnimation: Double {
         switch self {
-        case .avion: return 1.05
-        case .bateau: return 1.65
+        case .avion: return 1.20
+        case .bateau: return 1.70
         case .voiture: return 0.48
         case .velo: return 0.58
-        case .camion: return 0.62
+        case .camion: return 0.68
         }
     }
 
