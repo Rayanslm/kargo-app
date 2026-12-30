@@ -125,8 +125,7 @@ struct KargoApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = KargoStore.shared
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
-    @AppStorage("kargo_accent_migration_color_refresh_v1") private var accentMigration125 = false
-    @AppStorage("kargo_accent_migration_32") private var accentMigration32 = false
+    @AppStorage("kargo_accent_single_palette_v1") private var accentPaletteUnique = false
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_onboarding_done_v1") private var onboardingDone = false
     @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
@@ -224,19 +223,11 @@ struct KargoApp: App {
                 }
                 .task {
                     KargoWatchConnectivityManager.shared.activer()
-                    // Migration visuelle : remplacer l'ancien accent monochrome par Océan.
-                    // L'utilisateur peut ensuite choisir librement une autre palette dans Réglages.
-                    if !accentMigration125 {
-                        if accentRaw == KargoAccent.monochrome.rawValue {
-                            accentRaw = KargoAccent.ocean.rawValue
-                        }
-                        accentMigration125 = true
-                    }
-                    if !accentMigration32 {
-                        if accentRaw == KargoAccent.ocean.rawValue || accentRaw == KargoAccent.cobalt.rawValue {
-                            accentRaw = KargoAccent.monochrome.rawValue
-                        }
-                        accentMigration32 = true
+                    // Palette unifiée : un seul accent dans toute l'application.
+                    // Les incidents restent identifiés séparément en rouge.
+                    if !accentPaletteUnique {
+                        accentRaw = KargoAccent.monochrome.rawValue
+                        accentPaletteUnique = true
                     }
                     if verrouillageFaceID { authentifierFaceID() }
                     KargoShortcutsProvider.updateAppShortcutParameters()

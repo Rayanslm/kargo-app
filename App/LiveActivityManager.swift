@@ -465,7 +465,7 @@ final class LiveActivityManager {
             arretsRestants: colis.afficheSuiviLivreur ? colis.suiviLivreur?.arretsRestants : nil,
             modeTransportLibelle: colis.modeTransportCarte?.libelle,
             modeTransportSymbole: colis.modeTransportCarte?.symbole,
-            accentTheme: UserDefaults.standard.string(forKey: KargoAccent.key) ?? KargoAccent.ocean.rawValue
+            accentTheme: KargoAccent.monochrome.rawValue
         )
     }
 

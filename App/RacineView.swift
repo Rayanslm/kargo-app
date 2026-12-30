@@ -15,10 +15,10 @@ struct RacineView: View {
     private func iconeBandeau(_ msg: String) -> (String, Color) {
         let low = msg.lowercased()
         if low.contains("impossible") || low.contains("injoignable") || low.contains("erreur") || low.contains("échou") || low.contains("invalide") || low.contains("déjà suivi") || low.contains("corrompue") || low.contains("indisponible") {
-            return ("exclamationmark.triangle.fill", KargoPalette.ambre)
+            return ("exclamationmark.triangle.fill", KargoPalette.carmin)
         }
         if low.contains("copié") || low.contains("ajouté") || low.contains("actualisé") || low.contains("épinglé") || low.contains("enregistr") || low.contains("succès") || low.contains("synchronis") || low.contains("restauré") || low.contains("connecté") || low.contains("importé") || low.contains("livré") {
-            return ("checkmark.circle.fill", KargoPalette.emeraude)
+            return ("checkmark.circle.fill", KargoPalette.accent)
         }
         return ("info.circle.fill", KargoPalette.accent)
     }

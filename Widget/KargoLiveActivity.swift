@@ -25,14 +25,10 @@ struct KargoLiveActivity: Widget {
         return s.isEmpty ? state.statut.symbole : s
     }
 
+    /// La Live Activity reprend l'accent Graphite de l'app, y compris pour
+    /// les états créés par une ancienne version avec une palette différente.
     private static func accent(pour state: KargoActivityAttributes.ContentState) -> Color {
-        switch state.accentTheme ?? "ocean" {
-        case "monochrome": return Color(uiColor: .systemGray)
-        case "cobalt": return Color(uiColor: .systemBlue)
-        case "indigo": return Color(red: 0.48, green: 0.50, blue: 0.78)
-        case "emeraude": return Color(red: 0.18, green: 0.68, blue: 0.48)
-        default: return Color(uiColor: .systemTeal)
-        }
+        Color(uiColor: .systemGray)
     }
 
     private static func keyline(pour state: KargoActivityAttributes.ContentState) -> Color {
@@ -40,7 +36,7 @@ struct KargoLiveActivity: Widget {
     }
 
     private static func estAccentNeutre(pour state: KargoActivityAttributes.ContentState) -> Bool {
-        (state.accentTheme ?? "ocean") == "monochrome"
+        true
     }
 
     private static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {

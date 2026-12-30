@@ -9,7 +9,6 @@ struct ReglagesView: View {
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
     @AppStorage(KargoReglagesPartages.liveActivityAutoJourKey) private var liveActivityAutoJour = true
     @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
-    @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.ocean.rawValue
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
     @AppStorage("kargo_rappels_proximite_v1") private var rappelsProximite = false
@@ -33,7 +32,7 @@ struct ReglagesView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "envelope.badge.fill")
                                 .font(.title3)
-                                .foregroundStyle(store.gmailConnecte ? KargoPalette.emeraude : KargoPalette.accent)
+                                .foregroundStyle(KargoPalette.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Boîte Gmail & e-mails")
                                     .font(.body.weight(.medium))
@@ -71,15 +70,17 @@ struct ReglagesView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Picker("Couleur d'accent", selection: $accentRaw) {
-                        ForEach(KargoAccent.allCases) { acc in
-                            HStack {
-                                Circle().fill(acc.couleur).frame(width: 12, height: 12)
-                                Text(acc.nom)
-                            }
-                            .tag(acc.rawValue)
-                        }
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(KargoPalette.accent)
+                            .frame(width: 12, height: 12)
+                        Text("Accent unique")
+                        Spacer()
+                        Text("Graphite")
+                            .foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Accent unique : Graphite")
                 }
 
                 Section("Confidentialité") {
