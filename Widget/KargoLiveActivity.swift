@@ -432,7 +432,7 @@ private struct KargoWatchLiveView: View {
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)0.62)
+                        .minimumScaleFactor(0.62)
                     Text(state.transporteurNom)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
