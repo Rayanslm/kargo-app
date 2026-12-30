@@ -577,6 +577,12 @@ struct ColisListView: View {
                                 .containerRelativeFrame(.horizontal)
                                 .frame(height: hauteurHero)
                                 .id(c.id)
+                                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                    content
+                                        .opacity(phase.isIdentity ? 1 : 0.72)
+                                        .scaleEffect(phase.isIdentity ? 1 : 0.94)
+                                        .blur(radius: phase.isIdentity ? 0 : 1.2)
+                                }
                                 .accessibilityIdentifier("hero-card-\(idx)")
                             }
                         }
@@ -891,8 +897,9 @@ struct ColisListView: View {
         .modifier(ApparitionCascade(index: liste.firstIndex(where: { $0.id == item.id }) ?? 0))
         .scrollTransition(.interactive, axis: .vertical) { content, phase in
             content
-                .opacity(reduceMotion || phase.isIdentity ? 1 : 0.88)
-                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.985)
+                .opacity(reduceMotion || phase.isIdentity ? 1 : 0.72)
+                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.965)
+                .blur(radius: reduceMotion || phase.isIdentity ? 0 : 1.4)
         }
         .transition(.opacity)
         .contextMenu {
