@@ -345,7 +345,7 @@ struct ColisDetailView: View {
                 preuveSelection = nil
             }
         }
-        .confirmationDialog("Confirmer le retrait ?", isPresented: $confirmerRetrait, titleVisibility: .visible) {
+        .alert("Confirmer le retrait ?", isPresented: $confirmerRetrait) {
             Button("J’ai récupéré mon colis", role: .destructive) {
                 store.marquerCommeRetire(c.id)
                 dismiss()
