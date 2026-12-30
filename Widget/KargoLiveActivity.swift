@@ -14,10 +14,10 @@ struct KargoLiveActivity: Widget {
         return Int((min(max(value, 0.0), 1.0) * 100.0).rounded())
     }
 
-    private static func pinVisible(_ code: String?, respecterConfidentialite: Bool = false) -> String? {
-        // Le réglage protège l'écran verrouillé, mais ne doit pas supprimer le PIN
-        // de la Dynamic Island développée ni de la Smart Stack de la montre.
-        if respecterConfidentialite && KargoReglagesPartages.masquerPinVerrouille { return nil }
+    private static func pinVisible(_ code: String?) -> String? {
+        // Le réglage est commun à l'écran verrouillé, la Dynamic Island et la Smart Stack.
+        // Le PIN ne doit jamais être rendu dans une surface visible sans déverrouillage.
+        if KargoReglagesPartages.masquerPinVerrouille { return nil }
         guard let c = code?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else { return nil }
         return c
     }
