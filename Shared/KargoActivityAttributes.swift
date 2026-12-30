@@ -319,6 +319,8 @@ enum KargoLiveActivityFormatter {
             }
             return "Auj."
         }
-        return "\(pct)%"
+        // La Dynamic Island compacte privilégie un état lisible ; le pourcentage
+        // n'apporte rien ici et surcharge les informations de livraison.
+        return "Suivi"
     }
 }
