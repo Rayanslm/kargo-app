@@ -104,7 +104,7 @@ struct KargoLiveActivity: Widget {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                .minimumScaleFactor(0.8)
                                 .truncationMode(.tail)
                             Text(s.transporteurNom)
                                 .font(.system(size: 11, weight: .medium))
@@ -201,11 +201,11 @@ struct KargoLiveActivity: Widget {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let destination = s.modeRetraitLibelle, !destination.isEmpty {
-                            Text(destination)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.82))
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Text(KargoLiveActivityFormatter.modeRetraitCourt(destination) ?? destination)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         KargoLiveProgressBar(progression: prog, accent: accent)
@@ -311,6 +311,7 @@ private struct KargoLockScreenLiveView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: hauteurCarte)
                     .clipped()
+                    .allowsHitTesting(false)
 
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
@@ -380,6 +381,7 @@ private struct KargoLockScreenLiveView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                 HStack(spacing: 5) {
                                     Text(state.transporteurNom)
                                         .font(.caption2.weight(.semibold))
