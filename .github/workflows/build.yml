@@ -234,6 +234,27 @@ jobs:
             2>&1 | tee ui-tests.log | grep -E "error:|Test Suite|Test Case|XCTAssert|\\*\\* TEST|Executed [0-9]+ tests" || true
           grep -Eq "TEST (EXECUTE )?SUCCEEDED" ui-tests.log
 
+      - name: Exporter les captures réelles depuis xcresult
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p ui-captures
+          RESULT_BUNDLE="$(find dd-tests/Logs/Test -maxdepth 1 -name '*.xcresult' -print | sort | tail -n 1)"
+          if [ -z "$RESULT_BUNDLE" ]; then
+            echo "::error::Aucun rapport xcresult trouvé pour exporter les captures."
+            exit 1
+          fi
+          echo "Export des pièces jointes de : $RESULT_BUNDLE"
+          xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$PWD/ui-captures" --test-results-activities
+          echo "Fichiers visuels exportés :"
+          find ui-captures -type f -maxdepth 4 -print
+          PNG_COUNT="$(find ui-captures -type f -iname '*.png' | wc -l | tr -d ' ')"
+          echo "Nombre de captures PNG exportées : $PNG_COUNT"
+          if [ "$PNG_COUNT" -lt 8 ]; then
+            echo "::error::Moins de 8 captures PNG exportées ; preuves visuelles incomplètes."
+            exit 1
+          fi
+
       - name: Archiver les captures et journaux UI
         if: always()
         uses: actions/upload-artifact@v4
@@ -241,7 +262,7 @@ jobs:
           name: Kargo-diagnostic-ui-${{ github.run_attempt }}
           path: |
             ui-tests.log
-            ui-captures/*.png
+            ui-captures/
             dd-tests/Logs/Test/*.xcresult
           if-no-files-found: warn
 
