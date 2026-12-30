@@ -54,32 +54,45 @@ jobs:
           xcodegen generate
           xcrun simctl list runtimes available
           python3 - <<'PY'
-          import subprocess,sys
+          import subprocess
           s=subprocess.check_output(["xcrun","simctl","list","runtimes","available"],text=True)
           if "iOS 27.3 (" not in s:
               raise SystemExit("Runtime iOS 27.3 absent du runner ; aucun test visuel ne sera simulé sur une autre version.")
           PY
 
-      - name: Sélectionner iPhone 18 Pro Max iOS 27.3
+      - name: Résoudre l'UDID iPhone 18 Pro Max iOS 27.3
         id: simulator
         working-directory: repo
         run: |
           set -euo pipefail
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json,re,subprocess
-          data=json.load(open(__import__("os").environ["RUNNER_TEMP"]+"/devices.json"))
+          import json,os
+          data=json.load(open(os.environ["RUNNER_TEMP"]+"/devices.json"))
           choices=[]
           for runtime,devices in data["devices"].items():
-              if not re.search(r"iOS-27-3(?:-|$)",runtime): continue
+              if "iOS-27-3" not in runtime:
+                  continue
               for d in devices:
                   if d.get("isAvailable") and d.get("name")=="iPhone 18 Pro Max":
                       choices.append(d["udid"])
-          if not choices: raise SystemExit("iPhone 18 Pro Max iOS 27.3 introuvable.")
+          if not choices:
+              raise SystemExit("iPhone 18 Pro Max iOS 27.3 introuvable.")
           print("udid="+choices[0])
           PY
-          xcrun simctl boot "${{ steps.simulator.outputs.udid }}" || true
-          xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}" -b
+          test -n "${{ steps.simulator.outputs.udid }}"
+
+      - name: Démarrer le simulateur iOS 27.3
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          DEVICE_ID="${{ steps.simulator.outputs.udid }}"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || {
+            xcrun simctl list devices available
+            xcrun simctl bootstatus "$DEVICE_ID" -b
+          }
+          xcrun simctl bootstatus "$DEVICE_ID" -b
 
       - name: Tests UI réels clair/sombre et export des captures
         working-directory: repo
