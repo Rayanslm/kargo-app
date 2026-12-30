@@ -181,7 +181,8 @@ struct KargoLiveActivity: Widget {
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
             .contentMargins(.all, 7, for: .expanded)
-            .contentMargins(.all, 4, for: .compact)
+            .contentMargins(.all, 4, for: .compactLeading)
+            .contentMargins(.all, 4, for: .compactTrailing)
             .contentMargins(.all, 2, for: .minimal)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
