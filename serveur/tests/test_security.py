@@ -43,6 +43,8 @@ class SecurityLockRegressionTests(unittest.TestCase):
                     result["status"],
                     {"laposte_configured": True, "track17_configured": True},
                 )
+                self.assertEqual(security.get_laposte_key(), "laposte-test-key")
+                self.assertEqual(security.get_track17_key(), "track17-test-key")
 
 
 if __name__ == "__main__":
