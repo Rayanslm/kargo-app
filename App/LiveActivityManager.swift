@@ -14,6 +14,11 @@ final class LiveActivityManager {
     private static let autoColisIdKey = "kargo_live_activity_auto_colis_v1"
     private static let ignoresDuJourKey = "kargo_live_activity_dismissed_day_v1"
     private static let carteVersionKey = "kargo_live_activity_map_ver_v1"
+    static let limiteActivitesSimultanees = 3
+
+    static func peutAjouterLiveActivity(nombreActives: Int) -> Bool {
+        nombreActives >= 0 && nombreActives < limiteActivitesSimultanees
+    }
 
     /// Cache en mémoire (colisId -> (signatureCoordonnees, fichierLockScreen, fichierDynamicIsland, version)) pour éviter les rendus MapKit redondants.
     private var cacheCartes: [String: (signature: String, lockScreen: String, dynamicIsland: String?, version: Int)] = [:]
@@ -164,7 +169,7 @@ final class LiveActivityManager {
         // Conserve les activités déjà actives : iOS peut afficher jusqu'à trois
         // suivis Kargo simultanés. Ne remplace jamais silencieusement un autre colis.
         let activitesExistantes = activitesVivantes
-        guard activitesExistantes.count < 3 else {
+        guard Self.peutAjouterLiveActivity(nombreActives: activitesExistantes.count) else {
             let msg = "Trois Live Activities sont déjà actives. Retire-en une avant d’en épingler une autre."
             dernierDiagnostic = msg
             if !automatique { KargoHaptics.error() }
