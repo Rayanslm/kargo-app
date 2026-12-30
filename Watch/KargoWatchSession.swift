@@ -49,6 +49,8 @@ private enum KargoWatchPalette {
         switch status.lowercased() {
         case "exception": return .red
         case "delivered": return .green
+        case "outfordelivery", "out_for_delivery": return .orange
+        case "availableforpickup", "available_for_pickup", "readyforpickup": return .orange
         default: return accent(scheme)
         }
     }
@@ -167,8 +169,9 @@ private struct KargoWatchParcelCard: View {
                     Text(parcel.name)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.62)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(parcel.carrier)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -204,10 +207,13 @@ private struct KargoWatchParcelCard: View {
                     Image(systemName: "key.horizontal.fill")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(color)
+                    Text("PIN")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Text(code)
                         .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.72)
                 }
             }
 
