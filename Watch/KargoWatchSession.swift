@@ -40,8 +40,22 @@ final class KargoWatchSession: NSObject, ObservableObject, WCSessionDelegate {
     }
 }
 
+private enum KargoWatchPalette {
+    static func accent(_ scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.62, green: 0.63, blue: 0.67)
+            : Color(red: 0.36, green: 0.37, blue: 0.42)
+    }
+
+    static func status(_ status: String, scheme: ColorScheme) -> Color {
+        status == "exception" ? .red : accent(scheme)
+    }
+}
+
 struct KargoWatchHomeView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var session = KargoWatchSession()
+    private var accent: Color { KargoWatchPalette.accent(colorScheme) }
 
     var body: some View {
         NavigationStack {
@@ -49,8 +63,8 @@ struct KargoWatchHomeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let payload = session.payload, !payload.parcels.isEmpty {
                         HStack(spacing: 8) {
-                            KargoWatchMetric(value: payload.activeCount, title: "ACTIFS", color: .cyan)
-                            KargoWatchMetric(value: payload.deliveredCount, title: "LIVRÉS", color: .green)
+                            KargoWatchMetric(value: payload.activeCount, title: "ACTIFS", color: accent)
+                            KargoWatchMetric(value: payload.deliveredCount, title: "LIVRÉS", color: accent)
                         }
 
                         Text("MES COLIS")
@@ -79,7 +93,7 @@ struct KargoWatchHomeView: View {
                             Image(systemName: "shippingbox.fill")
                                 .font(.system(size: 34, weight: .light))
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.cyan, .blue)
+                                .foregroundStyle(accent, accent.opacity(0.68))
                             Text("Aucun colis synchronisé")
                                 .font(.headline)
                                 .multilineTextAlignment(.center)
@@ -129,9 +143,10 @@ private struct KargoWatchMetric: View {
 }
 
 private struct KargoWatchParcelCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let parcel: KargoWatchParcel
 
-    private var color: Color { couleurStatut(parcel.status) }
+    private var color: Color { KargoWatchPalette.status(parcel.status, scheme: colorScheme) }
     private var progress: Double {
         guard parcel.progress.isFinite else { return 0 }
         return min(max(parcel.progress, 0), 1)
@@ -194,16 +209,12 @@ private struct KargoWatchParcelCard: View {
     }
 }
 
-private func couleurStatut(_ status: String) -> Color {
-    // Les états normaux restent neutres, mais le texte doit conserver un contraste fort.
-    status == "exception" ? .red : .primary
-}
-
 private struct KargoWatchParcelView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let parcel: KargoWatchParcel
     let updatedAt: Date
 
-    private var color: Color { couleurStatut(parcel.status) }
+    private var color: Color { KargoWatchPalette.status(parcel.status, scheme: colorScheme) }
     private var progress: Double {
         guard parcel.progress.isFinite else { return 0 }
         return min(max(parcel.progress, 0), 1)
@@ -263,7 +274,7 @@ private struct KargoWatchParcelView: View {
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "mappin.and.ellipse").foregroundStyle(.cyan)
+                        Image(systemName: "mappin.and.ellipse").foregroundStyle(color)
                     }
                     .font(.caption)
                 }
@@ -274,7 +285,7 @@ private struct KargoWatchParcelView: View {
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "clock").foregroundStyle(.orange)
+                        Image(systemName: "clock").foregroundStyle(color)
                     }
                     .font(.caption)
                 }
