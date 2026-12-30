@@ -510,13 +510,14 @@ struct CarteColisView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .minimumScaleFactor(0.86)
                     Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
+                .frame(height: 42, alignment: .leading)
                 .layoutPriority(1)
 
                 Spacer(minLength: 4)
@@ -570,6 +571,7 @@ struct CarteColisView: View {
                             .layoutPriority(1)
                     }
                 }
+                .frame(height: 20, alignment: .center)
             }
 
             if !estPaysageCompact && !estIPad {
