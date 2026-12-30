@@ -89,7 +89,6 @@ struct KargoLiveActivity: Widget {
             let pin = Self.pinVisible(s.codeRetrait)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
-            let icone = Self.icone(pour: s)
             let accent = Self.accent(pour: s)
             let neutre = Self.estAccentNeutre(pour: s)
             let badge = Self.badgeCourt(pour: s, pin: pin, pct: pct)
