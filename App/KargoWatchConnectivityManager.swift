@@ -37,7 +37,7 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
             updatedAt: snapshot.misAJour,
             activeCount: snapshot.nbActifs,
             deliveredCount: snapshot.nbLivres,
-            parcels: snapshot.items.prefix(5).map {
+            parcels: snapshot.items.prefix(5).map { item in
                 KargoWatchParcel(
                     id: $0.id,
                     name: $0.nom,
@@ -49,9 +49,9 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
                     eta: $0.etaIA ?? $0.eta,
                     pickupCode: $0.codeRetrait,
                     pickupMode: {
-                        let source = ($0.relaisAdresse ?? "").lowercased()
+                        let source = (item.relaisAdresse ?? "").lowercased()
                         if source.contains("locker") || source.contains("consigne") { return "Locker" }
-                        if $0.relaisLatitude != nil || $0.relaisLongitude != nil || $0.codeRetrait != nil { return "Point relais" }
+                        if item.relaisLatitude != nil || item.relaisLongitude != nil || item.codeRetrait != nil { return "Point relais" }
                         return "Domicile"
                     }(),
                     relayLatitude: $0.relaisLatitude,
