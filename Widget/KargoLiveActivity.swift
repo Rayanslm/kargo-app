@@ -589,13 +589,12 @@ private struct KargoCarrierMark: View {
         Group {
             if compact {
                 Text(initialesCompactes)
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(couleurMarque)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(width: 26, height: 26)
-                    .background(couleurMarque.opacity(0.34), in: Circle())
-                    .overlay(Circle().strokeBorder(couleurMarque.opacity(0.72), lineWidth: 0.5))
+                    .background(.clear)
             } else {
                 Text(marque)
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
