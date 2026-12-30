@@ -201,14 +201,15 @@ private struct KargoWatchParcelCard: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.72)
                 Spacer(minLength: 2)
                 if let mode = parcel.pickupMode, !mode.isEmpty {
-                    Text(mode)
+                    Text(KargoWatchPickupFormatter.short(mode))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.62)
+                        .layoutPriority(1)
                 }
             }
 
