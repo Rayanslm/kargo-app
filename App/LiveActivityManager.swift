@@ -161,16 +161,14 @@ final class LiveActivityManager {
             return "Live Activity actualisée avec la carte !"
         }
 
-        // Ferme proprement les autres activités avant d'en demander une nouvelle.
-        let autres = activitesVivantes
-        if !autres.isEmpty {
-            for act in autres {
-                await act.end(nil, dismissalPolicy: .immediate)
-            }
-            guard estOperationCourante(jeton, verifierGlobale: true) else {
-                return "Live Activity annulée."
-            }
-            try? await Task.sleep(for: .milliseconds(140))
+        // Conserve les activités déjà actives : iOS peut afficher jusqu'à trois
+        // suivis Kargo simultanés. Ne remplace jamais silencieusement un autre colis.
+        let activitesExistantes = activitesVivantes
+        guard activitesExistantes.count < 3 else {
+            let msg = "Trois Live Activities sont déjà actives. Retire-en une avant d’en épingler une autre."
+            dernierDiagnostic = msg
+            if !automatique { KargoHaptics.error() }
+            return msg
         }
 
         guard estOperationCourante(jeton, verifierGlobale: true) else {
