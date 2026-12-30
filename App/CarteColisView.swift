@@ -392,11 +392,6 @@ struct CarteColisView: View {
             Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.primary)
-            if geolocalises.count > 1, selectionId != nil {
-                Text("· \(indexSelectionne + 1)/\(geolocalises.count)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(KargoPalette.accent)
-            }
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 9)
