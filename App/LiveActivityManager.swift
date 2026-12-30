@@ -448,6 +448,7 @@ final class LiveActivityManager {
         return KargoActivityAttributes.ContentState(
             nom: borner(colis.nom, max: 64),
             transporteurNom: borner(colis.transporteur.nom, max: 36),
+            transporteurId: borner(colis.transporteur.id, max: 40),
             symbole: borner(colis.transporteur.symbole, max: 36),
             statutRaw: colis.statutEffectif.rawValue,
             statutLibelle: borner(colis.statutEffectif.libelle, max: 28),
