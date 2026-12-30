@@ -1104,7 +1104,12 @@ final class KargoStore {
             colis[i].progression = max(0.08, min(1.0, res.progress))
             colis[i].etaTexte = res.eta
             if let eta = res.eta {
-                colis[i].dateLivraisonEstimee = TrackingClient.parseDate(eta)
+                let dateETA = TrackingClient.parseDate(eta)
+                // Ne remplace jamais une date valide par .distantPast si le transporteur
+                // renvoie un format ETA inconnu ou une valeur malformée.
+                if dateETA > .distantPast {
+                    colis[i].dateLivraisonEstimee = dateETA
+                }
             }
             colis[i].lieuActuel = res.current_location
             if let lat = res.latitude, let lon = res.longitude {
