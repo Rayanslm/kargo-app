@@ -1207,10 +1207,11 @@ final class KargoTests: XCTestCase {
             arretsRestants: nil
         )
         let badgePin = KargoLiveActivityFormatter.badgeCourt(pour: longState, pin: longState.codeRetrait, pct: 85)
-        XCTAssertLessThanOrEqual(badgePin.count, 14, "Le badge PIN doit rester borné contre le clipping")
-        XCTAssertTrue(badgePin.hasPrefix("PIN "))
+        XCTAssertLessThanOrEqual(badgePin.count, 15, "Le badge de livraison doit rester borné contre le clipping")
+        XCTAssertFalse(badgePin.hasPrefix("PIN "), "Le PIN est présenté une seule fois dans sa ligne dédiée.")
 
         let badgeEta = KargoLiveActivityFormatter.badgeCourt(pour: longState, pin: nil, pct: 85)
+        XCTAssertEqual(badgePin, badgeEta, "Le badge supérieur doit privilégier l'ETA ; le code reste dans la ligne PIN.")
         XCTAssertLessThanOrEqual(badgeEta.count, 15, "Le badge ETA doit rester borné contre le clipping")
 
         let compact = KargoLiveActivityFormatter.compactTrailingText(pour: longState, pct: 85)

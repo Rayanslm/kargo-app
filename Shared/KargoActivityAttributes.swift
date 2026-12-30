@@ -273,9 +273,6 @@ enum KargoLiveActivityFormatter {
     }
 
     static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
-        if let pin, !pin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "PIN \(bornerLabel(pin, max: 10))"
-        }
         if let arrets = state.arretsRestants {
             let borne = max(0, min(arrets, 999))
             return borne <= 1 ? "1 arrêt" : "\(borne) arrêts"
