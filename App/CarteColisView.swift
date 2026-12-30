@@ -221,6 +221,8 @@ struct CarteColisView: View {
                 spanCarte = contexte.region.span.longitudeDelta
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+            // Les nouvelles positions GPS se déplacent progressivement au lieu de sauter au refresh.
+            .animation(reduceMotion ? .linear(duration: 0.01) : .linear(duration: 1.8), value: signaturePositionsCarte)
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas
