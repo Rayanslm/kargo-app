@@ -242,7 +242,9 @@ private struct KargoLockScreenLiveView: View {
                         .tracking(0.9)
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .background(Color.black.opacity(0.42), in: Capsule())
