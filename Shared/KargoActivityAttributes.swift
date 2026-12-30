@@ -263,6 +263,15 @@ enum KargoLiveActivityFormatter {
         return String(propre.prefix(max - 1)) + "…"
     }
 
+    static func modeRetraitCourt(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        if value.contains("locker") || value.contains("consigne") { return "Locker" }
+        if value.contains("relais") || value.contains("pickup") { return "Point relais" }
+        if value.contains("domicile") || value.contains("home") { return "Domicile" }
+        return bornerLabel(raw, max: 14)
+    }
+
     static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
         if let pin, !pin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "PIN \(bornerLabel(pin, max: 10))"
