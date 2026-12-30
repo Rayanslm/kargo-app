@@ -216,7 +216,7 @@ struct CarteColisView: View {
                     }
                 }
             }
-            .animation(KargoAnim.camera(reduceMotion), value: signaturePositionsCarte)
+            // Les mises à jour GPS actualisent annotations et tracés sans animer toute la Map.
             .onMapCameraChange(frequency: .onEnd) { contexte in
                 spanCarte = contexte.region.span.longitudeDelta
             }
@@ -396,7 +396,6 @@ struct CarteColisView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
-                .animation(KargoAnim.layout(reduceMotion), value: selectionId)
                 .onChange(of: selectionId) { _, newId in
                     mapSelectionTask?.cancel()
                     guard let newId else {
