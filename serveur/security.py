@@ -14,7 +14,9 @@ from cryptography.fernet import Fernet
 KEY_PATH = os.environ.get("KARGO_SECRET_KEY", "/opt/kargo-server/secret.key")
 AUTH_PATH = os.environ.get("KARGO_AUTH_STORE", "/var/lib/kargo-server/auth.enc")
 API_KEYS_PATH = os.environ.get("KARGO_API_KEYS_STORE", "/var/lib/kargo-server/api_keys.enc")
-_sec_lock = threading.Lock()
+# RLock is required: set_api_keys() holds this lock while encrypted reads call _get_fernet(),
+# which also acquires it. A plain Lock deadlocks the request permanently.
+_sec_lock = threading.RLock()
 
 
 @contextmanager
