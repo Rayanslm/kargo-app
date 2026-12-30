@@ -26,6 +26,7 @@ struct CarteColisView: View {
     @State private var selectionId: UUID?
     @State private var positionsColisAnimees: [UUID: CLLocationCoordinate2D] = [:]
     @State private var positionsLivreurAnimees: [UUID: CLLocationCoordinate2D] = [:]
+    @State private var animationPositionsTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
@@ -53,22 +54,48 @@ struct CarteColisView: View {
     }
 
     private func synchroniserPositions(initial: Bool) {
-        let appliquer = {
-            for c in geolocalises {
-                if let coord = c.coordonneeActuelle {
-                    positionsColisAnimees[c.id] = coord
-                }
-                if let coord = c.suiviLivreur?.coordonnee {
-                    positionsLivreurAnimees[c.id] = coord
-                }
-            }
+        var ciblesColis: [UUID: CLLocationCoordinate2D] = [:]
+        var ciblesLivreur: [UUID: CLLocationCoordinate2D] = [:]
+        for c in geolocalises {
+            if let coord = c.coordonneeActuelle { ciblesColis[c.id] = coord }
+            if let coord = c.suiviLivreur?.coordonnee { ciblesLivreur[c.id] = coord }
         }
+
+        animationPositionsTask?.cancel()
         guard !initial, !reduceMotion, !KargoAnim.estEnTestUI else {
-            appliquer()
+            positionsColisAnimees = ciblesColis
+            positionsLivreurAnimees = ciblesLivreur
             return
         }
-        withAnimation(.smooth(duration: 1.15)) {
-            appliquer()
+
+        let departsColis = positionsColisAnimees
+        let departsLivreur = positionsLivreurAnimees
+        animationPositionsTask = Task { @MainActor in
+            let nombreImages = 24
+            for image in 1...nombreImages {
+                guard !Task.isCancelled else { return }
+                let brut = Double(image) / Double(nombreImages)
+                let progression = brut * brut * (3 - 2 * brut)
+
+                for (id, cible) in ciblesColis {
+                    let depart = departsColis[id] ?? cible
+                    positionsColisAnimees[id] = CLLocationCoordinate2D(
+                        latitude: depart.latitude + (cible.latitude - depart.latitude) * progression,
+                        longitude: depart.longitude + (cible.longitude - depart.longitude) * progression
+                    )
+                }
+                for (id, cible) in ciblesLivreur {
+                    let depart = departsLivreur[id] ?? cible
+                    positionsLivreurAnimees[id] = CLLocationCoordinate2D(
+                        latitude: depart.latitude + (cible.latitude - depart.latitude) * progression,
+                        longitude: depart.longitude + (cible.longitude - depart.longitude) * progression
+                    )
+                }
+
+                if image < nombreImages {
+                    try? await Task.sleep(for: .milliseconds(45))
+                }
+            }
         }
     }
 
@@ -203,6 +230,7 @@ struct CarteColisView: View {
             .mapScope(carteScope)
             .onAppear { synchroniserPositions(initial: true) }
             .onChange(of: signaturePositions) { _, _ in synchroniserPositions(initial: false) }
+            .onDisappear { animationPositionsTask?.cancel() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $ouvrirDetailId) { id in
                 ColisDetailView(colisId: id)
