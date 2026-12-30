@@ -303,9 +303,10 @@ struct ColisListView: View {
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
-                            .opacity(1 - 0.18 * progressionDefilementHero)
-                            .scaleEffect(1 - 0.075 * progressionDefilementHero, anchor: .top)
-                            .offset(y: -12 * progressionDefilementHero)
+                            .opacity(1 - 0.42 * progressionDefilementHero)
+                            .scaleEffect(1 - 0.055 * progressionDefilementHero, anchor: .top)
+                            .blur(radius: 5.5 * progressionDefilementHero)
+                            .offset(y: -18 * progressionDefilementHero)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
@@ -562,7 +563,7 @@ struct ColisListView: View {
                                     index: idx,
                                     total: total,
                                     hauteur: hauteurHero,
-                                    estSelectionnee: estPageActive,
+                                    estSelectionnee: estPageActive && progressionDefilementHero < 0.98,
                                     onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
                                     onGuichet: {
                                         KargoHaptics.impact(.light)
