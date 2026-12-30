@@ -502,8 +502,11 @@ struct KargoParcelMapMarker: View {
                 .phaseAnimator([false, true]) { image, phase in
                     image
                         .rotationEffect(.radians(rotationRadians + (phase ? mode.amplitudeInclinaison : -mode.amplitudeInclinaison)))
-                        .offset(y: phase ? -mode.amplitudeVerticale : mode.amplitudeVerticale)
-                        .scaleEffect(phase ? 1.035 : 0.985)
+                        .offset(
+                            x: phase ? mode.amplitudeHorizontale : -mode.amplitudeHorizontale,
+                            y: phase ? -mode.amplitudeVerticale : mode.amplitudeVerticale
+                        )
+                        .scaleEffect(phase ? 1.045 : 0.96)
                 } animation: { _ in
                     .easeInOut(duration: mode.dureeAnimation)
                 }
@@ -524,8 +527,6 @@ struct KargoParcelMapMarker: View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(KargoPalette.surfaceCalme)
-            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .strokeBorder(KargoPalette.bordureSubtile.opacity(0.72), lineWidth: 0.8)
             symboleAnime
         }
         .frame(width: size, height: size)
