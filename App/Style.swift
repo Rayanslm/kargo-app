@@ -450,8 +450,8 @@ struct KargoCarrierMonogram: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            // Logo vectoriel du transporteur, sans tuile ajoutée autour de sa marque.
+        HStack(spacing: 4) {
+            // Logotype officiel, conservé entier et sans tuile décorative.
             if let assetName {
                 Image(assetName)
                     .resizable()
@@ -472,7 +472,6 @@ struct KargoCarrierMonogram: View {
                     .fill(KargoPalette.accent)
                     .frame(width: max(9, taille * 0.22), height: max(9, taille * 0.22))
                     .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
-                    .offset(x: 2, y: 2)
                     .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !KargoAnim.estEnTestUI)
             }
         }
