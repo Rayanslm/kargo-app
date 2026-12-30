@@ -303,9 +303,9 @@ struct ColisListView: View {
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
                     if !rechercheActive {
                         heroCarteAppleTV(estSplit: estSplit)
-                            // Le défilement reste piloté par scrollGeometry, sans masquer les commandes.
-                            .scaleEffect(1 - 0.025 * progressionDefilementHero, anchor: .top)
+                            // Le Hero conserve sa largeur native pendant le scroll : aucun scale horizontal.
                             .offset(y: -8 * progressionDefilementHero)
+                            .zIndex(0)
                     } else {
                         barreRechercheOuverte
                             .padding(.top, 10)
@@ -374,6 +374,7 @@ struct ColisListView: View {
 
             // Barre supérieure flottante façon Apple TV (transparente sur le Hero)
             barreSuperieureFlottante
+                .zIndex(3)
         }
         .toolbar(.hidden, for: .navigationBar)
         .animation(animKargo, value: liste.map(\.id))
@@ -579,9 +580,9 @@ struct ColisListView: View {
                                     .id(c.id)
                                     .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                         content
-                                            .opacity(phase.isIdentity ? 1 : 0.72)
-                                            .scaleEffect(phase.isIdentity ? 1 : 0.94)
-                                            .blur(radius: phase.isIdentity ? 0 : 1.2)
+                                            .opacity(phase.isIdentity ? 1 : 0.78)
+                                            // Pas de réduction d'échelle : les cartes voisines ne créent plus de faux rognage.
+                                            .blur(radius: phase.isIdentity ? 0 : 0.8)
                                     }
                                     .accessibilityIdentifier("hero-card-\(idx)")
                                 }
@@ -1939,10 +1940,10 @@ private struct KargoHeroMapPage: View {
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.00),
-                    .init(color: .clear, location: 0.33),
-                    .init(color: KargoPalette.fond.opacity(0.32), location: 0.49),
-                    .init(color: KargoPalette.fond.opacity(0.76), location: 0.65),
-                    .init(color: KargoPalette.fond.opacity(0.94), location: 0.82),
+                    .init(color: .clear, location: 0.48),
+                    .init(color: KargoPalette.fond.opacity(0.22), location: 0.60),
+                    .init(color: KargoPalette.fond.opacity(0.68), location: 0.76),
+                    .init(color: KargoPalette.fond.opacity(0.92), location: 0.90),
                     .init(color: KargoPalette.fond, location: 1.00)
                 ],
                 startPoint: .top,
@@ -1952,6 +1953,7 @@ private struct KargoHeroMapPage: View {
 
             // 4. Bandeau overlay centré façon Apple TV
             VStack(spacing: 10) {
+                // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
                 // Eyebrow statut + lieu + compteur discret
                 HStack(spacing: 6) {
                     Circle()
@@ -1960,7 +1962,7 @@ private struct KargoHeroMapPage: View {
                     Text(ligneEyebrow)
                         .font(.caption2.weight(.semibold))
                         .tracking(0.8)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
                     if total > 1 {
                         Text("\(index + 1)/\(total)")
@@ -1980,14 +1982,14 @@ private struct KargoHeroMapPage: View {
                         Text(colis.nom)
                             .font(.system(.title2, design: .default, weight: .bold))
                             .tracking(-0.3)
-                            .foregroundStyle(KargoPalette.encre)
+                            .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.86))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
@@ -2065,7 +2067,18 @@ private struct KargoHeroMapPage: View {
                 .padding(.top, 4)
             }
             .padding(.bottom, total > 1 ? 36 : 18)
+            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
+            .background(alignment: .bottom) {
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.30), Color.black.opacity(0.58)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 236)
+                .padding(.horizontal, -12)
+                .allowsHitTesting(false)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)
