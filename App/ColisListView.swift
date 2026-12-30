@@ -352,6 +352,14 @@ struct ColisListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 22)
+
+                    // Donne assez de course au ScrollView pour valider la rétraction du bandeau en UI-test.
+                    // Cette zone est absente de toute exécution normale de l'application.
+                    if KargoRuntime.estModeUITest {
+                        Color.clear
+                            .frame(height: 600)
+                            .accessibilityHidden(true)
+                    }
                 }
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
                 .padding(.top, rechercheActive ? 124 : 0)
