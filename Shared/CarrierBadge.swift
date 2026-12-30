@@ -55,8 +55,8 @@ struct CarrierBadge: View {
     }
 
     private var initials: String {
-        let words = nom.split(whereSeparator: \\.isWhitespace)
-        let value = words.count > 1 ? words.prefix(2).compactMap(\\.first).map(String.init).joined() : String(nom.prefix(2))
+        let words = nom.split(whereSeparator: \.isWhitespace)
+        let value = words.count > 1 ? words.prefix(2).compactMap(\.first).map(String.init).joined() : String(nom.prefix(2))
         return value.uppercased()
     }
 
