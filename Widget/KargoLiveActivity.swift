@@ -473,8 +473,9 @@ private struct KargoWatchLiveView: View {
     let pin: String?
 
     private var informationSecondaire: String {
-        let eta = state.etaTexte.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !eta.isEmpty { return KargoLiveActivityFormatter.bornerLabel(eta, max: 22) }
+        if let mode = KargoLiveActivityFormatter.modeRetraitCourt(state.modeRetraitLibelle) {
+            return mode
+        }
         let lieu = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
         return KargoLiveActivityFormatter.bornerLabel(lieu.isEmpty ? numeroSuivi : lieu, max: 22)
     }
@@ -488,7 +489,7 @@ private struct KargoWatchLiveView: View {
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                        .minimumScaleFactor(0.8)
                     Text(state.transporteurNom)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
