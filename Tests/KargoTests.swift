@@ -1245,6 +1245,21 @@ final class KargoTests: XCTestCase {
         XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: -1))
     }
 
+    func testLiveActivityReserveLesPlacesPendantLesCreationsConcurrentes() {
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 1, nombreEnCreation: 1))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 2, nombreEnCreation: 1))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: -1, nombreEnCreation: 0))
+    }
+
+    func testInterpolationCoordonneeAfficheeNeModifiePasLaSource() {
+        let depart = CoordonneesColisAffichees(CLLocationCoordinate2D(latitude: 48.0, longitude: 2.0))
+        let cible = CoordonneesColisAffichees(CLLocationCoordinate2D(latitude: 46.0, longitude: 4.0))
+        let milieu = depart.interpoler(vers: cible, fraction: 0.5)
+        XCTAssertEqual(milieu.latitude, 47.0, accuracy: 0.0001)
+        XCTAssertEqual(milieu.longitude, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(depart.latitude, 48.0, accuracy: 0.0001)
+    }
+
     @MainActor
     func testDetectionExtensionWidgetNeConfondPasAvecShareExtension() {
         let share = URL(fileURLWithPath: "/tmp/KargoShareExtension.appex")

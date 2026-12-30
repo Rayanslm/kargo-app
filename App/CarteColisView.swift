@@ -6,6 +6,7 @@ struct CarteColisView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     private var estPaysageCompact: Bool { verticalSizeClass == .compact }
     private var estIPad: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
@@ -29,6 +30,12 @@ struct CarteColisView: View {
     @State private var mapSelectionTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
     @State private var afficherTournee = false
+    @State private var coordonneeDepartInterpolation: CoordonneesColisAffichees?
+    @State private var coordonneeCibleInterpolation: CoordonneesColisAffichees?
+    @State private var progressionDepartInterpolation: Double = 0
+    @State private var progressionCibleInterpolation: Double = 0
+    @State private var debutInterpolationCoordonnee = Date()
+    @State private var debutInterpolationProgression = Date()
     @State private var locationManager = KargoLocationManager.shared
     @Namespace private var carteScope
     @Namespace private var selectionCarteScope
@@ -88,9 +95,34 @@ struct CarteColisView: View {
         }.joined(separator: "|")
     }
 
+    private var selectedColisID: UUID? { selectionCarteId ?? selectionId ?? geolocalises.first?.id }
+
     private var colisSelectionne: Colis? {
-        guard let selectionId else { return geolocalises.first }
-        return geolocalises.first { $0.id == selectionId }
+        guard let id = selectedColisID else { return geolocalises.first }
+        return geolocalises.first { $0.id == id }
+    }
+
+    private func fractionInterpolation(aLaDate date: Date, depuis debut: Date) -> Double {
+        min(max(date.timeIntervalSince(debut) / (reduceMotion ? 0.01 : 1.8), 0), 1)
+    }
+
+    private func coordonneeAffichee(for colis: Colis, aLaDate date: Date) -> CLLocationCoordinate2D? {
+        guard colis.id == selectedColisID,
+              let depart = coordonneeDepartInterpolation,
+              let cible = coordonneeCibleInterpolation else { return coordonneeCarte(for: colis) }
+        if reduceMotion { return cible.coordonnee }
+        return depart.interpoler(
+            vers: cible,
+            fraction: fractionInterpolation(aLaDate: date, depuis: debutInterpolationCoordonnee)
+        ).coordonnee
+    }
+
+    private func progressionAffichee(for colis: Colis, aLaDate date: Date) -> Double {
+        let brute = colis.progression.isFinite ? min(max(colis.progression, 0), 1) : 0
+        guard colis.id == selectedColisID else { return brute }
+        if reduceMotion { return progressionCibleInterpolation }
+        let t = fractionInterpolation(aLaDate: date, depuis: debutInterpolationProgression)
+        return progressionDepartInterpolation + (progressionCibleInterpolation - progressionDepartInterpolation) * t
     }
 
     private var indexSelectionne: Int {
@@ -101,10 +133,12 @@ struct CarteColisView: View {
     var body: some View {
         let clusters = clustersParColis
         NavigationStack {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || estCaptureCarteCI)) { horloge in
             Map(position: $position, scope: carteScope) {
                 ForEach(geolocalises) { c in
                     let route = c.itineraire
                     let isSelected = selectionCarteId == nil || selectionCarteId == c.id
+                    let coordonneeAffichee = coordonneeAffichee(for: c, aLaDate: horloge.date)
                     let gpsLivreurFiable: CLLocationCoordinate2D? = {
                         guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
                               let coord = suivi.coordonnee,
@@ -134,7 +168,7 @@ struct CarteColisView: View {
                     }
 
                     let cluster = clusters[c.id] ?? [c]
-                    if let coord = coordonneeCarte(for: c), cluster.first?.id == c.id {
+                    if let coord = coordonneeAffichee, cluster.first?.id == c.id {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             Button {
@@ -216,16 +250,13 @@ struct CarteColisView: View {
                     }
                 }
             }
-            // Les mises à jour GPS actualisent annotations et tracés sans animer toute la Map.
             .onMapCameraChange(frequency: .onEnd) { contexte in
                 spanCarte = contexte.region.span.longitudeDelta
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-            // Les nouvelles positions GPS se déplacent progressivement au lieu de sauter au refresh.
-            .animation(reduceMotion ? .linear(duration: 0.01) : .linear(duration: 1.8), value: signaturePositionsCarte)
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                panneauBas
+                panneauBas(date: horloge.date)
                     .padding(.bottom, 10)
             }
             // La carte MapKit reste bord à bord comme le fond de l'accueil.
@@ -295,6 +326,36 @@ struct CarteColisView: View {
                     ajusterTout()
                 }
             }
+            }
+            .task(id: selectedColisID) {
+                guard let id = selectedColisID,
+                      let colis = geolocalises.first(where: { $0.id == id }) else { return }
+                let coordonnee = coordonneeCarte(for: colis).map(CoordonneesColisAffichees.init)
+                coordonneeDepartInterpolation = coordonnee
+                coordonneeCibleInterpolation = coordonnee
+                let progression = colis.progression.isFinite ? min(max(colis.progression, 0), 1) : 0
+                progressionDepartInterpolation = progression
+                progressionCibleInterpolation = progression
+                let maintenant = Date()
+                debutInterpolationCoordonnee = maintenant
+                debutInterpolationProgression = maintenant
+            }
+            .onChange(of: signaturePositionsCarte) { _, _ in
+                guard let colis = colisSelectionne, let cible = coordonneeCarte(for: colis) else { return }
+                let maintenant = Date()
+                let depart = coordonneeAffichee(for: colis, aLaDate: maintenant)
+                    .map(CoordonneesColisAffichees.init) ?? CoordonneesColisAffichees(cible)
+                coordonneeDepartInterpolation = depart
+                coordonneeCibleInterpolation = CoordonneesColisAffichees(cible)
+                debutInterpolationCoordonnee = maintenant
+            }
+            .onChange(of: colisSelectionne?.progression) { _, nouvelleProgression in
+                guard let colis = colisSelectionne, let nouvelleProgression else { return }
+                let maintenant = Date()
+                progressionDepartInterpolation = progressionAffichee(for: colis, aLaDate: maintenant)
+                progressionCibleInterpolation = nouvelleProgression.isFinite ? min(max(nouvelleProgression, 0), 1) : 0
+                debutInterpolationProgression = maintenant
+            }
         }
     }
 
@@ -322,7 +383,7 @@ struct CarteColisView: View {
     // MARK: - Panneau bas & Carrousel flottant
 
     @ViewBuilder
-    private var panneauBas: some View {
+    private func panneauBas(date: Date) -> some View {
         if geolocalises.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "map")
@@ -378,7 +439,7 @@ struct CarteColisView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
-                            carteCarrousel(c)
+                            carteCarrousel(c, date: date)
                                 .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                     content
                                         .scaleEffect(phase.isIdentity ? 1 : 0.975)
@@ -495,7 +556,7 @@ struct CarteColisView: View {
     }
 
     @ViewBuilder
-    private func carteCarrousel(_ c: Colis) -> some View {
+    private func carteCarrousel(_ c: Colis, date: Date) -> some View {
         let estActif = selectionId == c.id
         let estRelaisPrecis = c.coordonneePointRelais != nil
         let couleurTransporteur = KargoPalette.couleurTransporteur(c.transporteurId, fallback: c.statutEffectif.couleur)
@@ -549,7 +610,7 @@ struct CarteColisView: View {
             }
 
             if !estPaysageCompact {
-                KargoMiniRail(progression: c.progression, couleur: c.statutEffectif.couleur)
+                KargoMiniRail(progression: progressionAffichee(for: c, aLaDate: date), couleur: c.statutEffectif.couleur)
 
                 HStack(spacing: 8) {
                     Text(c.lieuExactAffiche)

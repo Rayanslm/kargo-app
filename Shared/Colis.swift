@@ -287,6 +287,26 @@ struct SuiviLivreur: Codable, Hashable {
     }
 }
 
+/// Coordonnée de présentation interpolée, indépendante du GPS brut persisté.
+struct CoordonneesColisAffichees: Equatable {
+    let latitude: Double
+    let longitude: Double
+    init(_ coordonnee: CLLocationCoordinate2D) {
+        latitude = coordonnee.latitude
+        longitude = coordonnee.longitude
+    }
+    var coordonnee: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+    func interpoler(vers cible: CoordonneesColisAffichees, fraction: Double) -> CoordonneesColisAffichees {
+        let t = fraction.isFinite ? min(max(fraction, 0), 1) : 1
+        return CoordonneesColisAffichees(CLLocationCoordinate2D(
+            latitude: latitude + (cible.latitude - latitude) * t,
+            longitude: longitude + (cible.longitude - longitude) * t
+        ))
+    }
+}
+
 struct Colis: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var numeroSuivi: String

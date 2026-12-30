@@ -47,12 +47,17 @@ private enum KargoWatchPickupFormatter {
         return raw
     }
 
-    static func short(_ raw: String) -> String {
+    static func short(_ raw: String, status: String? = nil) -> String? {
         let value = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
-        if value.contains("locker") || value.contains("consigne") { return "Locker" }
-        if value.contains("relais") || value.contains("pickup") { return "Point relais" }
-        if value.contains("domicile") || value.contains("home") { return "Domicile" }
-        return raw
+        let statut = (status ?? "").folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        let modeCourt: String
+        if value.contains("locker") || value.contains("consigne") { modeCourt = "Locker" }
+        else if value.contains("relais") || value.contains("pickup") { modeCourt = "Point relais" }
+        else if value.contains("domicile") || value.contains("home") { modeCourt = "Domicile" }
+        else { modeCourt = raw }
+        if (statut.contains("retirer") || statut.contains("disponible"))
+            && (modeCourt == "Locker" || modeCourt == "Point relais") { return nil }
+        return modeCourt.isEmpty ? nil : modeCourt
     }
 }
 
@@ -62,7 +67,10 @@ private enum KargoWatchPalette {
     }
 
     static func status(_ status: String, scheme: ColorScheme) -> Color {
-        status.lowercased() == "exception" ? .red : accent(scheme)
+        let value = status.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).lowercased()
+        if value.contains("exception") || value.contains("incident") { return .red }
+        if value.contains("delivered") || value.contains("livre") || value.contains("retire") { return .green }
+        return accent(scheme)
     }
 }
 
@@ -203,8 +211,9 @@ private struct KargoWatchParcelCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                 Spacer(minLength: 2)
-                if let mode = parcel.pickupMode, !mode.isEmpty {
-                    Text(KargoWatchPickupFormatter.short(mode))
+                if let mode = parcel.pickupMode,
+                   let modeCourt = KargoWatchPickupFormatter.short(mode, status: parcel.statusLabel) {
+                    Text(modeCourt)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

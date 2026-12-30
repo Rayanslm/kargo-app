@@ -390,7 +390,9 @@ struct ColisListView: View {
                     .foregroundStyle(KargoPalette.encre)
                     .tracking(-0.75)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.76)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(0)
                     .accessibilityIdentifier("home-header-title")
                 if sizeClass == .regular {
@@ -1769,10 +1771,7 @@ private struct KargoHeroMapPage: View {
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                 .environment(\.colorScheme, .dark)
-                // Même extension bord à bord que le fond d'accueil, y compris sous les safe areas.
-                // La carte reste strictement dans la géométrie du Hero : l'extension safe-area
-                // ici la faisait déborder puis se faire rogner lors du pull-to-refresh.
-                .clipped()
+                .ignoresSafeArea()
                 .allowsHitTesting(false)
 
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
@@ -1982,12 +1981,6 @@ private struct KargoHeroMapPage: View {
                         .tracking(0.8)
                         .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
-                    if total > 1 {
-                        Text("\(index + 1)/\(total)")
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                            .accessibilityIdentifier("hero-card-counter")
-                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
@@ -2089,11 +2082,17 @@ private struct KargoHeroMapPage: View {
             .frame(maxWidth: .infinity)
             .background(alignment: .bottom) {
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.22), Color.black.opacity(0.46), .clear],
+                    stops: [
+                        .init(color: .clear, location: 0.00),
+                        .init(color: Color.black.opacity(0.24), location: 0.28),
+                        .init(color: Color.black.opacity(0.56), location: 0.54),
+                        .init(color: KargoPalette.fond.opacity(0.94), location: 0.86),
+                        .init(color: KargoPalette.fond, location: 1.00)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 236)
+                .frame(height: 292)
                 .allowsHitTesting(false)
             }
         }

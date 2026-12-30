@@ -99,7 +99,8 @@ struct KargoLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 26, height: 26)
+                        .fixedSize()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -117,22 +118,12 @@ struct KargoLiveActivity: Widget {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        HStack(alignment: .center, spacing: 8) {
-                            Text(s.statutLibelle)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.96))
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
-                            Text(badge)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(neutre ? Color.white : Color.black)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(fondBadge, in: .capsule)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                        }
+                        Text(s.statutLibelle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.96))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
                         if modeCourt != nil || !lieuCourt.isEmpty {
                             HStack(alignment: .top, spacing: 5) {
@@ -179,10 +170,16 @@ struct KargoLiveActivity: Widget {
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
+                    .frame(width: 28, height: 28)
+                    .fixedSize()
             } compactTrailing: {
                 KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
+                    .frame(maxWidth: 72)
+                    .fixedSize(horizontal: true, vertical: false)
             } minimal: {
-                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true)
+                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
+                    .frame(width: 20, height: 20)
+                    .fixedSize()
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
             .keylineTint(Self.keyline(pour: s))
@@ -245,6 +242,7 @@ private struct KargoLockScreenLiveView: View {
                         .font(.caption.weight(.bold).monospacedDigit())
                         .tracking(0.9)
                         .foregroundStyle(.white)
+                        .frame(maxWidth: 108, alignment: .trailing)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
@@ -290,6 +288,7 @@ private struct KargoLockScreenLiveView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+                .allowsHitTesting(false)
 
                 // 3. Superposition sobre : badge haut droit + bandeau bas
                 VStack(alignment: .leading, spacing: 0) {
@@ -311,29 +310,7 @@ private struct KargoLockScreenLiveView: View {
                         .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 5) {
-                            if pin != nil {
-                                Image(systemName: "lock.open.fill")
-                                    .font(.system(size: 9, weight: .bold))
-                            } else {
-                                Image(systemName: "clock")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            Text(badge)
-                                .font(.system(size: 10, weight: .bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                                .truncationMode(.tail)
-                        }
-                        .foregroundStyle(estNeutre ? Color.white : Color.black)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(fondBadge, in: .capsule)
-                        .overlay(Capsule().strokeBorder(.white.opacity(estNeutre ? 0.20 : 0.0), lineWidth: 0.5))
-                        .frame(maxWidth: 116, alignment: .trailing)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
 
                     Spacer(minLength: 8)
@@ -520,6 +497,32 @@ private struct KargoCarrierMark: View {
     let id: String?
     let nom: String
     var compact: Bool = false
+    var taille: CGFloat = 26
+    private var assetName: String? {
+        let key = (id ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
+        switch key {
+        case "colissimo": return "KargoCarrierColissimo"
+        case "laposte", "pickup": return "KargoCarrierLaPoste"
+        case "chronopost", "shop2shop": return "KargoCarrierChronopost"
+        case "mondialrelay": return "KargoCarrierMondialRelay"
+        case "relaiscolis": return "KargoCarrierRelaisColis"
+        case "dpd": return "KargoCarrierDPD"
+        case "gls": return "KargoCarrierGLS"
+        case "ups": return "KargoCarrierUPS"
+        case "fedex": return "KargoCarrierFedEx"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHL"
+        case "inpost": return "KargoCarrierInPost"
+        case "amazon", "swiship": return "KargoCarrierAmazon"
+        case "vintedgo": return "KargoCarrierVintedGo"
+        case "cainiao": return "KargoCarrierCainiao"
+        case "colisprive": return "KargoCarrierColisPrive"
+        case "postnl": return "KargoCarrierPostNL"
+        case "bpost": return "KargoCarrierBPost"
+        case "royalmail": return "KargoCarrierRoyalMail"
+        case "usps": return "KargoCarrierUSPS"
+        default: return nil
+        }
+    }
     private var marque: String {
         switch (id ?? "").lowercased().filter({ $0.isLetter || $0.isNumber }) {
         case "colissimo": return "colissimo"
@@ -581,14 +584,18 @@ private struct KargoCarrierMark: View {
 
     var body: some View {
         Group {
-            if compact {
+            if let assetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: compact ? taille : 28, height: compact ? taille : 28)
+            } else if compact {
                 Text(initialesCompactes)
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .foregroundStyle(couleurMarque)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .frame(width: 26, height: 26)
-                    .background(.clear)
+                    .frame(width: taille, height: taille)
             } else {
                 Text(marque)
                     .font(.system(size: 10, weight: .heavy, design: .rounded))

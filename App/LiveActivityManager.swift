@@ -20,8 +20,14 @@ final class LiveActivityManager {
         nombreActives >= 0 && nombreActives < limiteActivitesSimultanees
     }
 
+    nonisolated static func peutAjouterLiveActivity(nombreActives: Int, nombreEnCreation: Int) -> Bool {
+        nombreActives >= 0 && nombreEnCreation >= 0
+            && nombreActives + nombreEnCreation < limiteActivitesSimultanees
+    }
+
     /// Cache en mémoire (colisId -> (signatureCoordonnees, fichierLockScreen, fichierDynamicIsland, version)) pour éviter les rendus MapKit redondants.
     private var cacheCartes: [String: (signature: String, lockScreen: String, dynamicIsland: String?, version: Int)] = [:]
+    private var creationsEnCours = Set<String>()
 
     /// Jeton de génération monotone (global + par colis) pour empêcher toute opération asynchrone périmée
     /// (rendu MapKit, sleep, update) de recréer ou réécrire une Live Activity après un désépinglage / archivage.
@@ -130,6 +136,20 @@ final class LiveActivityManager {
 
         let colisId = colis.id.uuidString
         let jeton = demarrerOperation(colisId: colisId)
+        let dejaActive = activitesVivantes.contains { $0.attributes.colisId == colisId }
+        if !dejaActive {
+            guard !creationsEnCours.contains(colisId) else {
+                return "Création de la Live Activity déjà en cours pour ce colis."
+            }
+            guard Self.peutAjouterLiveActivity(nombreActives: activitesVivantes.count, nombreEnCreation: creationsEnCours.count) else {
+                let msg = "Trois Live Activities sont déjà actives ou en cours de création. Retire-en une avant d’en épingler une autre."
+                dernierDiagnostic = msg
+                if !automatique { KargoHaptics.error() }
+                return msg
+            }
+            creationsEnCours.insert(colisId)
+        }
+        defer { creationsEnCours.remove(colisId) }
 
         // Génère ou réutilise les captures MapKit (Lock Screen 390x140 + Dynamic Island 390x90) dans l'App Group.
         let cartes = await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: true)

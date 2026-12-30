@@ -391,6 +391,32 @@ struct KargoCarrierMonogram: View {
         couleurAccent ?? KargoPalette.couleurTransporteur(transporteur.id)
     }
 
+    private var assetName: String? {
+        let id = transporteur.id.lowercased().filter { $0.isLetter || $0.isNumber }
+        switch id {
+        case "chronopost", "shop2shop": return "KargoCarrierChronopost"
+        case "colissimo": return "KargoCarrierColissimo"
+        case "laposte", "pickup": return "KargoCarrierLaPoste"
+        case "mondialrelay": return "KargoCarrierMondialRelay"
+        case "relaiscolis": return "KargoCarrierRelaisColis"
+        case "dpd": return "KargoCarrierDPD"
+        case "gls": return "KargoCarrierGLS"
+        case "ups": return "KargoCarrierUPS"
+        case "fedex": return "KargoCarrierFedEx"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHL"
+        case "inpost": return "KargoCarrierInPost"
+        case "amazon", "swiship": return "KargoCarrierAmazon"
+        case "vintedgo": return "KargoCarrierVintedGo"
+        case "cainiao": return "KargoCarrierCainiao"
+        case "colisprive": return "KargoCarrierColisPrive"
+        case "postnl": return "KargoCarrierPostNL"
+        case "bpost": return "KargoCarrierBPost"
+        case "royalmail": return "KargoCarrierRoyalMail"
+        case "usps": return "KargoCarrierUSPS"
+        default: return nil
+        }
+    }
+
     private var initiales: String {
         switch transporteur.id.lowercased().filter({ $0.isLetter || $0.isNumber }) {
         case "chronopost": return "CP"
@@ -426,13 +452,20 @@ struct KargoCarrierMonogram: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             // Monogramme typographique sans tuile/capsule générique : teinte dédiée au transporteur.
-            Text(initiales)
-                .font(.system(size: taille * 0.31, weight: .black, design: .rounded))
-                .tracking(-0.7)
-                .foregroundStyle(couleur)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .frame(width: taille, height: taille)
+            if let assetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: taille, height: taille)
+            } else {
+                Text(initiales)
+                    .font(.system(size: taille * 0.31, weight: .black, design: .rounded))
+                    .tracking(-0.7)
+                    .foregroundStyle(couleur)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(width: taille, height: taille)
+            }
 
             if estLive {
                 Circle()
