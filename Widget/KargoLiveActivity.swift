@@ -371,23 +371,31 @@ private struct KargoLockScreenLiveView: View {
                                         .lineLimit(1)
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .layoutPriority(1)
 
-                            Spacer(minLength: 6)
+                            Spacer(minLength: 4)
 
                             Text(state.etaTexte.isEmpty ? "En transit" : state.etaTexte)
                                 .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.92)).lineLimit(1).minimumScaleFactor(0.75)
+                                .foregroundStyle(.white.opacity(0.92))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: 76, alignment: .trailing)
                         }
 
                         ligneCodeRetrait
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hauteurCarte)
+            .clipped()
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else {
             // Repli architectural sobre si aucune coordonnée GPS n'est encore connue
             VStack(alignment: .leading, spacing: 10) {
@@ -398,6 +406,7 @@ private struct KargoLockScreenLiveView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.72)
                         Text("\(state.transporteurNom) · \(state.statutLibelle)")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
