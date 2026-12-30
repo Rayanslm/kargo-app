@@ -311,6 +311,19 @@ struct KargoCarrierMonogram: View {
         couleurAccent ?? KargoPalette.couleurTransporteur(transporteur.id)
     }
 
+    private var logoAssetName: String? {
+        switch transporteur.id.lowercased() {
+        case "colissimo": return "CarrierLogo-colissimo"
+        case "chronopost": return "CarrierLogo-chronopost"
+        case "mondialrelay": return "CarrierLogo-mondialrelay"
+        case "dpd": return "CarrierLogo-dpd"
+        case "dhl_express", "dhl_paket", "dhl_ecommerce": return "CarrierLogo-dhl"
+        case "fedex": return "CarrierLogo-fedex"
+        case "ups": return "CarrierLogo-ups"
+        default: return nil
+        }
+    }
+
     private var initiales: String {
         switch transporteur.id.lowercased() {
         case "chronopost": return "CP"
@@ -345,14 +358,21 @@ struct KargoCarrierMonogram: View {
         ZStack(alignment: .bottomTrailing) {
             ZStack {
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .fill(KargoPalette.surfaceSubtile)
+                    .fill(logoAssetName == nil ? KargoPalette.surfaceSubtile : Color.white)
                 RoundedRectangle(cornerRadius: taille * 0.28, style: .continuous)
-                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
+                    .strokeBorder(logoAssetName == nil ? KargoPalette.bordureSubtile : Color.clear, lineWidth: 0.75)
 
-                Text(initiales)
-                    .font(.system(size: taille * 0.36, weight: .bold, design: .rounded))
-                    .foregroundStyle(KargoPalette.encre)
-                    .tracking(-0.3)
+                if let logoAssetName {
+                    Image(logoAssetName)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(taille * 0.10)
+                } else {
+                    Text(initiales)
+                        .font(.system(size: taille * 0.36, weight: .bold, design: .rounded))
+                        .foregroundStyle(KargoPalette.encre)
+                        .tracking(-0.3)
+                }
             }
             .frame(width: taille, height: taille)
 
