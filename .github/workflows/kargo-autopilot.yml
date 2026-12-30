@@ -1,6 +1,10 @@
 name: Kargo Autopilot — QA visuelle nocturne
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/kargo-autopilot.yml"
   schedule:
     - cron: "0 0,2,4 * * *"
   workflow_dispatch:
