@@ -199,8 +199,6 @@ enum LiveActivityMapRenderer {
                     let p = snapshot.point(for: coord)
                     let r: CGFloat = (idx == 0) ? (compact ? 3.4 : 4.0) : (compact ? 2.6 : 3.0)
                     let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
-                    cg.setFillColor(UIColor.white.withAlphaComponent(0.92).cgColor)
-                    cg.fillEllipse(in: rect.insetBy(dx: -1.3, dy: -1.3))
                     cg.setFillColor(palette.pinFond.cgColor)
                     cg.fillEllipse(in: rect)
                 }
@@ -264,15 +262,12 @@ enum LiveActivityMapRenderer {
             )
         }
 
-        // Disque + anneau blanc
+        // Pastille pleine, sans liseré contrasté autour du colis.
         cg.saveGState()
         cg.setShadow(offset: CGSize(width: 0, height: 2), blur: 6, color: UIColor.black.withAlphaComponent(0.45).cgColor)
         let outer = CGRect(x: centre.x - rayon, y: centre.y - rayon, width: rayon * 2, height: rayon * 2)
-        cg.setFillColor(UIColor.white.cgColor)
-        cg.fillEllipse(in: outer)
-        let inner = outer.insetBy(dx: 2.0, dy: 2.0)
         cg.setFillColor(couleurFond.cgColor)
-        cg.fillEllipse(in: inner)
+        cg.fillEllipse(in: outer)
         cg.restoreGState()
 
         // Icône SF Symbol centrée
