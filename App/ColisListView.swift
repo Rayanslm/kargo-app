@@ -624,7 +624,11 @@ struct ColisListView: View {
                     .frame(width: viewport.size.width, height: hauteurHero)
                     .clipped()
                 }
+                // Le viewport du hero reste une fenêtre fixe : aucun CTA ni compteur
+                // ne peut dépasser latéralement ou se détacher du carrousel au scroll.
+                .frame(maxWidth: .infinity)
                 .frame(height: hauteurHero)
+                .clipped()
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
