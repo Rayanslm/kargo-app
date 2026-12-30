@@ -455,22 +455,23 @@ struct CarteColisView: View {
             .first(where: { $0.coordonnee != nil })?.coordonnee
         guard let centre = gpsRecent ?? c.coordonneeActuelle ?? dernierPointConfirme ?? c.coordonneePointRelais else { return }
 
-        // Une destination éloignée ne doit jamais provoquer un dézoom à l'échelle nationale.
-        var points = [centre]
+        // Le carrousel ne modifie que le centre : le niveau de zoom/padding reste constant
+        // entre 1/3, 2/3 et 3/3. Le geste de zoom de l'utilisateur reste respecté.
+        var centreCarte = centre
         if let relais = c.coordonneePointRelais {
             let distance = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
                 .distance(from: CLLocation(latitude: relais.latitude, longitude: relais.longitude))
-            if distance <= 35_000 { points.append(relais) }
+            if distance <= 35_000 {
+                centreCarte = CLLocationCoordinate2D(
+                    latitude: (centre.latitude + relais.latitude) / 2,
+                    longitude: (centre.longitude + relais.longitude) / 2
+                )
+            }
         }
-        let lats = points.map(\.latitude)
-        let lons = points.map(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(),
-              let minLon = lons.min(), let maxLon = lons.max() else { return }
-        let latDelta = min(max((maxLat - minLat) * 2.2, 0.12), 0.55)
-        let lonDelta = min(max((maxLon - minLon) * 2.2, 0.12), 0.55)
+        let delta = min(max(spanCarte.isFinite ? spanCarte : 0.55, 0.12), 0.55)
         let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+            center: centreCarte,
+            span: MKCoordinateSpan(latitudeDelta: delta, longitudeDelta: delta)
         )
         withAnimation(KargoAnim.camera(reduceMotion)) {
             position = .region(region)
