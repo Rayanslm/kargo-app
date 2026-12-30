@@ -385,7 +385,7 @@ struct ColisListView: View {
 
     private var barreSuperieureFlottante: some View {
         let progression = rechercheActive ? 0 : progressionDefilementHero
-        HStack(alignment: .center, spacing: sizeClass == .compact ? 6 : 10) {
+        return HStack(alignment: .center, spacing: sizeClass == .compact ? 6 : 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Accueil")
                     .font(.system(size: sizeClass == .compact ? 27 : 31, weight: .bold, design: .default))
