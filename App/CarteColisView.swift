@@ -226,7 +226,8 @@ struct CarteColisView: View {
                 panneauBas
                     .padding(.bottom, 10)
             }
-            .ignoresSafeArea(edges: .top)
+            // La carte MapKit reste bord à bord comme le fond de l'accueil.
+            .ignoresSafeArea(edges: [.top, .horizontal])
             .overlay(alignment: .topLeading) {
                 if !geolocalises.isEmpty {
                     hudSuperieurGauche
