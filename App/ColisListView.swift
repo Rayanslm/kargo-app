@@ -1916,7 +1916,7 @@ private struct KargoHeroMapPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     let geom = geometrieActive
-                    TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animerParcours)) { context in
+                    TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
                         let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                         let etat = animerParcours
                             ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 10.8)
@@ -2153,7 +2153,8 @@ private struct KargoHeroMapPage: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)
-        .clipped()
+        // Ne pas clipper toute la page : SwiftUI rognait la carte pendant
+        // les scroll transitions et coupait les bords du MapKit.
     }
 }
 
