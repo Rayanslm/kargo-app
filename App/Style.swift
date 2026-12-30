@@ -367,6 +367,8 @@ struct KargoCarrierMonogram: View {
         case "laposte": return "LP"
         case "mondialrelay": return "MR"
         case "cainiao": return "CN"
+        case "inpost": return "IN"
+        case "vintedgo", "vinted_go": return "VG"
         case "dhl", "dhlexpress": return "DH"
         case "ups": return "UP"
         case "fedex": return "FX"
