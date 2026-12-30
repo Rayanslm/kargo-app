@@ -1,11 +1,13 @@
-name: Publish Kargo 3.0.235 to SideStore
+name: Publish Kargo IPA to SideStore
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - "Compiler Kargo 2.1 (IPA SideStore)"
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - .github/workflows/publish-kargo-3.yml
 
 permissions:
   contents: write
@@ -13,42 +15,43 @@ permissions:
 
 jobs:
   publish:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Download validated IPA from build #231
+      - name: Télécharger les artefacts du build validé
         uses: actions/download-artifact@v4
         with:
           name: Kargo-ipa
           path: dist
-          repository: Rayanslm/kargo-app
-          run-id: 52207506698
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Remove the Watch app and verify
+      - name: Vérifier IPA et manifeste du même build
         run: |
           set -euo pipefail
-          mkdir extracted
-          unzip -q dist/Kargo.ipa -d extracted
-          test -d extracted/Payload/Kargo.app/Watch
-          rm -rf extracted/Payload/Kargo.app/Watch
-          rm dist/Kargo.ipa
-          (cd extracted && zip -qry ../dist/Kargo.ipa Payload)
+          test -s dist/Kargo.ipa
+          test -s dist/source.json
           unzip -tq dist/Kargo.ipa
           python3 - <<'PY'
-          import json, os, plistlib
-          info = plistlib.load(open("extracted/Payload/Kargo.app/Info.plist", "rb"))
-          assert info["CFBundleShortVersionString"] == "3.0.235"
-          assert info["CFBundleVersion"] == "235"
-          assert info["CFBundleIdentifier"] == "com.rayanslm.kargo"
-          s = json.load(open("dist/source.json", encoding="utf-8"))
-          v = s["apps"][0]["versions"][0]
-          assert v["version"] == "3.0.235"
-          v["size"] = os.path.getsize("dist/Kargo.ipa")
-          v["localizedDescription"] = "Kargo 3.0 sans app Apple Watch (incompatible avec l'installation SideStore)."
-          json.dump(s, open("dist/source.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          import json, os, plistlib, zipfile
+
+          with zipfile.ZipFile("dist/Kargo.ipa") as ipa:
+              names = set(ipa.namelist())
+              app_info = plistlib.loads(ipa.read("Payload/Kargo.app/Info.plist"))
+              assert "Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget" in names
+
+          source = json.load(open("dist/source.json", encoding="utf-8"))
+          version = source["apps"][0]["versions"][0]
+          assert app_info["CFBundleIdentifier"] == "com.rayanslm.kargo"
+          assert version["version"] == app_info["CFBundleShortVersionString"]
+          assert str(version["buildVersion"]) == str(app_info["CFBundleVersion"])
+          assert version["size"] == os.path.getsize("dist/Kargo.ipa")
+          print(f"IPA SideStore validée : Kargo {version['version']} (build {version['buildVersion']})")
+          print("Le fichier IPA n'est ni recompilé, ni repaqueté avant publication.")
           PY
 
-      - name: Publish IPA and SideStore manifest
+      - name: Publier les deux artefacts du build validé
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
