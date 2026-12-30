@@ -1781,7 +1781,7 @@ private struct KargoHeroMapPage: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
                     let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                     let etat = animerParcours
-                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 10.8)
+                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 18.0)
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
                     let t = animerParcours ? etat.progression : 1.0
                     let fondu = animerParcours ? etat.opaciteGlobale : 1.0
