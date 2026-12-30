@@ -230,6 +230,25 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(snapshotAvecPin.meilleurItemPourItineraire?.relaisAdresse, "12 rue du Relais, Longwy")
     }
 
+    func testInterpolationCoordonneesAfficheesEstContinueEtBorneLaFraction() {
+        let depart = CoordonneesColisAffichees(CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0))
+        let cible = CoordonneesColisAffichees(CLLocationCoordinate2D(latitude: 50.0, longitude: 7.0))
+
+        let milieu = depart.interpoler(vers: cible, fraction: 0.5)
+        XCTAssertEqual(milieu.latitude, 49.5, accuracy: 0.0001)
+        XCTAssertEqual(milieu.longitude, 6.0, accuracy: 0.0001)
+        XCTAssertEqual(depart.interpoler(vers: cible, fraction: -1).latitude, depart.latitude, accuracy: 0.0001)
+        XCTAssertEqual(depart.interpoler(vers: cible, fraction: 2).longitude, cible.longitude, accuracy: 0.0001)
+    }
+
+    func testLimiteLiveActivitiesAutoriseTroisEtRefuseLaQuatrieme() {
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 2))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 3))
+        XCTAssertTrue(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 2, nombreEnCreation: 0))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: 2, nombreEnCreation: 1))
+        XCTAssertFalse(LiveActivityManager.peutAjouterLiveActivity(nombreActives: -1))
+    }
+
     // MARK: - 3. Géocodeur local & suivi livreur honnête
 
     func testGeocodeurLocalHubsFrancaisEtInternationaux() {

@@ -139,7 +139,7 @@ struct CarteColisView: View {
     }
 
     private func progressionAffichee(for colis: Colis, aLaDate date: Date) -> Double {
-        let brute = colis.progression.isFinite ? min(max(colis.progression, 0), 1) : 0
+        let brute = colis.progressionNormalisee
         guard colis.id == selectedColisID else { return brute }
         if reduceMotion { return progressionCibleInterpolation }
         let t = fractionInterpolation(aLaDate: date, depuis: debutInterpolationProgression)
@@ -250,7 +250,7 @@ struct CarteColisView: View {
             .onMapCameraChange(frequency: .onEnd) { contexte in
                 spanCarte = contexte.region.span.longitudeDelta
             }
-            .mapCameraKeyframeAnimator(trigger: signaturePositionSelectionnee) { camera in
+            .mapCameraKeyframeAnimator(trigger: selectedColisID?.uuidString ?? "aucun-colis") { camera in
                 let colis = colisSelectionne
                 let cible = colis.flatMap { coordonneeCarte(for: $0) } ?? camera.centerCoordinate
                 let region = colis.map { regionSuivi(for: $0, centre: cible) }
@@ -356,7 +356,7 @@ struct CarteColisView: View {
                 let coordonnee = coordonneeCarte(for: colis).map(CoordonneesColisAffichees.init)
                 coordonneeDepartInterpolation = coordonnee
                 coordonneeCibleInterpolation = coordonnee
-                let progression = colis.progression.isFinite ? min(max(colis.progression, 0), 1) : 0
+                let progression = colis.progressionNormalisee
                 progressionDepartInterpolation = progression
                 progressionCibleInterpolation = progression
                 let maintenant = Date()

@@ -151,16 +151,21 @@ final class KargoUITests: XCTestCase {
         capture("12-reglages-sombre")
     }
 
-    /// Vérifie que l'en-tête reste visible pendant le défilement et que les interrupteurs restent accessibles.
-    func testEnteteAccueilEtInterrupteursLisibles() throws {
+    /// Vérifie que le bandeau se rétracte au scroll, revient en haut et laisse les réglages accessibles.
+    func testEnteteAccueilSeMasqueAuDefilementEtInterrupteursLisibles() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "dark"])
 
         let titreAccueil = app.staticTexts["home-header-title"]
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8))
         app.swipeUp()
-        XCTAssertTrue(titreAccueil.exists, "L'en-tête d'accueil doit rester visible après défilement.")
-        XCTAssertTrue(titreAccueil.isHittable, "L'en-tête d'accueil doit rester visible et interactif après défilement.")
-        capture("13-entete-accueil-defilement-sombre")
+        app.swipeUp()
+        XCTAssertFalse(titreAccueil.exists, "Le bandeau Accueil doit disparaître de l'accessibilité après le défilement.")
+        capture("13-entete-accueil-masque-defilement-sombre")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8), "Le bandeau doit réapparaître en revenant en haut.")
+        XCTAssertTrue(titreAccueil.isHittable, "Le bandeau doit redevenir interactif en haut de l'accueil.")
 
         // Réafficher la barre d'onglets avant de changer de section.
         for _ in 0..<3 {

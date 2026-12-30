@@ -315,6 +315,10 @@ struct Colis: Identifiable, Codable, Hashable {
     var transporteurId: String
     var statut: StatutColis
     var progression: Double
+    var progressionNormalisee: Double {
+        guard progression.isFinite else { return 0 }
+        return min(max(progression, 0), 1)
+    }
     var etaTexte: String?
     var lieuActuel: String
     var latitude: Double?

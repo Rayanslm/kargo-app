@@ -212,7 +212,7 @@ struct ReglagesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Moteur local, clés API & sauvegarde")
                                     .font(.body.weight(.medium))
-                                Text("Trousseau iOS, iCloud, export JSON v2, serveur hérité")
+                                Text("Services et sauvegardes avancés")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -408,7 +408,7 @@ struct ReglagesAvancesView: View {
 
                 if let exportURL {
                     ShareLink(item: exportURL) {
-                        Label("Exporter colis & preuves (JSON v2)", systemImage: "square.and.arrow.up")
+                        Label("Exporter colis et preuves", systemImage: "square.and.arrow.up")
                     }
                 }
 
@@ -467,7 +467,7 @@ struct ReglagesAvancesView: View {
                     Button(role: .destructive) {
                         store.supprimerDemos()
                     } label: {
-                        Label("Supprimer les colis de démo", systemImage: "trash")
+                        Label("Quitter le mode démonstration", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 }
             }

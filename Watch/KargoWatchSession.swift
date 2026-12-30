@@ -194,6 +194,7 @@ private struct KargoWatchParcelCard: View {
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.62)
                 }
                 .layoutPriority(1)
 
@@ -209,7 +210,7 @@ private struct KargoWatchParcelCard: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                    .minimumScaleFactor(0.78)0.62)
                 Spacer(minLength: 2)
                 if let mode = parcel.pickupMode,
                    let modeCourt = KargoWatchPickupFormatter.short(mode, status: parcel.statusLabel) {
@@ -245,6 +246,7 @@ private struct KargoWatchParcelCard: View {
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.62)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

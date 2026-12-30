@@ -31,6 +31,8 @@ jobs:
           run = json.load(open("run.json"))
           if run.get("head_branch") != "feat/kargo-3.2":
               raise SystemExit("Publication refusée : le run ne vient pas de feat/kargo-3.2.")
+          if run.get("path") != ".github/workflows/build.yml":
+              raise SystemExit("Publication refusée : le run source n'est pas le workflow de build Kargo.")
           if run.get("conclusion") != "success":
               raise SystemExit("Publication refusée : les tests/validations du run ne sont pas tous réussis.")
           print("head_sha=" + run["head_sha"])

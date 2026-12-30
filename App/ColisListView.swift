@@ -37,6 +37,7 @@ struct ColisListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
 
     @State private var tri: TriColis = .intelligent
     @State private var recherche = ""
@@ -383,6 +384,7 @@ struct ColisListView: View {
     // MARK: - Barre supérieure flottante (titre Kargo + actions circulaires sobres)
 
     private var barreSuperieureFlottante: some View {
+        let progression = rechercheActive ? 0 : progressionDefilementHero
         HStack(alignment: .center, spacing: sizeClass == .compact ? 6 : 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Accueil")
@@ -516,8 +518,10 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        // Header et actions restent indépendants du mouvement du carrousel.
-        .animation(.easeInOut(duration: 0.16), value: progressionDefilementHero)
+        .opacity(KargoScrollChrome.opacity(progression))
+        .offset(y: KargoScrollChrome.offset(progression))
+        .allowsHitTesting(KargoScrollChrome.estInteractif(progression))
+        .accessibilityHidden(!KargoScrollChrome.estAccessible(progression))
     }
 
     private var barreRechercheOuverte: some View {
@@ -917,7 +921,7 @@ struct ColisListView: View {
                     KargoHaptics.success()
                     store.afficherBandeau("Code de retrait copié !")
                 } label: {
-                    Label("Copier le code PIN (\(pin))", systemImage: "lock.open.fill")
+                    Label(masquerPinVerrouille ? "Copier le code PIN" : "Copier le code PIN (\(pin))", systemImage: "lock.open.fill")
                 }
             }
             Button {
@@ -1059,7 +1063,7 @@ struct ColisListView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
-                    if let pin = c.codeRetrait, !pin.isEmpty {
+                    if let pin = c.codeRetrait, !pin.isEmpty, !masquerPinVerrouille {
                         HStack(spacing: 3) {
                             Image(systemName: "lock.open.fill")
                             Text(pin)
@@ -1604,6 +1608,9 @@ private struct KargoHeroMapPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var debutCycle: Date = Date()
+    @State private var progressionDepartHero: Double = 0
+    @State private var progressionCibleHero: Double = 0
+    @State private var debutInterpolationProgressionHero: Date = Date()
     @State private var geometrieCachee: GeometrieParcoursHero?
     @State private var positionCarteHero: MapCameraPosition = .automatic
 
@@ -1684,6 +1691,27 @@ private struct KargoHeroMapPage: View {
 
     private var aPositionReelle: Bool {
         colis.coordonneeActuelle != nil || colis.suiviLivreur?.coordonnee != nil
+    }
+
+    private func progressionHeroAffichee(aLaDate date: Date) -> Double {
+        let duree = reduceMotion ? 0.01 : 1.2
+        let t = min(max(date.timeIntervalSince(debutInterpolationProgressionHero) / duree, 0), 1)
+        let courbe = t * t * (3 - 2 * t)
+        return progressionDepartHero + (progressionCibleHero - progressionDepartHero) * courbe
+    }
+
+    private func initialiserProgressionHero() {
+        let valeur = colis.progressionNormalisee
+        progressionDepartHero = valeur
+        progressionCibleHero = valeur
+        debutInterpolationProgressionHero = Date()
+    }
+
+    private func actualiserProgressionHero(_ valeurBrute: Double) {
+        let maintenant = Date()
+        progressionDepartHero = progressionHeroAffichee(aLaDate: maintenant)
+        progressionCibleHero = valeurBrute.isFinite ? min(max(valeurBrute, 0), 1) : 0
+        debutInterpolationProgressionHero = maintenant
     }
 
     private var ligneEyebrow: String {
@@ -1783,7 +1811,7 @@ private struct KargoHeroMapPage: View {
                     let etat = animerParcours
                         ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 18.0)
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
-                    let t = animerParcours ? etat.progression : 1.0
+                    let t = progressionHeroAffichee(aLaDate: context.date)
                     let fondu = animerParcours ? etat.opaciteGlobale : 1.0
                     let pulse = animerParcours
                         ? (courbe.count >= 2 ? etat.pulseArrivee : 0.5 + 0.5 * sin(etat.phaseHaloSeul * 2.0 * .pi))
@@ -1867,6 +1895,7 @@ private struct KargoHeroMapPage: View {
                     let geom = geometrieActive
                     carteLiveHero(geom: geom)
                     .onAppear {
+                        initialiserProgressionHero()
                         if geometrieCachee?.signature != signatureGeometrie {
                             geometrieCachee = construireGeometrie()
                         }
@@ -1886,15 +1915,20 @@ private struct KargoHeroMapPage: View {
                     }
                     .onChange(of: estSelectionnee) { _, selectionnee in
                         if selectionnee {
+                            initialiserProgressionHero()
                             debutCycle = Date()
                             withAnimation(KargoAnim.camera(reduceMotion)) {
                                 positionCarteHero = .region(regionCarteHero)
                             }
                         }
                     }
+                    .onChange(of: colis.progression) { _, nouvelleProgression in
+                        actualiserProgressionHero(nouvelleProgression)
+                    }
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active && estSelectionnee {
                             debutCycle = Date()
+                            actualiserProgressionHero(colis.progression)
                         }
                     }
                 }

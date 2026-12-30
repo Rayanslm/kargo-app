@@ -54,12 +54,6 @@ struct CarrierBadge: View {
         }
     }
 
-    private var initials: String {
-        let words = nom.split(whereSeparator: \.isWhitespace)
-        let value = words.count > 1 ? words.prefix(2).compactMap(\.first).map(String.init).joined() : String(nom.prefix(2))
-        return value.uppercased()
-    }
-
     var body: some View {
         Group {
             if let assetName, UIImage(named: assetName) != nil {
@@ -73,14 +67,6 @@ struct CarrierBadge: View {
                     .scaledToFit()
                     .padding(compact ? 7 : 5)
                     .foregroundStyle(accent)
-                    .overlay(alignment: .bottom) {
-                        if !compact {
-                            Text(initials)
-                                .font(.system(size: 6, weight: .heavy, design: .rounded))
-                                .foregroundStyle(accent)
-                                .offset(y: 5)
-                        }
-                    }
             }
         }
         .frame(width: min(max(taille, 28), 32), height: min(max(taille, 28), 32))

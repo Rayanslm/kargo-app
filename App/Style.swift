@@ -617,6 +617,18 @@ struct StatutBadge: View {
     }
 }
 
+// MARK: - Rétraction du bandeau d'accueil pilotée par le scroll
+
+enum KargoScrollChrome {
+    private static func borne(_ progression: CGFloat) -> CGFloat {
+        min(max(progression.isFinite ? progression : 0, 0), 1)
+    }
+    static func opacity(_ progression: CGFloat) -> Double { Double(1 - borne(progression)) }
+    static func offset(_ progression: CGFloat) -> CGFloat { -28 * borne(progression) }
+    static func estInteractif(_ progression: CGFloat) -> Bool { borne(progression) < 0.98 }
+    static func estAccessible(_ progression: CGFloat) -> Bool { borne(progression) < 0.98 }
+}
+
 // MARK: - Courbes d'animation Kargo
 
 enum KargoAnim {

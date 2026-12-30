@@ -271,8 +271,8 @@ jobs:
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="3.2.72"
-            BUILD_NUMBER="3272"
+            MARKETING_VERSION="3.2.73"
+            BUILD_NUMBER="3273"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
@@ -289,6 +289,15 @@ jobs:
           grep -q "BUILD SUCCEEDED" build.log
           test -x build/Release-iphoneos/Kargo.app/Kargo
 
+      - name: Compiler la cible Apple Watch
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target KargoWatch -configuration Release -sdk watchos \
+            SYMROOT="$PWD/build-watch" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            build 2>&1 | tee watch-build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" watch-build.log
+
       - name: Archiver les journaux de compilation Release
         if: always()
         uses: actions/upload-artifact@v4
@@ -297,6 +306,7 @@ jobs:
           path: |
             build.log
             build-tests.log
+            watch-build.log
           if-no-files-found: warn
 
       - name: Signaler les erreurs de compilation

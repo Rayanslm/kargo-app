@@ -279,10 +279,10 @@ private struct KargoLockScreenLiveView: View {
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.76), location: 0.0),
-                        .init(color: Color.black.opacity(0.62), location: 0.28),
-                        .init(color: Color.black.opacity(0.86), location: 0.62),
-                        .init(color: Color.black.opacity(0.985), location: 1.0),
+                        .init(color: Color.black.opacity(0.90), location: 0.0),
+                        .init(color: Color.black.opacity(0.82), location: 0.28),
+                        .init(color: Color.black.opacity(0.94), location: 0.62),
+                        .init(color: Color.black.opacity(0.995), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -291,7 +291,7 @@ private struct KargoLockScreenLiveView: View {
 
                 // 3. Superposition sobre : badge haut droit + bandeau bas
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
+                    HStack(alignment: .top) {
                         HStack(spacing: 5) {
                             Image(systemName: state.estLivraisonAujourdhui ? "calendar.badge.clock" : icone)
                                 .font(.system(size: 10, weight: .bold))
@@ -307,10 +307,8 @@ private struct KargoLockScreenLiveView: View {
                         .padding(.vertical, 5)
                         .background(Color.black.opacity(0.68), in: .capsule)
                         .fixedSize(horizontal: true, vertical: false)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: 8)
 
@@ -422,7 +420,7 @@ private struct KargoWatchLiveView: View {
             return mode
         }
         let lieu = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return KargoLiveActivityFormatter.bornerLabel(lieu.isEmpty ? numeroSuivi : lieu, max: 22)
+        return lieu.isEmpty ? numeroSuivi : lieu
     }
 
     var body: some View {
@@ -434,17 +432,18 @@ private struct KargoWatchLiveView: View {
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.8)0.62)
                     Text(state.transporteurNom)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.62)
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
-                Text(state.etaTexte.isEmpty ? "Suivi actif" : KargoLiveActivityFormatter.bornerLabel(state.etaTexte, max: 12))
+                Text(state.etaTexte.isEmpty ? "Suivi actif" : state.etaTexte)
                     .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.58)
             }
 
             HStack(spacing: 6) {
@@ -452,13 +451,13 @@ private struct KargoWatchLiveView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.62)
                 Spacer(minLength: 4)
                 Text(informationSecondaire)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.58)
                     .frame(maxWidth: 86, alignment: .trailing)
             }
 
