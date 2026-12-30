@@ -113,6 +113,23 @@ enum KargoPalette {
         }
     }
 
+    /// Fondu du Hero vers le fond de l'app, avec un scrim noir progressif derrière les titres et CTA.
+    static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0.00),
+                .init(color: Color.black.opacity(scheme == .dark ? 0.20 : 0.30), location: 0.16),
+                .init(color: Color.black.opacity(scheme == .dark ? 0.34 : 0.48), location: 0.36),
+                .init(color: Color.black.opacity(scheme == .dark ? 0.42 : 0.56), location: 0.54),
+                .init(color: fond.opacity(0.70), location: 0.74),
+                .init(color: fond.opacity(0.94), location: 0.92),
+                .init(color: fond, location: 1.00)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     /// Une seule teinte pour les états normaux ; le rouge reste réservé aux incidents.
     static func pointStatut(_ statut: StatutColis) -> Color {
         statut == .exception ? carmin : accent
