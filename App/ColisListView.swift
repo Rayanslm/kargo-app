@@ -2092,8 +2092,6 @@ private struct KargoHeroMapPage: View {
                         .init(color: KargoPalette.fond.opacity(0.22), location: 0.36),
                         .init(color: KargoPalette.fond.opacity(0.42), location: 0.54),
                         .init(color: KargoPalette.fond.opacity(0.70), location: 0.74),
-                        .init(color: KargoPalette.fond.opacity(0.42), location: 0.54),
-                        .init(color: KargoPalette.fond.opacity(0.70), location: 0.74),
                         .init(color: KargoPalette.fond.opacity(0.94), location: 0.92),
                         .init(color: KargoPalette.fond, location: 1.00)
                     ],
