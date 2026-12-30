@@ -360,9 +360,8 @@ struct CarteColisView: View {
                             carteCarrousel(c)
                                 .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                     content
-                                        .scaleEffect(phase.isIdentity ? 1 : 0.94)
-                                        .opacity(phase.isIdentity ? 1 : 0.84)
-                                        .rotation3DEffect(.degrees(Double(phase.value) * -3), axis: (x: 0, y: 1, z: 0))
+                                        .scaleEffect(phase.isIdentity ? 1 : 0.975)
+                                        .opacity(phase.isIdentity ? 1 : 0.88)
                                 }
                                 .containerRelativeFrame(.horizontal) { length, _ in
                                     min(max(length - 32, 260), largeurMaxCarte)
@@ -374,6 +373,8 @@ struct CarteColisView: View {
                     .padding(.vertical, 6)
                     .scrollTargetLayout()
                 }
+                // Préserve les ombres et les bords arrondis pendant le défilement horizontal.
+                .scrollClipDisabled()
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
