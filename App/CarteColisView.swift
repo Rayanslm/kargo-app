@@ -56,6 +56,30 @@ struct CarteColisView: View {
         store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
 
+    /// Prépare les groupes une seule fois par rendu de la vue, plutôt que dans chaque annotation MapKit.
+    /// Le seuil ne change qu'à la fin d'un geste de caméra : aucun recalcul quadratique pendant le zoom.
+    private var clustersParColis: [UUID: [Colis]] {
+        let items = geolocalises
+        let positions = Dictionary(uniqueKeysWithValues: items.compactMap { colis in
+            coordonneeCarte(for: colis).map { (colis.id, $0) }
+        })
+        let seuil = min(max(spanCarte * 5_000, 85), 50_000)
+        var visites = Set<UUID>()
+        var groupes: [UUID: [Colis]] = [:]
+
+        for colis in items where !visites.contains(colis.id) {
+            guard let position = positions[colis.id] else { continue }
+            let origine = CLLocation(latitude: position.latitude, longitude: position.longitude)
+            let groupe = items.filter { autre in
+                guard let coord = positions[autre.id] else { return false }
+                return origine.distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude)) <= seuil
+            }
+            groupes[colis.id] = groupe
+            visites.formUnion(groupe.map(\\.id))
+        }
+        return groupes
+    }
+
     /// Signature des positions GPS réelles pour animer les mises à jour sans simuler un trajet.
     private var signaturePositionsCarte: String {
         geolocalises.compactMap { colis in
@@ -75,6 +99,7 @@ struct CarteColisView: View {
     }
 
     var body: some View {
+        let clusters = clustersParColis
         NavigationStack {
             Map(position: $position, scope: carteScope) {
                 ForEach(geolocalises) { c in
@@ -108,14 +133,7 @@ struct CarteColisView: View {
                             )
                     }
 
-                    let cluster = geolocalises.filter { autre in
-                        guard let coordCourante = coordonneeCarte(for: c),
-                              let autreCoord = coordonneeCarte(for: autre) else { return false }
-                        let distance = CLLocation(latitude: coordCourante.latitude, longitude: coordCourante.longitude)
-                            .distance(from: CLLocation(latitude: autreCoord.latitude, longitude: autreCoord.longitude))
-                        let seuilMetres = min(max(spanCarte * 5_000, 85), 50_000)
-                        return distance <= seuilMetres
-                    }
+                    let cluster = clusters[c.id] ?? [c]
                     if let coord = coordonneeCarte(for: c), cluster.first?.id == c.id {
                         let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
@@ -199,7 +217,7 @@ struct CarteColisView: View {
                 }
             }
             .animation(KargoAnim.camera(reduceMotion), value: signaturePositionsCarte)
-            .onMapCameraChange(frequency: .continuous) { contexte in
+            .onMapCameraChange(frequency: .onEnd) { contexte in
                 spanCarte = contexte.region.span.longitudeDelta
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
