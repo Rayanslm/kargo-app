@@ -96,8 +96,6 @@ struct KargoLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
-                        .padding(.leading, 5)
-                        .padding(.top, 3)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     KargoIslandExpandedTrailing(
@@ -169,7 +167,7 @@ struct KargoLiveActivity: Widget {
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
                     .fixedSize()
             } compactTrailing: {
                 KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
@@ -180,7 +178,7 @@ struct KargoLiveActivity: Widget {
                     .fixedSize()
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
-            .keylineTint(Self.keyline(pour: s))
+            .keylineTint(.clear)
             .contentMargins(.all, 8, for: .expanded)
             .contentMargins(.all, 5, for: .compactLeading)
             .contentMargins(.all, 5, for: .compactTrailing)
@@ -507,14 +505,10 @@ private struct KargoIslandLeading: View {
             id: transporteurId,
             nom: transporteurNom,
             compact: true,
-            taille: expanded ? 24 : (widthLimitee ? 18 : 22)
+            taille: 30
         )
-        .frame(
-            width: expanded ? 26 : (widthLimitee ? 20 : 24),
-            height: expanded ? 26 : (widthLimitee ? 20 : 24)
-        )
-        .padding(.leading, expanded ? 3 : 0)
-        .padding(.top, expanded ? 3 : 0)
+        .frame(width: 32, height: 32)
+        .padding(1)
     }
 }
 
