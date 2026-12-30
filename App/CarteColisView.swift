@@ -720,28 +720,8 @@ struct CarteColisView: View {
         .overlay {
             if estActif {
                 RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                    .fill(KargoPalette.accent.opacity(0.055))
+                    .fill(Color.primary.opacity(0.025))
                     .matchedGeometryEffect(id: "kargo-selected-map-card", in: selectionCarteScope)
-                    .allowsHitTesting(false)
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                .strokeBorder(estActif ? KargoPalette.accent.opacity(0.34) : .clear, lineWidth: 1)
-                .animation(KargoAnim.swipe(reduceMotion), value: estActif)
-                .allowsHitTesting(false)
-        }
-        .overlay {
-            if estActif && !reduceMotion {
-                RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
-                    .stroke(KargoPalette.accent, lineWidth: 1.6)
-                    .phaseAnimator([false, true]) { content, phase in
-                        content
-                            .opacity(phase ? 0.16 : 0.62)
-                            .scaleEffect(phase ? 1.008 : 0.992)
-                    } animation: { _ in
-                        .easeInOut(duration: 1.45)
-                    }
                     .allowsHitTesting(false)
             }
         }
