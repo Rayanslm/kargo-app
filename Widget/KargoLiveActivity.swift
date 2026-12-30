@@ -28,7 +28,7 @@ struct KargoLiveActivity: Widget {
     /// La Live Activity reprend l'accent Graphite de l'app, y compris pour
     /// les états créés par une ancienne version avec une palette différente.
     private static func accent(pour state: KargoActivityAttributes.ContentState) -> Color {
-        Color(uiColor: .systemGray)
+        state.statut == .exception ? Color(uiColor: .systemRed) : (state.statut == .delivered ? Color(uiColor: .systemGreen) : Color(uiColor: .systemBlue))
     }
 
     private static func keyline(pour state: KargoActivityAttributes.ContentState) -> Color {
@@ -36,7 +36,7 @@ struct KargoLiveActivity: Widget {
     }
 
     private static func estAccentNeutre(pour state: KargoActivityAttributes.ContentState) -> Bool {
-        true
+        false
     }
 
     private static func badgeCourt(pour state: KargoActivityAttributes.ContentState, pin: String?, pct: Int) -> String {
@@ -77,7 +77,6 @@ struct KargoLiveActivity: Widget {
                 carteImage: carteImage
             )
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
-            .activityBackgroundTint(Color(uiColor: .secondarySystemGroupedBackground))
             .activitySystemActionForegroundColor(.primary)
         } dynamicIsland: { context in
             let a = context.attributes
@@ -477,15 +476,7 @@ private struct KargoWatchLiveView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(accent.opacity(0.18), lineWidth: 0.8)
-                }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .containerBackground(.clear, for: .widget)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Suivi de \(state.nom), \(state.statutLibelle), \(pct) pour cent")
     }
