@@ -1693,26 +1693,13 @@ private struct KargoHeroMapPage: View {
     }
 
     @ViewBuilder
-    private func carteLiveHero(etat: KargoHeroAnimationState, geom: GeometrieParcoursHero) -> some View {
+    private func carteLiveHero(geom: GeometrieParcoursHero) -> some View {
         let route = geom.points
         let courbe = geom.courbe
-        let cum = geom.cum
         let couleurTrace = couleurTrajetHero
-        let t = animerParcours ? etat.progression : 1.0
-        let fondu = animerParcours ? etat.opaciteGlobale : 1.0
-        let pulse = animerParcours ? etat.pulseArrivee : 0.0
-        let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
-        let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: 0.0, a: t) : []
-        let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.44), a: t) : []
-        let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.24), a: t) : []
-        let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.16), a: t) : []
-        let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: cum, de: max(0.0, t - 0.09), a: t) : []
-        let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: cum, a: t) : nil
-        let angleVoyageur = KargoHeroRouteGeometry.angle(sur: courbe, a: t)
 
-        // MapKit ne reçoit que des données stables. Le tracé animé et le véhicule
-        // sont dessinés au-dessus en SwiftUI/Canvas : les mises à jour de TimelineView
-        // ne reconstruisent plus les annotations natives à chaque image.
+        // MapKit reste monté et immuable pendant le cycle : seul le Canvas
+        // et le marqueur du colis sont recalculés à 20 images/s.
         MapReader { proxy in
             ZStack {
                 Map(initialPosition: cameraPositionInitiale, interactionModes: []) {
@@ -1766,50 +1753,70 @@ private struct KargoHeroMapPage: View {
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                 .allowsHitTesting(false)
 
-                Canvas { context, _ in
-                    func dessiner(_ points: [CLLocationCoordinate2D], couleur: Color, largeur: CGFloat) {
-                        guard points.count >= 2 else { return }
-                        var path = Path()
-                        var commence = false
-                        for coord in points {
-                            guard let point = proxy.convert(coord, to: .local) else { continue }
-                            if !commence {
-                                path.move(to: point)
-                                commence = true
-                            } else {
-                                path.addLine(to: point)
-                            }
-                        }
-                        context.stroke(path, with: .color(couleur), style: StrokeStyle(lineWidth: largeur, lineCap: .round, lineJoin: .round))
-                    }
-                    dessiner(sFond, couleur: couleurTrace.opacity(0.24 * fondu), largeur: 2.6)
-                    dessiner(sQueueLarge, couleur: couleurTrace.opacity(0.38 * fondu), largeur: 3.2)
-                    dessiner(sQueueDouce, couleur: couleurTrace.opacity(0.62 * fondu), largeur: 3.8)
-                    dessiner(sHaloTete, couleur: couleurTrace.opacity(0.17 * fondu), largeur: 9.5)
-                    dessiner(sCoeurTete, couleur: couleurTrace.opacity(0.94 * fondu), largeur: 3.4)
-                }
-                .allowsHitTesting(false)
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
+                    let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
+                    let etat = animerParcours
+                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 10.8)
+                        : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
+                    let t = animerParcours ? etat.progression : 1.0
+                    let fondu = animerParcours ? etat.opaciteGlobale : 1.0
+                    let pulse = animerParcours ? etat.pulseArrivee : 0.0
+                    let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
+                    let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: 0.0, a: t) : []
+                    let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.44), a: t) : []
+                    let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.24), a: t) : []
+                    let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.16), a: t) : []
+                    let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.09), a: t) : []
+                    let ptVoyageur = (courbe.count >= 2 && animerParcours) ? KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: t) : nil
+                    let angleVoyageur = KargoHeroRouteGeometry.angle(sur: courbe, a: t)
 
-                if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
                     ZStack {
-                        Circle()
-                            .fill(RadialGradient(colors: [couleurTrace.opacity(0.44), couleurTrace.opacity(0.12), .clear], center: .center, startRadius: 3, endRadius: 30))
-                            .frame(width: 62, height: 62)
-                        Circle()
-                            .fill(couleurTrace)
-                            .frame(width: 34, height: 34)
-                            .overlay(Circle().stroke(.white, lineWidth: 2.2))
-                            .overlay {
-                                Image(systemName: colis.symboleVehiculeCarte)
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(KargoPalette.encreInverse)
-                                    .rotationEffect(.radians(angleVoyageur))
+                        Canvas { context, _ in
+                            func dessiner(_ points: [CLLocationCoordinate2D], couleur: Color, largeur: CGFloat) {
+                                guard points.count >= 2 else { return }
+                                var path = Path()
+                                var commence = false
+                                for coord in points {
+                                    guard let point = proxy.convert(coord, to: .local) else { continue }
+                                    if !commence {
+                                        path.move(to: point)
+                                        commence = true
+                                    } else {
+                                        path.addLine(to: point)
+                                    }
+                                }
+                                context.stroke(path, with: .color(couleur), style: StrokeStyle(lineWidth: largeur, lineCap: .round, lineJoin: .round))
                             }
-                            .shadow(color: couleurTrace.opacity(0.42), radius: 11, y: 3)
-                            .scaleEffect(0.94 + 0.06 * pulse)
+                            dessiner(sFond, couleur: couleurTrace.opacity(0.24 * fondu), largeur: 2.6)
+                            dessiner(sQueueLarge, couleur: couleurTrace.opacity(0.38 * fondu), largeur: 3.2)
+                            dessiner(sQueueDouce, couleur: couleurTrace.opacity(0.62 * fondu), largeur: 3.8)
+                            dessiner(sHaloTete, couleur: couleurTrace.opacity(0.17 * fondu), largeur: 9.5)
+                            dessiner(sCoeurTete, couleur: couleurTrace.opacity(0.94 * fondu), largeur: 3.4)
+                        }
+                        .allowsHitTesting(false)
+
+                        if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
+                            ZStack {
+                                Circle()
+                                    .fill(RadialGradient(colors: [couleurTrace.opacity(0.44), couleurTrace.opacity(0.12), .clear], center: .center, startRadius: 3, endRadius: 30))
+                                    .frame(width: 62, height: 62)
+                                Circle()
+                                    .fill(couleurTrace)
+                                    .frame(width: 34, height: 34)
+                                    .overlay(Circle().stroke(.white, lineWidth: 2.2))
+                                    .overlay {
+                                        Image(systemName: colis.symboleVehiculeCarte)
+                                            .font(.system(size: 15, weight: .bold))
+                                            .foregroundStyle(KargoPalette.encreInverse)
+                                            .rotationEffect(.radians(angleVoyageur))
+                                    }
+                                    .shadow(color: couleurTrace.opacity(0.42), radius: 11, y: 3)
+                                    .scaleEffect(0.94 + 0.06 * pulse)
+                            }
+                            .position(point)
+                            .allowsHitTesting(false)
+                        }
                     }
-                    .position(point)
-                    .allowsHitTesting(false)
                 }
             }
         }
@@ -1831,13 +1838,7 @@ private struct KargoHeroMapPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     let geom = geometrieActive
-                    TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
-                        let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
-                        let etat = animerParcours
-                            ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 10.8)
-                            : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
-                        carteLiveHero(etat: etat, geom: geom)
-                    }
+                    carteLiveHero(geom: geom)
                     .onAppear {
                         if geometrieCachee?.signature != signatureGeometrie {
                             geometrieCachee = construireGeometrie()
