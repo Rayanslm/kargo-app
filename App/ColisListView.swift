@@ -407,7 +407,6 @@ struct ColisListView: View {
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
                 .padding(.top, rechercheActive ? 124 : 0)
             }
-            .ignoresSafeArea(edges: .top)
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 min(max((geo.contentOffset.y + geo.contentInsets.top) / 190, 0), 1)
@@ -426,6 +425,10 @@ struct ColisListView: View {
             barreSuperieureFlottante
                 .zIndex(3)
         }
+        // Le conteneur entier démarre au bord physique supérieur : le Hero
+        // remplit désormais la zone sous la Dynamic Island au lieu de laisser
+        // apparaître le fond noir de la safe area.
+        .ignoresSafeArea(edges: .top)
         .overlay(alignment: .top) {
             if ProcessInfo.processInfo.arguments.contains("--screenshot-live-activity") {
                 Button("Démarrer la capture Dynamic Island") {
@@ -579,8 +582,9 @@ struct ColisListView: View {
             .layoutPriority(1)
         }
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
-        // Le titre et les actions restent sous la zone capteurs/Dynamic Island
-        // même lorsque le ScrollView principal ignore la safe area supérieure.
+        // Le parent s'étend sous la safe area ; on la réintroduit uniquement
+        // pour conserver le titre et les actions sous la Dynamic Island.
+        .safeAreaPadding(.top)
         .padding(.top, sizeClass == .compact ? 36 : 12)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .background(alignment: .top) {

@@ -249,7 +249,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertGreaterThan(titreAccueil.frame.minY, 60, "Le titre Accueil doit rester sous la zone supérieure/Dynamic Island, sans être rogné.")
         let heroAuSommet = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
         XCTAssertTrue(heroAuSommet.waitForExistence(timeout: 8), "La carte Hero doit être présente après retour en haut.")
-        XCTAssertLessThanOrEqual(heroAuSommet.frame.minY, 40, "La carte Hero doit commencer en haut de l'écran, sans bande vide qui la coupe.")
+        XCTAssertLessThanOrEqual(heroAuSommet.frame.minY, 8, "Le Hero doit atteindre le bord supérieur : aucune bande vide ne doit rester sous la Dynamic Island.")
         capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
