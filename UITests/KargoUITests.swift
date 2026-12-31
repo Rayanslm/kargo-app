@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Passe express d'aperçus Xcode 27 / iOS 27 Simulator (Clair & Sombre) — Hero Carte Apple TV, swipe, liste, fiche, carte, réglages et Gmail.
 final class KargoUITests: XCTestCase {
@@ -18,9 +19,42 @@ final class KargoUITests: XCTestCase {
         sleep(2)
     }
 
+    /// Refuse une capture si la zone utile est vide/noire/blanche : les tests d'accessibilité seuls
+    /// ne détectent pas un écran dont toute l'interface a disparu pendant le scroll.
+    private func verifierContenuVisuel(_ shot: XCUIScreen.Screenshot, nom: String) {
+        guard let cg = shot.image.cgImage,
+              let data = cg.dataProvider?.data,
+              let bytes = CFDataGetBytePtr(data) else {
+            XCTFail("Impossible d'analyser la capture \(nom).")
+            return
+        }
+        let largeur = cg.width
+        let hauteur = cg.height
+        let octetsPixel = max(1, cg.bitsPerPixel / 8)
+        let pasX = max(1, largeur / 24)
+        let pasY = max(1, hauteur / 24)
+        var couleurs = Set<Int>()
+        for y in stride(from: hauteur / 6, to: hauteur * 5 / 6, by: pasY) {
+            for x in stride(from: largeur / 10, to: largeur * 9 / 10, by: pasX) {
+                let offset = y * cg.bytesPerRow + x * octetsPixel
+                guard offset + 2 < CFDataGetLength(data) else { continue }
+                let r = Int(bytes[offset] >> 4)
+                let g = Int(bytes[offset + 1] >> 4)
+                let b = Int(bytes[offset + 2] >> 4)
+                couleurs.insert((r << 8) | (g << 4) | b)
+            }
+        }
+        XCTAssertGreaterThan(
+            couleurs.count,
+            24,
+            "Capture \(nom) invalide : la zone centrale est vide ou presque uniforme (\(couleurs.count) couleurs distinctes)."
+        )
+    }
+
     private func capture(_ nom: String) {
         usleep(450_000)
         let shot = XCUIScreen.main.screenshot()
+        verifierContenuVisuel(shot, nom: nom)
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
@@ -67,9 +101,11 @@ final class KargoUITests: XCTestCase {
         expectation(for: pageUne, evaluatedWith: compteur)
         waitForExpectations(timeout: 8)
 
-        // 1c. Scroll bas de la liste unifiée
-        app.swipeUp()
-        app.swipeUp()
+        // 1c. Défilement mesuré : garder les cartes visibles dans la capture,
+        // sans tomber dans l'espace technique réservé au test de rétraction.
+        let debutListe = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.86))
+        let finListe = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.56))
+        debutListe.press(forDuration: 0.05, thenDragTo: finListe)
         usleep(500_000)
         capture("03-accueil-liste-clair")
 
