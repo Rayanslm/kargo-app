@@ -75,6 +75,7 @@ struct RacineView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("kargo-status-banner")
                 .accessibilityLabel(bandeau)
                 .accessibilityAddTraits(.isStaticText)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -144,7 +145,7 @@ struct RacineView: View {
             store.afficherBandeau("Capture Dynamic Island impossible : aucun colis actif.")
             return
         }
-        let resultat = await LiveActivityManager.shared.epingler(colis, automatique: false)
+        let resultat = await LiveActivityManager.shared.epingler(colis, automatique: false, preparerCarte: false)
         store.afficherBandeau(resultat)
     }
 
