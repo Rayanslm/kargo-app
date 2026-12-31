@@ -274,7 +274,35 @@ jobs:
           import re
           from pathlib import Path
           config = Path("project.yml").read_text()
-          version = re.search(r'(?m)^    MARKETING_VERSION: "([^"]+)"      - name: Compiler la cible Apple Watch
+          version = re.search(r'(?m)^    MARKETING_VERSION: "([^"]+)"$', config)
+          build = re.search(r'(?m)^    CURRENT_PROJECT_VERSION: "([^"]+)"$', config)
+          if not version or not build:
+              raise SystemExit("MARKETING_VERSION ou CURRENT_PROJECT_VERSION absent de project.yml")
+          print(version.group(1) + "|" + build.group(1))
+          PY
+          )"
+            MARKETING_VERSION="${VERSION_INFO%%|*}"
+            BUILD_NUMBER="${VERSION_INFO##*|}"
+          else
+            BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
+            if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+              MARKETING_VERSION="3.1.${BUILD_NUMBER}"
+            elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+              MARKETING_VERSION="3.0.${BUILD_NUMBER}"
+            else
+              MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+            fi
+          fi
+          echo "Version app : ${MARKETING_VERSION} (build ${BUILD_NUMBER})"
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\\*\\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Compiler la cible Apple Watch
         run: |
           set -o pipefail
           xcodebuild -project Kargo.xcodeproj -target KargoWatch -configuration Release -sdk watchos \
