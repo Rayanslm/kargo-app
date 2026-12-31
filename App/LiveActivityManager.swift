@@ -127,7 +127,7 @@ final class LiveActivityManager {
         }
     }
 
-    func epingler(_ colis: Colis, automatique: Bool = false) async -> String {
+    func epingler(_ colis: Colis, automatique: Bool = false, preparerCarte: Bool = true) async -> String {
         guard extensionWidgetInstallee else {
             let msg = "Extension KargoWidget absente : dans SideStore, réinstalle Kargo avec « Keep App Extensions »."
             dernierDiagnostic = msg
@@ -159,7 +159,11 @@ final class LiveActivityManager {
         let jeton = demarrerOperation(colisId: colisId)
 
         // Génère ou réutilise les captures MapKit (Lock Screen 390x140 + Dynamic Island 390x90) dans l'App Group.
-        let cartes = await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: true)
+        // Les captures UI de la Dynamic Island n'ont pas besoin de la carte MapKit :
+        // démarrer immédiatement l'activité permet de tester le rendu système sans attendre le snapshot.
+        let cartes = preparerCarte
+            ? await preparerCartes(pour: colis, jeton: jeton, verifierGlobale: true)
+            : nil
         guard estOperationCourante(jeton, verifierGlobale: true) else {
             return "Live Activity annulée."
         }
