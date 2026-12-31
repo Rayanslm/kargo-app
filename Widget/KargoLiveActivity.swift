@@ -88,7 +88,7 @@ struct KargoLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait, hidden: KargoReglagesPartages.masquerPinVerrouille)
+            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.\n            // La Dynamic Island reste le point d’accès rapide au code de retrait.\n            let pin = Self.pinVisible(s.codeRetrait, hidden: false)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let accent = Self.accent(pour: s)
