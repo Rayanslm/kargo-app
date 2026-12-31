@@ -706,7 +706,7 @@ struct ColisDetailView: View {
                                 .font(.caption.weight(.semibold))
                                 .contentTransition(.symbolEffect(.replace))
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     } else {
@@ -954,7 +954,7 @@ struct ColisDetailView: View {
                             }
                         }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                         .controlSize(.small)
                     }
@@ -1107,11 +1107,25 @@ struct ColisDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    if let origine {
+                        Button {
+                            KargoHaptics.selection()
+                            ouvrirColisLieId = origine.id
+                        } label: {
+                            Label("Colis d'origine · \(origine.nom)", systemImage: "shippingbox")
+                                .font(.caption.weight(.medium))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(10)
+                        .background(KargoPalette.surfaceSubtile, in: .rect(cornerRadius: KargoRayon.tuile, style: .continuous))
+                    }
                 }
             }
 
             // SOUS-BLOC C : Colis d'origine / Retours liés
-            if origine != nil || !retoursLies.isEmpty || (!c.estRetour && (c.statutEffectif == .delivered || c.estDansFenetreRetractation)) {
+            if !c.estRetour && (origine != nil || !retoursLies.isEmpty || c.statutEffectif == .delivered || c.estDansFenetreRetractation) {
                 Divider()
                 if let origine {
                     Button {

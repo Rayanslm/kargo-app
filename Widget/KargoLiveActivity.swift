@@ -403,38 +403,38 @@ private struct KargoWatchLiveView: View {
     let numeroSuivi: String
     let pin: String?
 
-    private var ligneSecondaire: String {
-        if let pin, !pin.isEmpty { return "Code : \(pin)" }
+    private var lieuSecondaire: String {
         let lieu = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
         return lieu.isEmpty ? numeroSuivi : lieu
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
                 KargoIslandCarrierLogo(
                     transporteurId: state.transporteurId,
                     transporteurNom: state.transporteurNom,
-                    taille: 17
+                    taille: 20
                 )
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(state.nom)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(state.transporteurNom)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .layoutPriority(1)
-                Spacer(minLength: 3)
+                Spacer(minLength: 2)
                 Text(state.etaTexte.isEmpty ? "Suivi actif" : state.etaTexte)
-                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 58, alignment: .trailing)
             }
 
             HStack(spacing: 4) {
@@ -442,23 +442,22 @@ private struct KargoWatchLiveView: View {
                 Text(state.statutLibelle)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 3)
-                Text(ligneSecondaire)
-                    .font(.system(size: 9, weight: .medium, design: pin == nil ? .default : .monospaced))
-                    .foregroundStyle(.secondary)
-                    .privacySensitive(pin != nil)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .frame(maxWidth: 105, alignment: .trailing)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
+            Text(lieuSecondaire)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
             KargoDeliveryMotion(state: state, progression: prog, accent: accent)
-                .frame(height: 9)
+                .frame(height: 12)
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .containerBackground(.clear, for: .widget)
         .accessibilityElement(children: .combine)
