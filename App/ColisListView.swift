@@ -338,14 +338,13 @@ struct ColisListView: View {
                             // directement au-dessus de la carte, sans créer une seconde carte/bloc.
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
-                                .overlay(alignment: .top) {
-                                    PredictionAccueilBanner(
-                                        colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first
-                                    )
-                                    .padding(.top, 14)
-                                    .zIndex(2)
-                                }
                                 .zIndex(0)
+                            PredictionAccueilBanner(
+                                colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                            .padding(.bottom, 4)
                         } else if !rechercheActive {
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
@@ -2047,7 +2046,7 @@ private struct KargoHeroMapPage: View {
                 .background(Color.white.opacity(0.10), in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
 
-                // Nom du colis (titre fort centré)
+                // Nom et informations sur une surface lisible, indépendante des routes de la carte.
                 Button(action: onOuvrir) {
                     VStack(spacing: 5) {
                         Text(colis.nom)
@@ -2060,13 +2059,19 @@ private struct KargoHeroMapPage: View {
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(KargoPalette.encre.opacity(0.86))
+                            .foregroundStyle(KargoPalette.encre.opacity(0.82))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
+                    .shadow(color: KargoPalette.noir.opacity(0.10), radius: 12, y: 4)
                 }
                 .buttonStyle(.plain)
+                .padding(.horizontal, 20)
 
                 // Piste de progression hairline monochrome centrée
                 KargoMiniRail(progression: colis.progression, couleur: colis.statut.couleur)

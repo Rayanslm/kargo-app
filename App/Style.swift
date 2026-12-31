@@ -28,8 +28,8 @@ enum KargoPalette {
 
     static let graphite = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.62, green: 0.63, blue: 0.67, alpha: 1)
-            : UIColor(red: 0.36, green: 0.37, blue: 0.42, alpha: 1)
+            ? UIColor(red: 0.84, green: 0.85, blue: 0.88, alpha: 1)
+            : UIColor(red: 0.20, green: 0.21, blue: 0.25, alpha: 1)
     })
 
     // Accents sobres désaturés (uniquement sur micro-indicateurs ou choix explicite)
