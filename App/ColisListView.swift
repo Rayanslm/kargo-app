@@ -2043,7 +2043,7 @@ private struct KargoHeroMapPage: View {
                 }
                 .padding(.horizontal, 9).padding(.vertical, 6)
                 .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.6)
+                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.6))
 
                 // Nom du colis (titre fort centré)
                 Button(action: onOuvrir) {
