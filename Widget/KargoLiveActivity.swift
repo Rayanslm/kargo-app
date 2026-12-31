@@ -167,8 +167,8 @@ struct KargoLiveActivity: Widget {
 
                 // Bas : colis, statut, relais, code et progression réelle.
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(s.nom)
                                 .font(.headline)
                                 .foregroundStyle(.white)
@@ -206,15 +206,21 @@ struct KargoLiveActivity: Widget {
                                     .fixedSize(horizontal: true, vertical: false)
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, 4)
                             .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                            }
                         }
 
                         ProgressView(value: prog)
                             .tint(.blue)
                     }
                     .padding(.horizontal, 6)
-                    .padding(.bottom, 2)
+                    // La région basse de la Dynamic Island est ancrée au bord :
+                    // cette marge remonte le titre et laisse respirer la bulle PIN.
+                    .padding(.bottom, 8)
                 }
             } compactLeading: {
                 KargoIslandCarrierLogo(
