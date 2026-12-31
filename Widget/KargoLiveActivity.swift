@@ -276,9 +276,10 @@ private struct KargoLockScreenLiveView: View {
     }
 
     private var pinEcranVerrouille: String? {
-        // La Watch reçoit le code dans son rendu Live Activity ; privacySensitive
-        // laisse watchOS le masquer selon son état de confidentialité.
-        if activityFamily == .small { return pin }
+        // watchOS peut laisser visible le contenu privacySensitive en mode
+        // Always-On / poignet baissé. Ne jamais afficher le code dans la Live
+        // Activity Watch : il reste consultable dans l'app Kargo après ouverture.
+        if activityFamily == .small { return nil }
         return KargoReglagesPartages.masquerPinVerrouille ? nil : pin
     }
 
