@@ -171,26 +171,26 @@ private struct KargoWatchCarrierBadge: View {
     private var assetName: String? {
         let key = (id ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
         switch key {
-        case "colissimo": "KargoCarrierColissimo"
-        case "laposte", "pickup": "KargoCarrierLaPoste"
-        case "chronopost", "shop2shop": "KargoCarrierChronopost"
-        case "mondialrelay": "KargoCarrierMondialRelay"
-        case "relaiscolis": "KargoCarrierRelaisColis"
-        case "dpd": "KargoCarrierDPD"
-        case "gls": "KargoCarrierGLS"
-        case "ups": "KargoCarrierUPS"
-        case "fedex": "KargoCarrierFedEx"
-        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": "KargoCarrierDHL"
-        case "inpost": "KargoCarrierInPost"
-        case "amazon", "swiship": "KargoCarrierAmazon"
-        case "vintedgo": "KargoCarrierVintedGo"
-        case "cainiao": "KargoCarrierCainiao"
-        case "colisprive": "KargoCarrierColisPrive"
-        case "postnl": "KargoCarrierPostNL"
-        case "bpost": "KargoCarrierBPost"
-        case "royalmail": "KargoCarrierRoyalMail"
-        case "usps": "KargoCarrierUSPS"
-        default: nil
+        case "colissimo": return "KargoCarrierColissimo"
+        case "laposte", "pickup": return "KargoCarrierLaPoste"
+        case "chronopost", "shop2shop": return "KargoCarrierChronopost"
+        case "mondialrelay": return "KargoCarrierMondialRelay"
+        case "relaiscolis": return "KargoCarrierRelaisColis"
+        case "dpd": return "KargoCarrierDPD"
+        case "gls": return "KargoCarrierGLS"
+        case "ups": return "KargoCarrierUPS"
+        case "fedex": return "KargoCarrierFedEx"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return "KargoCarrierDHL"
+        case "inpost": return "KargoCarrierInPost"
+        case "amazon", "swiship": return "KargoCarrierAmazon"
+        case "vintedgo": return "KargoCarrierVintedGo"
+        case "cainiao": return "KargoCarrierCainiao"
+        case "colisprive": return "KargoCarrierColisPrive"
+        case "postnl": return "KargoCarrierPostNL"
+        case "bpost": return "KargoCarrierBPost"
+        case "royalmail": return "KargoCarrierRoyalMail"
+        case "usps": return "KargoCarrierUSPS"
+        default: return nil
         }
     }
 
