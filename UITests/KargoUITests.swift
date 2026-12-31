@@ -159,7 +159,15 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8))
         app.swipeUp()
         app.swipeUp()
-        XCTAssertFalse(titreAccueil.exists, "Le bandeau Accueil doit disparaître de l'accessibilité après le défilement.")
+        let bandeauMasque = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: titreAccueil
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [bandeauMasque], timeout: 5),
+            .completed,
+            "Le bandeau Accueil doit disparaître de l'accessibilité après le défilement."
+        )
         capture("13-entete-accueil-masque-defilement-sombre")
 
         app.swipeDown()
