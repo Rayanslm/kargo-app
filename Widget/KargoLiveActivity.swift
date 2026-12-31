@@ -504,13 +504,15 @@ private struct KargoIslandLeading: View {
 
     var body: some View {
         // Le logo étendu garde une marge intérieure pour ne pas toucher l'arrondi système.
+        let dimension: CGFloat = expanded ? 30 : 18
         KargoCarrierMark(
             id: transporteurId,
             nom: transporteurNom,
             compact: true,
-            taille: 30
+            taille: dimension
         )
-        .frame(width: 32, height: 32)
+        .frame(width: dimension, height: dimension)
+        .clipped()
     }
 }
 
@@ -560,14 +562,14 @@ private struct KargoIslandExpandedTrailing: View {
                     .frame(width: 5, height: 5)
             }
             Text(libelle)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.62)
                 .truncationMode(.tail)
-                .layoutPriority(1)
+                .frame(maxWidth: 76, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: 80, alignment: .trailing)
         .padding(.trailing, 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(libelle)
