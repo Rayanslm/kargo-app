@@ -243,6 +243,10 @@ final class KargoUITests: XCTestCase {
     func testDynamicIslandLiveActivity() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "dark", "--screenshot-live-activity"])
 
+        let demarrer = app.buttons["start-live-activity-capture"]
+        XCTAssertTrue(demarrer.waitForExistence(timeout: 10), "Le bouton de test Dynamic Island doit être présent.")
+        demarrer.tap()
+
         let confirmation = app.descendants(matching: .any)["kargo-status-banner"]
         XCTAssertTrue(
             confirmation.waitForExistence(timeout: 25),
