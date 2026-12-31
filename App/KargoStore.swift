@@ -285,11 +285,11 @@ final class KargoStore {
         !(KeychainHelper.chargerToken()?.isEmpty ?? true)
     }
 
-    func afficherBandeau(_ msg: String) {
+    func afficherBandeau(_ msg: String, duree: TimeInterval = 3.5) {
         bandeauTask?.cancel()
         bandeau = msg
         bandeauTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: .seconds(duree))
             guard let self, !Task.isCancelled else { return }
             if self.bandeau == msg {
                 self.bandeau = nil
