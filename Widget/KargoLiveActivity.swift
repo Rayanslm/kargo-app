@@ -196,6 +196,7 @@ struct KargoLiveActivity: Widget {
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
+        .contentMarginsDisabled()
     }
 }
 
@@ -292,10 +293,10 @@ private struct KargoLockScreenLiveView: View {
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
                     stops: [
-                        .init(color: KargoPalette.noir.opacity(0.90), location: 0.0),
-                        .init(color: KargoPalette.noir.opacity(0.82), location: 0.28),
-                        .init(color: KargoPalette.noir.opacity(0.94), location: 0.62),
-                        .init(color: KargoPalette.noir.opacity(0.995), location: 1.0),
+                        .init(color: KargoPalette.noir.opacity(0.34), location: 0.0),
+                        .init(color: KargoPalette.noir.opacity(0.52), location: 0.34),
+                        .init(color: KargoPalette.noir.opacity(0.78), location: 0.70),
+                        .init(color: KargoPalette.noir.opacity(0.96), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -323,7 +324,7 @@ private struct KargoLockScreenLiveView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 3)
 
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(alignment: .top, spacing: 8) {
@@ -358,7 +359,7 @@ private struct KargoLockScreenLiveView: View {
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 18)
+                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hauteurCarte)
