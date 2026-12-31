@@ -14,6 +14,35 @@ final class KargoTests: XCTestCase {
 
 
 
+    func testFiltresCarteTousARetirerEtEnTransit() {
+        XCTAssertTrue(KargoCarteFiltre.tous.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
+        XCTAssertTrue(KargoCarteFiltre.aRetirer.inclut(statut: .readyForPickup, estDisponibleRetrait: true, aUnCodeRetrait: true))
+        XCTAssertTrue(KargoCarteFiltre.aRetirer.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: true))
+        XCTAssertFalse(KargoCarteFiltre.aRetirer.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
+        XCTAssertTrue(KargoCarteFiltre.enTransit.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
+        XCTAssertTrue(KargoCarteFiltre.enTransit.inclut(statut: .outForDelivery, estDisponibleRetrait: false, aUnCodeRetrait: false))
+        XCTAssertFalse(KargoCarteFiltre.enTransit.inclut(statut: .readyForPickup, estDisponibleRetrait: true, aUnCodeRetrait: true))
+    }
+
+    func testLiveActivityMetadataStaleDateEtRelevanceScore() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(LiveActivityManager.staleDate(maintenant: now), now.addingTimeInterval(4 * 3600))
+        let colis = Colis(numeroSuivi: "6A12345678901", nom: "Colis", marchand: "Boutique", transporteurId: "colissimo", statut: .inTransit, progression: 0.5, lieuActuel: "Reims", etapes: [])
+        XCTAssertEqual(LiveActivityManager.relevanceScore(pour: colis), 65.0)
+    }
+
+    func testWatchPayloadFieldsEtRetrocompatibilite() throws {
+        let legacy = #"{"id":"1","name":"Colis","carrier":"Colissimo","status":"in_transit","statusLabel":"En transit","progress":0.5,"location":"Reims","eta":""}"#
+        let old = try JSONDecoder().decode(KargoWatchParcel.self, from: Data(legacy.utf8))
+        XCTAssertNil(old.carrierId)
+        let parcel = KargoWatchParcel(id: "2", name: "Retrait", carrier: "Chronopost", status: "readyForPickup", statusLabel: "À retirer", progress: 1, location: "Relais", eta: "", pickupCode: "482910", pickupMode: "Point relais", carrierId: "chronopost", carrierName: "Chronopost", pickupDeadline: "31 déc.", updatedAt: Date())
+        let decoded = try JSONDecoder().decode(KargoWatchParcel.self, from: JSONEncoder().encode(parcel))
+        XCTAssertEqual(decoded.carrierId, "chronopost")
+        XCTAssertEqual(decoded.pickupCode, "482910")
+        XCTAssertEqual(decoded.pickupDeadline, "31 déc.")
+        XCTAssertNotNil(decoded.updatedAt)
+    }
+
     func testDetectionModeTransportExpliciteAvionEtBateau() {
         XCTAssertEqual(ModeTransportCarte.detecter(dans: "Départ par avion depuis l'aéroport"), .avion)
         XCTAssertEqual(ModeTransportCarte.detecter(dans: "Embarqué sur le ferry au port"), .bateau)

@@ -465,7 +465,7 @@ struct ColisListView: View {
                     .buttonStyle(.plain)
                     .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                     .disabled(store.enSyncGmail)
                     .accessibilityLabel("Synchroniser Gmail")
                 }
@@ -482,7 +482,7 @@ struct ColisListView: View {
                 .buttonStyle(.plain)
                 .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                 .accessibilityLabel("Statistiques")
 
                 Button {
@@ -508,7 +508,7 @@ struct ColisListView: View {
                 .buttonStyle(.plain)
                 .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                 .accessibilityLabel(afficherRecherche ? "Fermer la recherche" : "Rechercher")
 
                 Button {
@@ -525,7 +525,7 @@ struct ColisListView: View {
                 .buttonStyle(.plain)
                     .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                     .accessibilityLabel("Ajouter un colis")
                     .contextMenu {
                         Button {
@@ -1015,9 +1015,9 @@ struct ColisListView: View {
 
                 LinearGradient(
                     colors: [
-                        (colorScheme == .dark ? Color.black : Color.white).opacity(colorScheme == .dark ? 0.20 : 0.14),
+                        (colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(colorScheme == .dark ? 0.20 : 0.14),
                         .clear,
-                        (colorScheme == .dark ? Color.black : Color.white).opacity(colorScheme == .dark ? 0.48 : 0.38)
+                        (colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(colorScheme == .dark ? 0.48 : 0.38)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -1031,7 +1031,7 @@ struct ColisListView: View {
                         estLive: c.statutEffectif == .outForDelivery
                     )
                     .padding(7)
-                    .background((colorScheme == .dark ? Color.black : Color.white).opacity(0.42), in: Capsule())
+                    .background((colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(0.42), in: Capsule())
                     Spacer(minLength: 4)
                     StatutBadge(statut: c.statutEffectif, compact: true)
                         .fixedSize(horizontal: true, vertical: false)
@@ -2001,26 +2001,12 @@ private struct KargoHeroMapPage: View {
             .frame(maxHeight: .infinity, alignment: .top)
             // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
             VStack {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.98),
-                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.82),
-                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.36),
-                        .clear
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 230)
+                KargoPalette.heroTopFade(colorScheme).frame(height: 230)
                 Spacer()
             }
             .allowsHitTesting(false)
 
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0.28),
-                .init(color: Color(red: 0.015, green: 0.025, blue: 0.055).opacity(0.30), location: 0.56),
-                .init(color: Color(red: 0.015, green: 0.025, blue: 0.055).opacity(0.78), location: 1.0)
-            ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+            KargoPalette.heroBottomFade(colorScheme).allowsHitTesting(false)
             // 4. Bandeau overlay centré façon Apple TV
             VStack(spacing: 10) {
                 // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
@@ -2091,7 +2077,7 @@ private struct KargoHeroMapPage: View {
                         .buttonStyle(.plain)
                         .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                         .accessibilityLabel("Présenter au guichet")
                     } else if colis.photoTransporteur?.aContenu == true {
                         Button(action: onOuvrir) {
@@ -2104,7 +2090,7 @@ private struct KargoHeroMapPage: View {
                         .buttonStyle(.plain)
                         .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                         .accessibilityLabel("Voir la photo du transporteur")
                     }
 
@@ -2118,7 +2104,7 @@ private struct KargoHeroMapPage: View {
                     .buttonStyle(.plain)
                     .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
                     .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: Color.black.opacity(0.045), radius: 5, y: 2)
+                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
                     .accessibilityLabel("Copier le numéro de suivi")
                         }
                     }

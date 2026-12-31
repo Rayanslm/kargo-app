@@ -280,7 +280,7 @@ private struct KargoWatchParcelView: View {
                         Image(systemName: "shippingbox.fill")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(color)
-                        Text(parcel.carrier)
+                        Text(parcel.carrierName ?? parcel.carrier)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -320,6 +320,9 @@ private struct KargoWatchParcelView: View {
                     }
                 }
 
+                if let deadline = parcel.pickupDeadline, !deadline.isEmpty {
+                    Label(deadline, systemImage: "calendar").font(.caption).foregroundStyle(.secondary)
+                }
                 if !parcel.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Label {
                         Text(parcel.location)

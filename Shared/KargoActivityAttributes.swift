@@ -27,12 +27,16 @@ struct KargoActivityAttributes: ActivityAttributes {
         var modeTransportSymbole: String? = nil
         var modeRetraitLibelle: String? = nil
         var accentTheme: String? = nil
+        var pickupDeadline: String? = nil
+        var hidePinOnLockScreen: Bool = true
+        var isReadyForPickup: Bool = false
 
         enum CodingKeys: String, CodingKey {
             case nom, transporteurNom, transporteurId, symbole, statutRaw, statutLibelle, progression, lieuActuel, etaTexte, derniereMaj
             case codeRetrait, etaIA, dernierEvenement
             case carteFichier, carteFichierDynamicIsland, carteVersion, estLivraisonAujourdhui, arretsRestants
             case modeTransportLibelle, modeTransportSymbole, modeRetraitLibelle, accentTheme
+            case pickupDeadline, hidePinOnLockScreen, isReadyForPickup
         }
 
         init(
@@ -57,7 +61,10 @@ struct KargoActivityAttributes: ActivityAttributes {
             modeTransportLibelle: String? = nil,
             modeTransportSymbole: String? = nil,
             modeRetraitLibelle: String? = nil,
-            accentTheme: String? = nil
+            accentTheme: String? = nil,
+            pickupDeadline: String? = nil,
+            hidePinOnLockScreen: Bool = true,
+            isReadyForPickup: Bool = false
         ) {
             self.nom = nom
             self.transporteurNom = transporteurNom
@@ -81,6 +88,9 @@ struct KargoActivityAttributes: ActivityAttributes {
             self.modeTransportSymbole = modeTransportSymbole
             self.modeRetraitLibelle = modeRetraitLibelle
             self.accentTheme = accentTheme
+            self.pickupDeadline = pickupDeadline
+            self.hidePinOnLockScreen = hidePinOnLockScreen
+            self.isReadyForPickup = isReadyForPickup
         }
 
         init(from decoder: Decoder) throws {
@@ -107,6 +117,9 @@ struct KargoActivityAttributes: ActivityAttributes {
             modeTransportSymbole = try c.decodeIfPresent(String.self, forKey: .modeTransportSymbole)
             modeRetraitLibelle = try c.decodeIfPresent(String.self, forKey: .modeRetraitLibelle)
             accentTheme = try c.decodeIfPresent(String.self, forKey: .accentTheme)
+            pickupDeadline = try c.decodeIfPresent(String.self, forKey: .pickupDeadline)
+            hidePinOnLockScreen = try c.decodeIfPresent(Bool.self, forKey: .hidePinOnLockScreen) ?? true
+            isReadyForPickup = try c.decodeIfPresent(Bool.self, forKey: .isReadyForPickup) ?? false
         }
 
         var statut: StatutColis {

@@ -1,6 +1,21 @@
 import SwiftUI
 import MapKit
 
+enum KargoCarteFiltre: String, CaseIterable, Identifiable {
+    case tous, aRetirer, enTransit
+    var id: String { rawValue }
+    var libelle: String {
+        switch self { case .tous: return "Tous"; case .aRetirer: return "À retirer"; case .enTransit: return "En transit" }
+    }
+    func inclut(statut: StatutColis, estDisponibleRetrait: Bool, aUnCodeRetrait: Bool) -> Bool {
+        switch self {
+        case .tous: return true
+        case .aRetirer: return estDisponibleRetrait || aUnCodeRetrait || statut == .readyForPickup
+        case .enTransit: return statut == .inTransit || statut == .outForDelivery
+        }
+    }
+}
+
 struct CarteColisView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -25,6 +40,7 @@ struct CarteColisView: View {
     )
     @State private var spanCarte: CLLocationDegrees = 11
     @State private var selectionId: UUID?
+    @State private var filtreCarte: KargoCarteFiltre = .tous
     @State private var selectionCarteId: UUID?
     @AppStorage("kargo_map_selected_parcel_id") private var mapSelectionKey = ""
     @State private var mapSelectionTask: Task<Void, Never>?
@@ -60,7 +76,13 @@ struct CarteColisView: View {
     }
 
     private var geolocalises: [Colis] {
-        store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
+        store.colisActifs.filter {
+            coordonneeCarte(for: $0) != nil && filtreCarte.inclut(
+                statut: $0.statutEffectif,
+                estDisponibleRetrait: $0.estDisponibleRetrait,
+                aUnCodeRetrait: $0.aUnCodeRetrait
+            )
+        }
     }
 
     /// Prépare les groupes une seule fois par rendu de la vue, plutôt que dans chaque annotation MapKit.
@@ -329,6 +351,14 @@ struct CarteColisView: View {
             .onDisappear {
                 mapSelectionTask?.cancel()
             }
+            .onChange(of: filtreCarte) { _, _ in
+                mapSelectionTask?.cancel()
+                if let id = selectionId, !geolocalises.contains(where: { $0.id == id }) {
+                    selectionId = geolocalises.first?.id
+                    selectionCarteId = geolocalises.first?.id
+                }
+                if geolocalises.isEmpty { selectionId = nil; selectionCarteId = nil }
+            }
             .onChange(of: mapSelectionKey) { _, raw in
                 guard let id = UUID(uuidString: raw), geolocalises.contains(where: { $0.id == id }) else { return }
                 selectionId = id
@@ -419,6 +449,13 @@ struct CarteColisView: View {
             .padding()
         } else {
             VStack(spacing: 12) {
+                Picker("Filtrer les colis", selection: $filtreCarte) {
+                    ForEach(KargoCarteFiltre.allCases) { filtre in Text(filtre.libelle).tag(filtre) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("map-parcel-filter")
+                .padding(.horizontal, 16)
+
                 if geolocalises.count > 1 && !estPaysageCompact {
                     HStack(spacing: 6) {
                         Button {
@@ -612,6 +649,14 @@ struct CarteColisView: View {
                         .foregroundStyle(.secondary)
                         .padding(6)
                         .background(KargoPalette.surfaceSubtile, in: .circle)
+                }
+                if c.aUnCodeRetrait {
+                    Label("PIN", systemImage: "key.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(KargoPalette.emeraude)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(KargoPalette.emeraude.opacity(0.12), in: Capsule())
+                        .accessibilityLabel("Code PIN de retrait disponible")
                 }
                 if estRelaisPrecis {
                     Image(systemName: "mappin.circle.fill")

@@ -69,6 +69,17 @@ enum KargoPalette {
     })
 
     static let fondClair = Color(uiColor: .systemBackground)
+    static let noir = Color.black
+
+    static func heroTopFade(_ scheme: ColorScheme) -> LinearGradient {
+        let scrim = scheme == .dark ? noir : Color.white
+        return LinearGradient(stops: [
+            .init(color: scrim.opacity(0.94), location: 0.0),
+            .init(color: scrim.opacity(0.78), location: 0.42),
+            .init(color: scrim.opacity(0.30), location: 0.78),
+            .init(color: .clear, location: 1.0)
+        ], startPoint: .top, endPoint: .bottom)
+    }
 
     /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
     static var accent: Color {
@@ -85,13 +96,13 @@ enum KargoPalette {
     static let surfaceSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor.white.withAlphaComponent(0.085)
-            : UIColor.black.withAlphaComponent(0.035)
+            : UIKargoPalette.noir.withAlphaComponent(0.035)
     })
 
     static let bordureSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor.white.withAlphaComponent(0.10)
-            : UIColor.black.withAlphaComponent(0.075)
+            : UIKargoPalette.noir.withAlphaComponent(0.075)
     })
 
     /// Teinte de marque par transporteur ; repli sur la couleur fournie pour les IDs inconnus.
@@ -116,7 +127,7 @@ enum KargoPalette {
 
     /// Fondu du Hero adapté au thème : scrim noir en sombre, clair en mode clair.
     static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
-        let scrim = scheme == .dark ? Color.black : Color.white
+        let scrim = scheme == .dark ? KargoPalette.noir : Color.white
         return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
@@ -310,7 +321,7 @@ private struct KargoGlassCapsuleModifier: ViewModifier {
             content
                 .background(KargoPalette.surfaceCalme.opacity(0.96), in: .capsule)
                 .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                .shadow(color: Color.black.opacity(0.045), radius: 6, y: 2)
+                .shadow(color: KargoPalette.noir.opacity(0.045), radius: 6, y: 2)
         }
     }
 }
@@ -779,7 +790,7 @@ struct KargoQRCodeView: View {
                     .background(Color.white, in: .rect(cornerRadius: 12, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.6)
+                            .strokeBorder(KargoPalette.noir.opacity(0.08), lineWidth: 0.6)
                     )
             } else {
                 Image(systemName: "qrcode")
@@ -815,7 +826,7 @@ struct PreuvePhotoZoomSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                KargoPalette.noir.ignoresSafeArea()
 
                 Image(uiImage: image)
                     .resizable()

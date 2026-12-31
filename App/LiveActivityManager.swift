@@ -16,6 +16,12 @@ final class LiveActivityManager {
     private static let carteVersionKey = "kargo_live_activity_map_ver_v1"
     nonisolated static let limiteActivitesSimultanees = 3
 
+    nonisolated static func relevanceScore(pour colis: Colis) -> Double {
+        colis.estLivraisonAujourdhui ? 100.0 : 65.0
+    }
+    nonisolated static func staleDate(maintenant: Date = Date()) -> Date {
+        maintenant.addingTimeInterval(4 * 3600)
+    }
     nonisolated static func peutAjouterLiveActivity(nombreActives: Int) -> Bool {
         nombreActives >= 0 && nombreActives < limiteActivitesSimultanees
     }
@@ -165,8 +171,8 @@ final class LiveActivityManager {
         )
         let content = ActivityContent(
             state: state,
-            staleDate: Date().addingTimeInterval(4 * 3600),
-            relevanceScore: colis.estLivraisonAujourdhui ? 100.0 : 65.0
+            staleDate: Self.staleDate(),
+            relevanceScore: Self.relevanceScore(pour: colis)
         )
 
         // Si le même colis est déjà actif, mise à jour fluide en place (zéro flash ni collision chronod).
@@ -492,7 +498,10 @@ final class LiveActivityManager {
             modeTransportLibelle: colis.modeTransportCarte?.libelle,
             modeTransportSymbole: colis.modeTransportCarte?.symbole,
             modeRetraitLibelle: colis.libelleDestinationLiveActivity,
-            accentTheme: KargoAccent.monochrome.rawValue
+            accentTheme: KargoAccent.monochrome.rawValue,
+            pickupDeadline: colis.dateLimiteRetrait?.formatted(date: .abbreviated, time: .omitted),
+            hidePinOnLockScreen: KargoReglagesPartages.masquerPinVerrouille,
+            isReadyForPickup: colis.estDisponibleRetrait
         )
     }
 

@@ -3,6 +3,10 @@ import SwiftUI
 import ActivityKit
 import UIKit
 
+enum KargoPalette {
+    static let noir = Color.black
+}
+
 struct KargoLiveActivity: Widget {
     private static func safeProgress(_ value: Double) -> Double {
         guard value.isFinite else { return 0.06 }
@@ -14,10 +18,8 @@ struct KargoLiveActivity: Widget {
         return Int((min(max(value, 0.0), 1.0) * 100.0).rounded())
     }
 
-    private static func pinVisible(_ code: String?) -> String? {
-        // Le réglage est commun à l'écran verrouillé, la Dynamic Island et la Smart Stack.
-        // Le PIN ne doit jamais être rendu dans une surface visible sans déverrouillage.
-        if KargoReglagesPartages.masquerPinVerrouille { return nil }
+    private static func pinVisible(_ code: String?, hidden: Bool) -> String? {
+        if hidden { return nil }
         guard let c = code?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else { return nil }
         return c
     }
@@ -56,7 +58,7 @@ struct KargoLiveActivity: Widget {
         ActivityConfiguration(for: KargoActivityAttributes.self) { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait)
+            let pin = Self.pinVisible(s.codeRetrait, hidden: s.hidePinOnLockScreen)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
@@ -214,7 +216,7 @@ private struct KargoLockScreenLiveView: View {
     }
 
     private var fondBadge: Color {
-        estNeutre ? Color.black.opacity(0.62) : accent.opacity(0.92)
+        estNeutre ? KargoPalette.noir.opacity(0.62) : accent.opacity(0.92)
     }
 
     private var fondIcone: Color {
@@ -233,9 +235,12 @@ private struct KargoLockScreenLiveView: View {
                     Image(systemName: "key.horizontal.fill")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(accent)
-                    Text("Code de retrait")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.78))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Code de retrait").font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.78))
+                        if let deadline = state.pickupDeadline, !deadline.isEmpty {
+                            Text("Avant le \(deadline)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.62))
+                        }
+                    }
                     Spacer(minLength: 4)
                     Text(pin)
                         .font(.caption.weight(.bold).monospacedDigit())
@@ -248,7 +253,7 @@ private struct KargoLockScreenLiveView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Color.black.opacity(0.42), in: Capsule())
+                .background(KargoPalette.noir.opacity(0.42), in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
             }
         }
@@ -279,10 +284,10 @@ private struct KargoLockScreenLiveView: View {
                 // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.90), location: 0.0),
-                        .init(color: Color.black.opacity(0.82), location: 0.28),
-                        .init(color: Color.black.opacity(0.94), location: 0.62),
-                        .init(color: Color.black.opacity(0.995), location: 1.0),
+                        .init(color: KargoPalette.noir.opacity(0.90), location: 0.0),
+                        .init(color: KargoPalette.noir.opacity(0.82), location: 0.28),
+                        .init(color: KargoPalette.noir.opacity(0.94), location: 0.62),
+                        .init(color: KargoPalette.noir.opacity(0.995), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -305,7 +310,7 @@ private struct KargoLockScreenLiveView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.68), in: .capsule)
+                        .background(KargoPalette.noir.opacity(0.68), in: .capsule)
                         .fixedSize(horizontal: true, vertical: false)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -370,7 +375,7 @@ private struct KargoLockScreenLiveView: View {
                     Spacer(minLength: 6)
                     Text(badge)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(estNeutre ? Color.white : Color.black)
+                        .foregroundStyle(estNeutre ? Color.white : KargoPalette.noir)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(fondBadge, in: .capsule)

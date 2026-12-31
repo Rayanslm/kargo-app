@@ -48,6 +48,9 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
                     location: item.lieu,
                     eta: item.etaIA ?? item.eta,
                     pickupCode: item.codeRetrait,
+                    carrierId: item.transporteur.lowercased().filter { $0.isLetter || $0.isNumber },
+                    carrierName: item.transporteur,
+                    updatedAt: snapshot.misAJour,
                     pickupMode: {
                         let source = (item.relaisAdresse ?? "").lowercased()
                         if source.contains("locker") || source.contains("consigne") { return "Locker" }
