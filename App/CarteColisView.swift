@@ -386,9 +386,9 @@ struct CarteColisView: View {
 
     private var hudSuperieurGauche: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(KargoPalette.accent)
-                .frame(width: 8, height: 8)
+            Image(systemName: "shippingbox.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
             Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.primary)

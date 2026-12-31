@@ -43,6 +43,10 @@ struct RacineView: View {
             }
         }
         .tint(KargoPalette.accent)
+        .toolbarBackground(Color(red: 0.035, green: 0.055, blue: 0.09), for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
+        .preferredColorScheme(.dark)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {

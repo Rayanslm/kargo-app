@@ -1202,9 +1202,9 @@ struct ColisListView: View {
             afficherEtatServeur = true
         } label: {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(couleurPastille)
-                    .frame(width: 6, height: 6)
+                Image(systemName: store.serveurPersonnelActive ? "server.rack" : "iphone")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(couleurPastille)
                 Text("\(store.colisActifs.count) en cours")
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -1248,7 +1248,9 @@ struct ColisListView: View {
     private var panneauEtatServeur: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Circle().fill(couleurPastille).frame(width: 9, height: 9)
+                Image(systemName: store.serveurEnLigne == false ? "wifi.slash" : "server.rack")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(couleurPastille)
                 Text(libelleEtatServeur).font(.headline)
                 Spacer(minLength: 8)
                 if !store.serveurPersonnelActive {
@@ -1788,10 +1790,9 @@ private struct KargoHeroMapPage: View {
                     ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
                         if idx < route.count - 1 {
                             Annotation("", coordinate: pt, anchor: .center) {
-                                Circle()
-                                    .fill(couleurTrace.opacity(0.58))
-                                    .frame(width: idx == 0 ? 9 : 7, height: idx == 0 ? 9 : 7)
-                                    .overlay(Circle().stroke(KargoPalette.bordureSubtile.opacity(0.7), lineWidth: 0.8))
+                                Image(systemName: idx == 0 ? "shippingbox.fill" : "chevron.right")
+                                    .font(.system(size: idx == 0 ? 10 : 8, weight: .bold))
+                                    .foregroundStyle(.white.opacity(idx == 0 ? 0.88 : 0.58))
                             }
                         }
                     }
@@ -1831,7 +1832,9 @@ private struct KargoHeroMapPage: View {
                     let etat = animerParcours
                         ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 18.0)
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
-                    let t = progressionHeroAffichee(aLaDate: context.date)
+                    // La tête du colis suit le cycle temporel animé ; la progression métier
+                    // reste réservée à la barre de progression de livraison.
+                    let t = animerParcours ? etat.progression : progressionHeroAffichee(aLaDate: context.date)
                     let fondu = animerParcours ? etat.opaciteGlobale : 1.0
                     let pulse = animerParcours
                         ? (courbe.count >= 2 ? etat.pulseArrivee : 0.5 + 0.5 * sin(etat.phaseHaloSeul * 2.0 * .pi))
@@ -1873,6 +1876,32 @@ private struct KargoHeroMapPage: View {
                             dessiner(sQueueDouce, couleur: couleurTrace.opacity(0.62 * fondu), largeur: 3.8)
                             dessiner(sHaloTete, couleur: couleurTrace.opacity(0.17 * fondu), largeur: 9.5)
                             dessiner(sCoeurTete, couleur: couleurTrace.opacity(0.94 * fondu), largeur: 3.4)
+
+                            // Deux chevrons glissent sur la polyline derrière le colis.
+                            if animerParcours && courbe.count >= 2 {
+                                for recul in [0.055, 0.115] {
+                                    let tChevron = max(0, t - recul)
+                                    if let coord = KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: tChevron),
+                                       let avant = proxy.convert(coord, to: .local),
+                                       let suivantCoord = KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: min(1, tChevron + 0.012)),
+                                       let suivant = proxy.convert(suivantCoord, to: .local) {
+                                        let dx = suivant.x - avant.x
+                                        let dy = suivant.y - avant.y
+                                        let longueur = max(1, hypot(dx, dy))
+                                        let ux = dx / longueur
+                                        let uy = dy / longueur
+                                        let px = -uy
+                                        let py = ux
+                                        let pointe = CGPoint(x: avant.x + ux * 5, y: avant.y + uy * 5)
+                                        let base = CGPoint(x: avant.x - ux * 4, y: avant.y - uy * 4)
+                                        var chevron = Path()
+                                        chevron.move(to: CGPoint(x: base.x + px * 4, y: base.y + py * 4))
+                                        chevron.addLine(to: pointe)
+                                        chevron.addLine(to: CGPoint(x: base.x - px * 4, y: base.y - py * 4))
+                                        context.stroke(chevron, with: .color(.white.opacity(0.72 * fondu)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                                    }
+                                }
+                            }
                         }
                         .allowsHitTesting(false)
 
@@ -2041,9 +2070,9 @@ private struct KargoHeroMapPage: View {
                     Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.8)
                         .foregroundStyle(.white.opacity(0.94)).lineLimit(1)
                 }
-                .padding(.horizontal, 9).padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.6))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Color.white.opacity(0.10), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
 
                 // Nom du colis (titre fort centré)
                 Button(action: onOuvrir) {

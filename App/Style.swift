@@ -7,11 +7,8 @@ import UIKit
 
 enum KargoPalette {
     // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
-    static let fond = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.055, green: 0.075, blue: 0.115, alpha: 1)
-            : UIColor(red: 0.925, green: 0.936, blue: 0.952, alpha: 1)
-    })
+    // Fond Obsidienne uniforme, inspiré de l'interface Apple TV.
+    static let fond = Color(red: 0.05, green: 0.08, blue: 0.13)
 
     static let encre = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
@@ -193,64 +190,10 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 // MARK: - Fond atmosphérique Liquid Glass
 
 struct KargoGlassBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
     var body: some View {
-        ZStack {
-            KargoPalette.fond
-                .ignoresSafeArea()
-
-            if !reduceTransparency {
-                RadialGradient(
-                    colors: [
-                        KargoPalette.accent.opacity(scheme == .dark ? 0.14 : 0.075),
-                        KargoPalette.accent.opacity(0)
-                    ],
-                    center: .topTrailing,
-                    startRadius: 18,
-                    endRadius: 520
-                )
-                .ignoresSafeArea()
-
-                RadialGradient(
-                    colors: [
-                        KargoPalette.accent.opacity(scheme == .dark ? 0.10 : 0.055),
-                        KargoPalette.accent.opacity(0)
-                    ],
-                    center: .bottomLeading,
-                    startRadius: 12,
-                    endRadius: 440
-                )
-                .ignoresSafeArea()
-
-                RadialGradient(
-                    colors: [KargoPalette.cyan.opacity(scheme == .dark ? 0.075 : 0.032), .clear],
-                    center: .topLeading,
-                    startRadius: 12,
-                    endRadius: 430
-                )
-                .ignoresSafeArea()
-
-                RadialGradient(
-                    colors: [KargoPalette.indigo.opacity(scheme == .dark ? 0.065 : 0.028), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 16,
-                    endRadius: 470
-                )
-                .ignoresSafeArea()
-
-                LinearGradient(
-                    colors: scheme == .dark
-                        ? [Color.white.opacity(0.035), Color.clear, KargoPalette.accent.opacity(0.018)]
-                        : [Color.white.opacity(0.72), Color.clear, KargoPalette.accent.opacity(0.025)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-            }
-        }
-        .accessibilityHidden(true)
+        KargoPalette.fond
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
@@ -559,10 +502,6 @@ struct BoardingPassDivider: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(couleur.opacity(0.75))
-                .frame(width: 4, height: 4)
-
             GeometryReader { geo in
                 let y = geo.size.height / 2
                 Path { path in
@@ -579,10 +518,6 @@ struct BoardingPassDivider: View {
                 )
             }
             .frame(height: 6)
-
-            Circle()
-                .fill(couleur.opacity(0.75))
-                .frame(width: 4, height: 4)
         }
         .padding(.horizontal, margeHorizontale)
         .frame(height: 8)
@@ -597,20 +532,21 @@ struct StatutBadge: View {
     var compact: Bool = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: compact ? 5 : 6) {
+        HStack(alignment: .center, spacing: compact ? 5 : 6) {
             Image(systemName: statut.symbole)
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                .foregroundStyle(KargoPalette.pointStatut(statut))
+                .foregroundStyle(.white.opacity(0.88))
                 .accessibilityHidden(true)
-            Text(statut.libelle)
-                .font((compact ? Font.caption2 : Font.caption).weight(.medium))
+            Text(statut.libelle.uppercased())
+                .font((compact ? Font.caption2 : Font.caption).weight(.semibold))
+                .tracking(0.8)
                 .lineLimit(1)
         }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, compact ? 8 : 10)
-        .padding(.vertical, compact ? 4 : 5)
-        .background(KargoPalette.surfaceSubtile, in: .capsule)
-        .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.6))
+        .foregroundStyle(.white.opacity(0.94))
+        .padding(.horizontal, compact ? 9 : 11)
+        .padding(.vertical, compact ? 5 : 6)
+        .background(Color.white.opacity(0.10), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7))
     }
 }
 
@@ -692,10 +628,10 @@ struct KargoMiniRail: View {
                 Capsule()
                     .fill(couleur.opacity(0.92))
                     .frame(width: max(10, w * p), height: 3.5)
-                Circle()
+                Capsule()
                     .fill(couleur)
-                    .frame(width: 7.5, height: 7.5)
-                    .offset(x: max(0, min(w - 7.5, w * p - 3.75)))
+                    .frame(width: 5, height: 3)
+                    .offset(x: max(0, min(w - 5, w * p - 2.5)))
             }
             .frame(maxHeight: .infinity)
         }
@@ -728,9 +664,9 @@ struct KargoRouteRail: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color.secondary.opacity(0.55))
-                        .frame(width: 6, height: 6)
+                    Image(systemName: "shippingbox")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     Text(origineLabel)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
@@ -778,10 +714,10 @@ struct BarreEtapes: View {
                     Capsule()
                         .fill(fillColor.opacity(0.90))
                         .frame(width: max(12, w * p), height: 4.5)
-                    Circle()
+                    Capsule()
                         .fill(fillColor)
-                        .frame(width: 10, height: 10)
-                        .offset(x: max(0, min(w - 10, w * p - 5)))
+                        .frame(width: 5, height: 4)
+                        .offset(x: max(0, min(w - 5, w * p - 2.5)))
                 }
                 .frame(maxHeight: .infinity)
             }
