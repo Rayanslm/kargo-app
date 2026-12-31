@@ -1824,7 +1824,8 @@ private struct KargoHeroMapPage: View {
                     }
                 }
                 .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-                .ignoresSafeArea()
+                // La carte du Hero doit rester strictement dans son viewport.
+                // Ignorer la safe area la faisait déborder sous la Dynamic Island au repos.
                 .allowsHitTesting(false)
 
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
