@@ -137,103 +137,107 @@ struct KargoLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
-            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.
-            // La Dynamic Island reste le point d’accès rapide au code de retrait.
             let prog = Self.safeProgress(s.progression)
-            let pct = Self.safePercent(s.progression)
-            let accent = Self.accent(pour: s)
-            let modeCourt = KargoLiveActivityFormatter.modeRetraitCourt(s.modeRetraitLibelle)
-            let lieuCourt = s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
 
             return DynamicIsland {
+                // Haut gauche : logo transporteur, avec marge pour ne pas toucher le rayon.
                 DynamicIslandExpandedRegion(.leading) {
-                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
-                    
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    KargoIslandExpandedTrailing(
-                        libelle: modeCourt ?? KargoLiveActivityFormatter.bornerLabel(s.statutLibelle, max: 12),
-                        accent: accent,
-                        estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
+                    KargoIslandCarrierLogo(
+                        transporteurId: s.transporteurId,
+                        transporteurNom: s.transporteurNom,
+                        taille: 24
                     )
+                    .padding(.leading, 8)
+                    .padding(.top, 4)
                 }
+
+                // Haut droite : badge court, jamais tronqué.
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(s.isReadyForPickup ? "Prêt" : "Transit")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.blue.opacity(0.35), in: Capsule())
+                        .padding(.trailing, 8)
+                        .padding(.top, 4)
+                }
+
+                // Bas : colis, statut, relais, code et progression réelle.
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(s.nom)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                        Text(s.statutLibelle)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                        if modeCourt != nil || !lieuCourt.isEmpty {
-                            HStack(spacing: 5) {
-                                Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
-                                    .font(.system(size: 9.5, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.nom)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+
+                            Text(s.statutLibelle)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+
+                        if !s.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            HStack(spacing: 6) {
+                                Image(systemName: "shippingbox")
+                                    .font(.caption)
+                                    .foregroundStyle(.cyan)
+                                Text(s.lieuActuel)
+                                    .font(.caption)
                                     .foregroundStyle(.white.opacity(0.82))
-                                Text([modeCourt, lieuCourt.isEmpty ? nil : lieuCourt].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 9.5, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(1)
                                     .truncationMode(.tail)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
 
-                        if let code = Self.pinVisible(s.codeRetrait, hidden: false) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "key.horizontal.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(.white.opacity(0.9))
-                                Text("Code de retrait")
-                                    .font(.system(size: 9.5, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.82))
-                                Spacer(minLength: 4)
+                        if let code = Self.pinVisible(s.codeRetrait, hidden: false), !code.isEmpty {
+                            HStack {
+                                Label("Code de retrait", systemImage: "key.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                Spacer()
                                 Text(code)
-                                    .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
-                                    .tracking(0.7)
+                                    .font(.system(.caption, design: .monospaced).weight(.bold))
                                     .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
+                                    .monospacedDigit()
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            .padding(.horizontal, 7)
+                            .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
-                        KargoDeliveryMotion(progression: prog, accent: accent)
-                            .padding(.horizontal, 7)
-                            .padding(.bottom, 2)
+                        ProgressView(value: prog)
+                            .tint(.blue)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 1)
-                    .padding(.horizontal, 1)
+                    .padding(.horizontal, 6)
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 20, height: 20)
-                    .fixedSize()
+                KargoIslandCarrierLogo(
+                    transporteurId: s.transporteurId,
+                    transporteurNom: s.transporteurNom,
+                    taille: 20
+                )
+                .padding(.leading, 2)
             } compactTrailing: {
                 Text(s.isReadyForPickup ? "PIN" : "OK")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(accent)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.cyan)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             } minimal: {
-                KargoIslandCarrierLogo(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, taille: 18)
-                    .frame(width: 18, height: 18)
-                    .fixedSize()
+                KargoIslandCarrierLogo(
+                    transporteurId: s.transporteurId,
+                    transporteurNom: s.transporteurNom,
+                    taille: 18
+                )
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: Self.pinVisible(s.codeRetrait, hidden: false)))
-            .keylineTint(.clear)
-            .contentMargins(.all, 10, for: .expanded)
-            .contentMargins(.all, 7, for: .compactLeading)
-            .contentMargins(.all, 7, for: .compactTrailing)
-            .contentMargins(.all, 5, for: .minimal)
+            .keylineTint(.blue)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
