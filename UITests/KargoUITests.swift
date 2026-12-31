@@ -252,16 +252,22 @@ final class KargoUITests: XCTestCase {
         XCTAssertLessThan(heroSousEstimation.frame.minY, titreAccueil.frame.maxY, "La carte doit commencer derrière l’en-tête flottant et occuper le haut de l’écran ; le bandeau reste superposé à la carte.")
         capture("13-entete-accueil-retour-haut-sombre")
 
-        // Après le retour au sommet, SwiftUI peut exposer la barre d'onglets
-        // comme un conteneur Other plutôt que TabBar dans l'arbre d'accessibilité.
-        // Utiliser le bouton accessible si présent, sinon sa zone visuelle native.
+        // La Tab Bar ne doit pas rester minimisée après le retour en haut.
+        // On vérifie le vrai bouton accessible, puis on l'active sans coordonnées de secours.
         let boutonReglages = app.tabBars.buttons["Réglages"]
-        if boutonReglages.waitForExistence(timeout: 3) {
-            boutonReglages.tap()
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.96)).tap()
-        }
-        XCTAssertTrue(app.staticTexts["Apparence"].waitForExistence(timeout: 8), "L'onglet Réglages doit rester accessible après le retour au sommet.")
+        XCTAssertTrue(
+            boutonReglages.waitForExistence(timeout: 8),
+            "La barre d’onglets doit rester déployée après le retour au sommet."
+        )
+        XCTAssertTrue(
+            boutonReglages.isHittable,
+            "L’onglet Réglages doit rester visible et utilisable après le défilement."
+        )
+        boutonReglages.tap()
+        XCTAssertTrue(
+            app.staticTexts["Apparence"].waitForExistence(timeout: 8),
+            "L'onglet Réglages doit rester accessible après le retour au sommet."
+        )
         // Les interrupteurs sont recherchés par leur libellé VoiceOver, pas par un identifiant SwiftUI non exposé comme label de switch.
         let liveToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Live Activity auto le jour de livraison")).firstMatch
         let statusToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Alertes de changement de statut")).firstMatch

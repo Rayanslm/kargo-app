@@ -47,7 +47,7 @@ struct RacineView: View {
         .toolbarBackground(Color(uiColor: .systemBackground), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .preferredColorScheme(KargoApparence(rawValue: apparenceRaw)?.colorScheme)
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {
                 let (icone, couleur) = iconeBandeau(bandeau)
