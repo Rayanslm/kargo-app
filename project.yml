@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.2.103"
-    CURRENT_PROJECT_VERSION: "3303"
+    MARKETING_VERSION: "3.2.104"
+    CURRENT_PROJECT_VERSION: "3304"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -154,7 +154,9 @@ targets:
     sources:
       - Watch
       - Shared/KargoWatchPayload.swift
-      - App/Assets.xcassets
+      - path: App/Assets.xcassets
+        excludes:
+          - AppIcon.appiconset
     info:
       path: Watch/Info.plist
       properties:
