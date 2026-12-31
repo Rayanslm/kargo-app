@@ -208,6 +208,7 @@ struct ColisDetailView: View {
         .toolbarBackground(.bar, for: .navigationBar)
         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
         .navigationTitle(c.transporteur.nom)
+        .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
