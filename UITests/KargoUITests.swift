@@ -260,7 +260,7 @@ final class KargoUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        sleep(2)
+        sleep(4)
         capture("15-dynamic-island-compact")
 
         // Appui long au centre de la zone capteurs : iOS développe la Live Activity.
@@ -268,7 +268,7 @@ final class KargoUITests: XCTestCase {
             withNormalizedOffset: CGVector(dx: 0.50, dy: 0.025)
         )
         zoneDynamicIsland.press(forDuration: 1.2)
-        sleep(1)
+        sleep(3)
         capture("16-dynamic-island-developpee")
 
         app.activate()
