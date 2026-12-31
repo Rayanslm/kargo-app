@@ -243,12 +243,14 @@ final class KargoUITests: XCTestCase {
     func testDynamicIslandLiveActivity() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "dark", "--screenshot-live-activity"])
 
-        let confirmation = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Dynamic Island")
-        ).firstMatch
+        let confirmation = app.descendants(matching: .any)["kargo-status-banner"]
         XCTAssertTrue(
             confirmation.waitForExistence(timeout: 25),
-            "Kargo doit confirmer la création d'une vraie Live Activity avant la capture."
+            "Le chemin de capture doit retourner un résultat ActivityKit accessible."
+        )
+        XCTAssertTrue(
+            confirmation.label.localizedCaseInsensitiveContains("épinglé"),
+            "ActivityKit n'a pas créé l'activité : \(confirmation.label)"
         )
 
         XCUIDevice.shared.press(.home)
