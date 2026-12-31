@@ -7,6 +7,55 @@ enum KargoPalette {
     static let noir = Color.black
 }
 
+private struct KargoIslandCarrierLogo: View {
+    let transporteurId: String?
+    let transporteurNom: String
+    let taille: CGFloat
+
+    private var assetName: String? {
+        switch (transporteurId ?? "").lowercased().filter { $0.isLetter || $0.isNumber } {
+        case "colissimo": "KargoCarrierColissimo"
+        case "laposte", "pickup": "KargoCarrierLaPoste"
+        case "chronopost", "shop2shop": "KargoCarrierChronopost"
+        case "mondialrelay": "KargoCarrierMondialRelay"
+        case "relaiscolis": "KargoCarrierRelaisColis"
+        case "dpd": "KargoCarrierDPD"
+        case "gls": "KargoCarrierGLS"
+        case "ups": "KargoCarrierUPS"
+        case "fedex": "KargoCarrierFedEx"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": "KargoCarrierDHL"
+        case "inpost": "KargoCarrierInPost"
+        case "amazon", "swiship": "KargoCarrierAmazon"
+        case "vintedgo": "KargoCarrierVintedGo"
+        case "cainiao": "KargoCarrierCainiao"
+        case "colisprive": "KargoCarrierColisPrive"
+        case "postnl": "KargoCarrierPostNL"
+        case "bpost": "KargoCarrierBPost"
+        case "royalmail": "KargoCarrierRoyalMail"
+        case "usps": "KargoCarrierUSPS"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let assetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Image(systemName: "shippingbox.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: taille, height: taille)
+        .clipped()
+        .accessibilityLabel(transporteurNom)
+    }
+}
+
 struct KargoLiveActivity: Widget {
     private static func safeProgress(_ value: Double) -> Double {
         guard value.isFinite else { return 0.06 }
@@ -175,7 +224,7 @@ struct KargoLiveActivity: Widget {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             } minimal: {
-                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
+                KargoIslandCarrierLogo(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, taille: 18)
                     .frame(width: 18, height: 18)
                     .fixedSize()
             }
@@ -361,7 +410,7 @@ private struct KargoLockScreenLiveView: View {
             // Repli architectural sobre si aucune coordonnée GPS n'est encore connue
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom)
+                    KargoIslandCarrierLogo(transporteurId: state.transporteurId, transporteurNom: state.transporteurNom, taille: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.nom)
                             .font(.subheadline.weight(.semibold))
@@ -430,7 +479,7 @@ private struct KargoWatchLiveView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
-                KargoCarrierMark(id: state.transporteurId, nom: state.transporteurNom, compact: true)
+                KargoIslandCarrierLogo(transporteurId: state.transporteurId, transporteurNom: state.transporteurNom, taille: 18)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.nom)
                         .font(.headline.weight(.semibold))
@@ -505,10 +554,9 @@ private struct KargoIslandLeading: View {
     var body: some View {
         // Le logo étendu garde une marge intérieure pour ne pas toucher l'arrondi système.
         let dimension: CGFloat = expanded ? 30 : 18
-        KargoCarrierMark(
-            id: transporteurId,
-            nom: transporteurNom,
-            compact: true,
+        KargoIslandCarrierLogo(
+            transporteurId: transporteurId,
+            transporteurNom: transporteurNom,
             taille: dimension
         )
         .frame(width: dimension, height: dimension)
