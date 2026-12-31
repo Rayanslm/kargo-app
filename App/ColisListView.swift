@@ -548,7 +548,9 @@ struct ColisListView: View {
             .layoutPriority(1)
         }
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
-        .padding(.top, sizeClass == .compact ? 4 : 6)
+        // Le titre et les actions restent sous la zone capteurs/Dynamic Island
+        // même lorsque le ScrollView principal ignore la safe area supérieure.
+        .padding(.top, sizeClass == .compact ? 20 : 10)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .background(alignment: .top) {
             LinearGradient(colors: [KargoPalette.fond.opacity(0.94), KargoPalette.fond.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
