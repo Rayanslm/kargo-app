@@ -410,7 +410,7 @@ struct ColisListView: View {
                     }
                 }
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
-                .padding(.top, rechercheActive ? 124 : 0)
+                .padding(.top, rechercheActive ? 124 : 132)
             }
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
