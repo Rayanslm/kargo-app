@@ -239,6 +239,34 @@ final class KargoUITests: XCTestCase {
         capture("14-reglages-interrupteurs-sombre")
     }
 
+    /// Capture la vraie Dynamic Island du SpringBoard avec une Live Activity ActivityKit active.
+    func testDynamicIslandLiveActivity() throws {
+        lancer(argumentsSupplementaires: ["--force-appearance", "dark", "--screenshot-live-activity"])
+
+        let confirmation = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Dynamic Island")
+        ).firstMatch
+        XCTAssertTrue(
+            confirmation.waitForExistence(timeout: 25),
+            "Kargo doit confirmer la création d'une vraie Live Activity avant la capture."
+        )
+
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        sleep(2)
+        capture("15-dynamic-island-compact")
+
+        // Appui long au centre de la zone capteurs : iOS développe la Live Activity.
+        let zoneDynamicIsland = springboard.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035)
+        )
+        zoneDynamicIsland.press(forDuration: 1.2)
+        sleep(1)
+        capture("16-dynamic-island-developpee")
+
+        app.activate()
+    }
+
     /// Vérifie que la navigation principale reste accessible après la refonte.
     func testNavigationPrincipaleEtAccesAjout() throws {
         lancer()
