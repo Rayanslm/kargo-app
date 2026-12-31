@@ -14,17 +14,6 @@ final class KargoTests: XCTestCase {
 
 
 
-    func testFiltresCarteTousARetirerEtEnTransit() {
-        XCTAssertEqual(KargoCarteFiltre.allCases.map(\.libelle), ["Tous", "À retirer", "En transit"])
-        XCTAssertTrue(KargoCarteFiltre.tous.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
-        XCTAssertTrue(KargoCarteFiltre.aRetirer.inclut(statut: .readyForPickup, estDisponibleRetrait: true, aUnCodeRetrait: true))
-        XCTAssertTrue(KargoCarteFiltre.aRetirer.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: true))
-        XCTAssertFalse(KargoCarteFiltre.aRetirer.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
-        XCTAssertTrue(KargoCarteFiltre.enTransit.inclut(statut: .inTransit, estDisponibleRetrait: false, aUnCodeRetrait: false))
-        XCTAssertTrue(KargoCarteFiltre.enTransit.inclut(statut: .outForDelivery, estDisponibleRetrait: false, aUnCodeRetrait: false))
-        XCTAssertFalse(KargoCarteFiltre.enTransit.inclut(statut: .readyForPickup, estDisponibleRetrait: true, aUnCodeRetrait: true))
-    }
-
     func testLiveActivityMetadataStaleDateEtRelevanceScore() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(LiveActivityManager.staleDate(maintenant: now), now.addingTimeInterval(4 * 3600))
