@@ -608,28 +608,28 @@ private struct KargoDeliveryMotion: View {
 
     var body: some View {
         GeometryReader { geo in
-            let width = max(geo.size.width - 18, 1)
             let value = progression.isFinite ? min(max(progression, 0), 1) : 0
-            ZStack(alignment: .leading) {
+            let inset: CGFloat = 9
+            let travel = max(geo.size.width - inset * 2, 0)
+            ZStack {
                 Capsule()
                     .fill(.white.opacity(0.16))
                     .frame(height: 1.5)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, inset)
                     .offset(y: 4)
                 Circle()
                     .fill(.white.opacity(0.68))
                     .frame(width: 3, height: 3)
-                    .frame(width: 8, alignment: .trailing)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .offset(y: 4)
+                    .position(x: geo.size.width - inset, y: geo.size.height / 2 + 4)
                 Image(systemName: vehicle ? "car.side.fill" : "shippingbox.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accent)
                     .shadow(color: accent.opacity(0.45), radius: 5, y: 1)
-                    .offset(x: 8 + width * value, y: 0)
+                    // Le centre du véhicule suit exactement le pourcentage reçu d'ActivityKit.
+                    .position(x: inset + travel * value, y: geo.size.height / 2)
+                    .animation(.spring(response: 0.55, dampingFraction: 0.82), value: value)
             }
-            .frame(maxHeight: .infinity, alignment: .center)
         }
         .frame(height: 12)
         .accessibilityElement(children: .ignore)
