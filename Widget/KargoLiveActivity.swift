@@ -88,7 +88,9 @@ struct KargoLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
-            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.\n            // La Dynamic Island reste le point d’accès rapide au code de retrait.\n            let prog = Self.safeProgress(s.progression)
+            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.
+            // La Dynamic Island reste le point d’accès rapide au code de retrait.
+            let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let accent = Self.accent(pour: s)
             let modeCourt = KargoLiveActivityFormatter.modeRetraitCourt(s.modeRetraitLibelle)
