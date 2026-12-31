@@ -294,7 +294,7 @@ private struct KargoLockScreenLiveView: View {
                     HStack(alignment: .top) {
                         HStack(spacing: 5) {
                             Image(systemName: state.estLivraisonAujourdhui ? "calendar.badge.clock" : icone)
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.caption.weight(.semibold)).imageScale(.small).frame(width: 13, height: 13)
                                 .foregroundStyle(.white.opacity(0.95))
                             Text(state.estLivraisonAujourdhui ? "Aujourd’hui" : state.statutLibelle)
                                 .font(.system(size: 10, weight: .bold))
@@ -345,9 +345,7 @@ private struct KargoLockScreenLiveView: View {
                         KargoLiveProgressBar(progression: prog, accent: accent)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 18)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hauteurCarte)
@@ -573,26 +571,17 @@ private struct KargoIslandExpandedTrailing: View {
 private struct KargoLiveProgressBar: View {
     let progression: Double
     let accent: Color
-
     var body: some View {
         GeometryReader { geo in
-            let w = max(geo.size.width, 1)
-            let p = min(max(progression, 0.06), 1.0)
+            let largeur = max(geo.size.width, 1)
+            let valeur = progression.isFinite ? min(max(progression, 0.06), 1.0) : 0.06
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.quaternary)
-                    .frame(height: 4)
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [accent.opacity(0.55), accent],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: max(10, w * p), height: 4)
+                Capsule().fill(.quaternary).frame(height: 4)
+                Capsule().fill(LinearGradient(colors: [accent.opacity(0.55), accent], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(10, largeur * valeur), height: 4)
             }
+            .frame(height: 8).frame(maxHeight: .infinity).clipShape(Capsule())
         }
-        .frame(height: 4)
+        .frame(height: 8).padding(.horizontal, 4)
     }
 }

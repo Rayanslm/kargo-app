@@ -3,11 +3,14 @@ import SwiftUI
 /// Bandeau d'accueil : estimation automatique du prochain colis actif.
 struct PredictionAccueilBanner: View {
     @Environment(KargoStore.self) private var store
+    let colisSelectionne: Colis?
     @State private var prediction: PredictionIA?
     @State private var chargement = false
 
     private var colisCible: Colis? {
-        store.colisActifs
+        if let colisSelectionne, store.colisActifs.contains(where: { $0.id == colisSelectionne.id }),
+           !colisSelectionne.estDisponibleRetrait, colisSelectionne.statutEffectif != .exception { return colisSelectionne }
+        return store.colisActifs
             .filter { !$0.estDisponibleRetrait && $0.statutEffectif != .exception }
             .sorted {
                 let a = $0.dateLivraisonPourCalendrier ?? .distantFuture
@@ -35,6 +38,7 @@ struct PredictionAccueilBanner: View {
     }
 
     private func calculer(_ colis: Colis) async {
+        prediction = nil
         if let cache = PredictionIACache.charger(pour: colis) {
             prediction = cache
             return

@@ -314,7 +314,7 @@ struct ColisListView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         if !rechercheActive && !store.colisActifs.isEmpty {
-                            PredictionAccueilBanner()
+                            PredictionAccueilBanner(colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first)
                                 .padding(.bottom, 2)
                         }
 
@@ -362,7 +362,7 @@ struct ColisListView: View {
                     }
                 }
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
-                .padding(.top, rechercheActive ? 124 : 0)
+                .padding(.top, rechercheActive ? 124 : 106)
             }
             .ignoresSafeArea(edges: .top)
             .scrollIndicators(.hidden)
@@ -529,6 +529,10 @@ struct ColisListView: View {
         .padding(.horizontal, sizeClass == .compact ? 10 : 16)
         .padding(.top, sizeClass == .compact ? 4 : 6)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
+        .background(alignment: .top) {
+            LinearGradient(colors: [KargoPalette.fond.opacity(0.94), KargoPalette.fond.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 116).allowsHitTesting(false)
+        }
         .opacity(KargoScrollChrome.opacity(progression))
         .offset(y: KargoScrollChrome.offset(progression))
         .allowsHitTesting(KargoScrollChrome.estInteractif(progression))
@@ -609,14 +613,19 @@ struct ColisListView: View {
                         .accessibilityIdentifier("hero-carousel")
 
                         if total > 1 {
-                            HStack(spacing: 7) {
+                            HStack(spacing: 8) {
                                 Text("\(heroIndexCourant + 1)/\(total)")
-                                    .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(KargoPalette.encre)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 4)
-                                    .background(KargoPalette.surfaceSubtile, in: Capsule())
-                                    .accessibilityIdentifier("hero-counter")
+                                    .font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                                    .padding(.horizontal, 7).padding(.vertical, 4).background(.black.opacity(0.38), in: Capsule())
+                                HStack(spacing: 4) {
+                                    ForEach(0..<total, id: \.self) { page in
+                                        Capsule().fill(Color.white.opacity(page == heroIndexCourant ? 0.95 : 0.25))
+                                            .frame(width: page == heroIndexCourant ? 16 : 6, height: 3)
+                                    }
+                                }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Page \(heroIndexCourant + 1) sur \(total)")
+                                .accessibilityIdentifier("hero-counter")
                             }
                             .padding(.bottom, 12)
                         }
@@ -874,7 +883,7 @@ struct ColisListView: View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles")
                 .foregroundStyle(.secondary)
-            Text("Aperçu des colis actif.")
+            Text("Aperçu des colis actifs.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -2017,21 +2026,24 @@ private struct KargoHeroMapPage: View {
             }
             .allowsHitTesting(false)
 
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.28),
+                .init(color: Color(red: 0.015, green: 0.025, blue: 0.055).opacity(0.30), location: 0.56),
+                .init(color: Color(red: 0.015, green: 0.025, blue: 0.055).opacity(0.78), location: 1.0)
+            ], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             // 4. Bandeau overlay centré façon Apple TV
             VStack(spacing: 10) {
                 // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
                 // Eyebrow statut + lieu + compteur discret
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(KargoPalette.pointStatut(colis.statut))
-                        .frame(width: 6.5, height: 6.5)
-                    Text(ligneEyebrow)
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(colorScheme == .dark ? .white.opacity(0.88) : KargoPalette.encre.opacity(0.76))
-                        .lineLimit(1)
+                    Image(systemName: colis.statut.symbole)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
+                    Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.8)
+                        .foregroundStyle(.white.opacity(0.94)).lineLimit(1)
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.6)
 
                 // Nom du colis (titre fort centré)
                 Button(action: onOuvrir) {
@@ -2039,14 +2051,14 @@ private struct KargoHeroMapPage: View {
                         Text(colis.nom)
                             .font(.system(.title2, design: .default, weight: .bold))
                             .tracking(-0.3)
-                            .foregroundStyle(colorScheme == .dark ? .white : KargoPalette.encre)
+                            .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(colorScheme == .dark ? .white.opacity(0.86) : KargoPalette.encre.opacity(0.72))
+                            .foregroundStyle(.white.opacity(0.86))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }

@@ -440,6 +440,7 @@ struct KargoWidgetView: View {
             if let first {
                 HStack(alignment: .center, spacing: 5) {
                     Image(systemName: first.statut.symbole)
+                        .font(.caption).imageScale(.small).frame(width: 14, height: 14, alignment: .center)
                         .widgetAccentable()
                     Text(first.nom)
                         .font(.headline)
