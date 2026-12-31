@@ -128,7 +128,24 @@ struct RacineView: View {
         .onReceive(NotificationCenter.default.publisher(for: .kargoReturnHome)) { _ in
             withAnimation(.snappy(duration: 0.28)) { onglet = 0 }
         }
-        .task { await appliquerOngletCapture() }
+        .task {
+            await appliquerOngletCapture()
+            await preparerLiveActivityCapture()
+        }
+    }
+
+    /// Crée une vraie Live Activity uniquement pour la capture CI de la Dynamic Island.
+    /// Ce chemin est inaccessible en usage normal et n'active jamais l'auto-épinglage.
+    @MainActor
+    private func preparerLiveActivityCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("--screenshot-live-activity") else { return }
+        try? await Task.sleep(for: .milliseconds(900))
+        guard let colis = store.colisActifs.first else {
+            store.afficherBandeau("Capture Dynamic Island impossible : aucun colis actif.")
+            return
+        }
+        let resultat = await LiveActivityManager.shared.epingler(colis, automatique: false)
+        store.afficherBandeau(resultat)
     }
 
     /// Uniquement pour les captures CI : --screenshot-tab accueil|carte|reglages|detail|archives|ajouter|transporteurs.
