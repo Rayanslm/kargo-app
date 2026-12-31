@@ -2013,9 +2013,9 @@ private struct KargoHeroMapPage: View {
                 // Eyebrow statut + lieu + compteur discret
                 HStack(spacing: 6) {
                     Image(systemName: colis.statut.symbole)
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
                     Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.94)).lineLimit(1)
+                        .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(Color.white.opacity(0.10), in: Capsule())
@@ -2027,14 +2027,14 @@ private struct KargoHeroMapPage: View {
                         Text(colis.nom)
                             .font(.system(.title2, design: .default, weight: .bold))
                             .tracking(-0.3)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(KargoPalette.encre)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.86))
+                            .foregroundStyle(KargoPalette.encre.opacity(0.86))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
