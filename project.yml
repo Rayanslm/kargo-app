@@ -87,35 +87,43 @@ targets:
     sources:
       - Widget
       - Shared
-      - path: App/Assets.xcassets
-        excludes:
-          - AppIcon.appiconset
-    info:
-      path: Widget/Info.plist
-      properties:
-        CFBundleDisplayName: Kargo
-        CFBundleDevelopmentRegion: fr
-        CFBundleLocalizations: [fr]
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-        NSSupportsLiveActivities: true
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-    entitlements:
-      path: Widget/KargoWidget.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.rayanslm.kargo
-    settings:
-      base:
-        PRODUCT_NAME: KargoWidget
-        PRODUCT_BUNDLE_IDENTIFIER: com.rayanslm.kargo.widget
-        TARGETED_DEVICE_FAMILY: "1,2"
-        GENERATE_INFOPLIST_FILE: "NO"
-        SKIP_INSTALL: "YES"
-
+      - App/Assets.xcassets/KargoCarrierAmazon.imageset
+      - App/Assets.xcassets/KargoCarrierAmazonWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierBPost.imageset
+      - App/Assets.xcassets/KargoCarrierBPostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierCainiao.imageset
+      - App/Assets.xcassets/KargoCarrierCainiaoWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierChronopost.imageset
+      - App/Assets.xcassets/KargoCarrierChronopostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierColisPrive.imageset
+      - App/Assets.xcassets/KargoCarrierColisPriveWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierColissimo.imageset
+      - App/Assets.xcassets/KargoCarrierColissimoWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierDHL.imageset
+      - App/Assets.xcassets/KargoCarrierDHLWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierDPD.imageset
+      - App/Assets.xcassets/KargoCarrierDPDWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierFedEx.imageset
+      - App/Assets.xcassets/KargoCarrierFedExWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierGLS.imageset
+      - App/Assets.xcassets/KargoCarrierGLSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierInPost.imageset
+      - App/Assets.xcassets/KargoCarrierInPostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierLaPoste.imageset
+      - App/Assets.xcassets/KargoCarrierLaPosteWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierMondialRelay.imageset
+      - App/Assets.xcassets/KargoCarrierMondialRelayWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierPostNL.imageset
+      - App/Assets.xcassets/KargoCarrierPostNLWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierRelaisColis.imageset
+      - App/Assets.xcassets/KargoCarrierRoyalMail.imageset
+      - App/Assets.xcassets/KargoCarrierRoyalMailWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierUPS.imageset
+      - App/Assets.xcassets/KargoCarrierUPSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierUSPS.imageset
+      - App/Assets.xcassets/KargoCarrierUSPSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierVintedGo.imageset
+      - App/Assets.xcassets/KargoCarrierVintedGoWordmark.imageset
   KargoShareExtension:
     type: app-extension
     platform: iOS
@@ -156,9 +164,43 @@ targets:
     sources:
       - Watch
       - Shared/KargoWatchPayload.swift
-      - path: App/Assets.xcassets
-        excludes:
-          - AppIcon.appiconset
+      - App/Assets.xcassets/KargoCarrierAmazon.imageset
+      - App/Assets.xcassets/KargoCarrierAmazonWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierBPost.imageset
+      - App/Assets.xcassets/KargoCarrierBPostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierCainiao.imageset
+      - App/Assets.xcassets/KargoCarrierCainiaoWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierChronopost.imageset
+      - App/Assets.xcassets/KargoCarrierChronopostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierColisPrive.imageset
+      - App/Assets.xcassets/KargoCarrierColisPriveWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierColissimo.imageset
+      - App/Assets.xcassets/KargoCarrierColissimoWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierDHL.imageset
+      - App/Assets.xcassets/KargoCarrierDHLWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierDPD.imageset
+      - App/Assets.xcassets/KargoCarrierDPDWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierFedEx.imageset
+      - App/Assets.xcassets/KargoCarrierFedExWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierGLS.imageset
+      - App/Assets.xcassets/KargoCarrierGLSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierInPost.imageset
+      - App/Assets.xcassets/KargoCarrierInPostWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierLaPoste.imageset
+      - App/Assets.xcassets/KargoCarrierLaPosteWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierMondialRelay.imageset
+      - App/Assets.xcassets/KargoCarrierMondialRelayWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierPostNL.imageset
+      - App/Assets.xcassets/KargoCarrierPostNLWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierRelaisColis.imageset
+      - App/Assets.xcassets/KargoCarrierRoyalMail.imageset
+      - App/Assets.xcassets/KargoCarrierRoyalMailWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierUPS.imageset
+      - App/Assets.xcassets/KargoCarrierUPSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierUSPS.imageset
+      - App/Assets.xcassets/KargoCarrierUSPSWordmark.imageset
+      - App/Assets.xcassets/KargoCarrierVintedGo.imageset
+      - App/Assets.xcassets/KargoCarrierVintedGoWordmark.imageset
     info:
       path: Watch/Info.plist
       properties:
@@ -175,7 +217,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "NO"
-
   KargoTests:
     type: bundle.unit-test
     platform: iOS
