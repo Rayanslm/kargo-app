@@ -1,21 +1,6 @@
 import SwiftUI
 import MapKit
 
-enum KargoCarteFiltre: String, CaseIterable, Identifiable {
-    case tous, aRetirer, enTransit
-    var id: String { rawValue }
-    var libelle: String {
-        switch self { case .tous: return "Tous"; case .aRetirer: return "À retirer"; case .enTransit: return "En transit" }
-    }
-    func inclut(statut: StatutColis, estDisponibleRetrait: Bool, aUnCodeRetrait: Bool) -> Bool {
-        switch self {
-        case .tous: return true
-        case .aRetirer: return estDisponibleRetrait || aUnCodeRetrait || statut == .readyForPickup
-        case .enTransit: return statut == .inTransit || statut == .outForDelivery
-        }
-    }
-}
-
 struct CarteColisView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -159,11 +144,6 @@ struct CarteColisView: View {
         if reduceMotion { return progressionCibleInterpolation }
         let t = fractionInterpolation(aLaDate: date, depuis: debutInterpolationProgression)
         return progressionDepartInterpolation + (progressionCibleInterpolation - progressionDepartInterpolation) * t
-    }
-
-    private var indexSelectionne: Int {
-        guard let id = selectionId, let idx = geolocalises.firstIndex(where: { $0.id == id }) else { return 0 }
-        return idx
     }
 
     var body: some View {
@@ -473,15 +453,6 @@ struct CarteColisView: View {
                     }
                 }
             }
-        }
-    }
-
-    private func naviguerCarrousel(delta: Int) {
-        guard !geolocalises.isEmpty else { return }
-        KargoHaptics.selection()
-        let next = (indexSelectionne + delta + geolocalises.count) % geolocalises.count
-        withAnimation(KargoAnim.interaction(reduceMotion)) {
-            selectionId = geolocalises[next].id
         }
     }
 

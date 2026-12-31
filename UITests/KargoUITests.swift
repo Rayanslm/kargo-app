@@ -247,9 +247,9 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8), "Le bandeau doit réapparaître en revenant en haut.")
         XCTAssertTrue(titreAccueil.isHittable, "Le bandeau doit redevenir interactif en haut de l'accueil.")
         XCTAssertGreaterThan(titreAccueil.frame.minY, 60, "Le titre Accueil doit rester sous la zone supérieure/Dynamic Island, sans être rogné.")
-        let heroAuSommet = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
-        XCTAssertTrue(heroAuSommet.waitForExistence(timeout: 8), "La carte Hero doit être présente après retour en haut.")
-        XCTAssertLessThanOrEqual(heroAuSommet.frame.minY, 8, "Le Hero doit atteindre le bord supérieur : aucune bande vide ne doit rester sous la Dynamic Island.")
+        let heroSousEstimation = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        XCTAssertTrue(heroSousEstimation.waitForExistence(timeout: 8), "La carte Hero doit être présente après retour en haut.")
+        XCTAssertGreaterThan(heroSousEstimation.frame.minY, titreAccueil.frame.maxY, "La carte doit désormais se trouver sous l’en-tête et le bloc d’estimation, et non derrière la Dynamic Island.")
         capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
@@ -322,10 +322,9 @@ final class KargoUITests: XCTestCase {
         tabs["Carte"].tap()
         XCTAssertTrue(app.maps.firstMatch.waitForExistence(timeout: 8) || app.otherElements.firstMatch.exists)
         let mapFilter = app.descendants(matching: .any).matching(identifier: "map-parcel-filter").firstMatch
-        XCTAssertTrue(mapFilter.waitForExistence(timeout: 8), "Les filtres Tous / À retirer / En transit doivent être accessibles.")
-        for label in ["Tous", "À retirer", "En transit"] {
-            XCTAssertTrue(app.buttons[label].exists, "Le filtre « \(label) » doit être visible sur la carte.")
-        }
+        XCTAssertFalse(mapFilter.exists, "Les filtres Tous / À retirer / En transit ne doivent plus apparaître.")
+        XCTAssertFalse(app.buttons["Colis précédent sur la carte"].exists, "La flèche de navigation précédente doit être supprimée.")
+        XCTAssertFalse(app.buttons["Colis suivant sur la carte"].exists, "La flèche de navigation suivante doit être supprimée.")
 
         tabs["Archives"].tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
