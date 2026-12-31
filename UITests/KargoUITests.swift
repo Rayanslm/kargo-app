@@ -21,8 +21,8 @@ final class KargoUITests: XCTestCase {
 
     /// Refuse une capture si la zone utile est vide/noire/blanche : les tests d'accessibilité seuls
     /// ne détectent pas un écran dont toute l'interface a disparu pendant le scroll.
-    private func verifierContenuVisuel(_ shot: XCUIScreen.Screenshot, nom: String) {
-        guard let cg = shot.image.cgImage,
+    private func verifierContenuVisuel(_ image: UIImage, nom: String) {
+        guard let cg = image.cgImage,
               let data = cg.dataProvider?.data,
               let bytes = CFDataGetBytePtr(data) else {
             XCTFail("Impossible d'analyser la capture \(nom).")
@@ -54,7 +54,7 @@ final class KargoUITests: XCTestCase {
     private func capture(_ nom: String) {
         usleep(450_000)
         let shot = XCUIScreen.main.screenshot()
-        verifierContenuVisuel(shot, nom: nom)
+        verifierContenuVisuel(shot.image, nom: nom)
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
