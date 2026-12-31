@@ -39,8 +39,12 @@ private struct KargoIslandCarrierLogo: View {
 
     var body: some View {
         Group {
-            if let assetName {
-                Image(assetName)
+            // Dans une Live Activity, Image("nom") peut rester silencieusement vide
+            // si l’asset n’est pas présent dans le bundle de l’extension. Vérifier
+            // réellement sa disponibilité avant de l’afficher.
+            if let assetName,
+               let logo = UIImage(named: assetName, in: .main, compatibleWith: nil) {
+                Image(uiImage: logo)
                     .resizable()
                     .scaledToFit()
             } else {
