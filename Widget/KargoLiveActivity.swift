@@ -88,8 +88,7 @@ struct KargoLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
-            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.\n            // La Dynamic Island reste le point d’accès rapide au code de retrait.\n            let pin = Self.pinVisible(s.codeRetrait, hidden: false)
-            let prog = Self.safeProgress(s.progression)
+            // Le réglage de confidentialité concerne uniquement l’écran verrouillé.\n            // La Dynamic Island reste le point d’accès rapide au code de retrait.\n            let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let accent = Self.accent(pour: s)
             let modeCourt = KargoLiveActivityFormatter.modeRetraitCourt(s.modeRetraitLibelle)
@@ -137,7 +136,7 @@ struct KargoLiveActivity: Widget {
                             }
                         }
 
-                        if let code = pin {
+                        if let code = Self.pinVisible(s.codeRetrait, hidden: false) {
                             HStack(spacing: 6) {
                                 Image(systemName: "key.horizontal.fill")
                                     .font(.system(size: 10, weight: .bold))
@@ -173,7 +172,7 @@ struct KargoLiveActivity: Widget {
                     .fixedSize()
             } compactTrailing: {
                 if s.isReadyForPickup {
-                    Text(pin == nil ? "Retrait" : "PIN")
+                    Text(Self.pinVisible(s.codeRetrait, hidden: false) == nil ? "Retrait" : "PIN")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .foregroundStyle(accent)
@@ -186,7 +185,7 @@ struct KargoLiveActivity: Widget {
                     .frame(width: 30, height: 30)
                     .fixedSize()
             }
-            .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: pin))
+            .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: Self.pinVisible(s.codeRetrait, hidden: false)))
             .keylineTint(.clear)
             .contentMargins(.all, 8, for: .expanded)
             .contentMargins(.all, 5, for: .compactLeading)
