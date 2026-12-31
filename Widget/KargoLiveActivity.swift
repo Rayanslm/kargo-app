@@ -103,12 +103,12 @@ struct KargoLiveActivity: Widget {
                             Image(systemName: "car.side.fill")
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(accent)
-                                .frame(width: 34, height: 30)
+                                .frame(width: 27, height: 27)
                         } else {
                             KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
                         }
                     }
-                    .padding(.leading, 5)
+                    
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     KargoIslandExpandedTrailing(
@@ -133,7 +133,7 @@ struct KargoLiveActivity: Widget {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 3) {
                         if modeCourt != nil || !lieuCourt.isEmpty {
                             HStack(spacing: 5) {
                                 Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
@@ -174,9 +174,9 @@ struct KargoLiveActivity: Widget {
                             .padding(.bottom, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 5)
-                    .padding(.horizontal, 3)
-                    .padding(.bottom, 7)
+                    .padding(.top, 1)
+                    .padding(.horizontal, 1)
+                    .padding(.bottom, 2)
                 }
             } compactLeading: {
                 Group {
@@ -184,13 +184,12 @@ struct KargoLiveActivity: Widget {
                         Image(systemName: "car.side.fill")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(accent)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 26, height: 26)
                     } else {
                         KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 26, height: 26)
                     }
                 }
-                .padding(.leading, 4)
                 .fixedSize()
             } compactTrailing: {
                 if s.isReadyForPickup {
@@ -200,7 +199,7 @@ struct KargoLiveActivity: Widget {
                         .foregroundStyle(accent)
                 } else {
                     KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
-                        .frame(maxWidth: 58, alignment: .trailing)
+                        .frame(maxWidth: 46, alignment: .trailing)
                 }
             } minimal: {
                 KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 28)
@@ -596,7 +595,7 @@ private struct KargoIslandExpandedTrailing: View {
                 .layoutPriority(1)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, 4)
+        .padding(.trailing, 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(libelle)
     }
@@ -609,30 +608,30 @@ private struct KargoDeliveryMotion: View {
 
     var body: some View {
         GeometryReader { geo in
-            let width = max(geo.size.width - 22, 1)
+            let width = max(geo.size.width - 18, 1)
             let value = progression.isFinite ? min(max(progression, 0), 1) : 0
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(.white.opacity(0.16))
-                    .frame(height: 2)
-                    .padding(.horizontal, 10)
-                    .offset(y: 5)
+                    .frame(height: 1.5)
+                    .padding(.horizontal, 8)
+                    .offset(y: 4)
                 Circle()
                     .fill(.white.opacity(0.68))
-                    .frame(width: 4, height: 4)
-                    .frame(width: 10, alignment: .trailing)
+                    .frame(width: 3, height: 3)
+                    .frame(width: 8, alignment: .trailing)
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                    .offset(y: 5)
+                    .offset(y: 4)
                 Image(systemName: vehicle ? "car.side.fill" : "shippingbox.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accent)
                     .shadow(color: accent.opacity(0.45), radius: 5, y: 1)
-                    .offset(x: 10 + width * value, y: 0)
+                    .offset(x: 8 + width * value, y: 0)
             }
             .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: 17)
+        .frame(height: 12)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progression du colis : \(Int((min(max(progression.isFinite ? progression : 0, 0), 1) * 100).rounded())) pour cent")
     }

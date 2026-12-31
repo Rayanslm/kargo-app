@@ -302,10 +302,9 @@ struct CarteColisView: View {
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             // Seul le fond cartographique passe sous la barre d'état ; le panneau garde
             // la zone sûre inférieure pour ne jamais traverser le Liquid Glass de l'onglet.
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: [.top, .bottom])
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas(date: horloge.date)
-                    .padding(.bottom, 10)
             }
             .overlay(alignment: .topLeading) {
                 if !geolocalises.isEmpty {
