@@ -40,7 +40,6 @@ struct CarteColisView: View {
     )
     @State private var spanCarte: CLLocationDegrees = 11
     @State private var selectionId: UUID?
-    @State private var filtreCarte: KargoCarteFiltre = .tous
     @State private var selectionCarteId: UUID?
     @AppStorage("kargo_map_selected_parcel_id") private var mapSelectionKey = ""
     @State private var mapSelectionTask: Task<Void, Never>?
@@ -76,13 +75,7 @@ struct CarteColisView: View {
     }
 
     private var geolocalises: [Colis] {
-        store.colisActifs.filter {
-            coordonneeCarte(for: $0) != nil && filtreCarte.inclut(
-                statut: $0.statutEffectif,
-                estDisponibleRetrait: $0.estDisponibleRetrait,
-                aUnCodeRetrait: $0.aUnCodeRetrait
-            )
-        }
+        store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
 
     /// Prépare les groupes une seule fois par rendu de la vue, plutôt que dans chaque annotation MapKit.
@@ -350,14 +343,6 @@ struct CarteColisView: View {
             .onDisappear {
                 mapSelectionTask?.cancel()
             }
-            .onChange(of: filtreCarte) { _, _ in
-                mapSelectionTask?.cancel()
-                if let id = selectionId, !geolocalises.contains(where: { $0.id == id }) {
-                    selectionId = geolocalises.first?.id
-                    selectionCarteId = geolocalises.first?.id
-                }
-                if geolocalises.isEmpty { selectionId = nil; selectionCarteId = nil }
-            }
             .onChange(of: mapSelectionKey) { _, raw in
                 guard let id = UUID(uuidString: raw), geolocalises.contains(where: { $0.id == id }) else { return }
                 selectionId = id
@@ -432,35 +417,14 @@ struct CarteColisView: View {
     @ViewBuilder
     private func panneauBas(date: Date) -> some View {
         VStack(spacing: 12) {
-            // Le filtre reste toujours visible, même si le filtre sélectionné ne renvoie
-            // aucun colis : l'utilisateur peut revenir à « Tous » sans quitter la carte.
-            Picker("Filtrer les colis", selection: $filtreCarte) {
-                ForEach(KargoCarteFiltre.allCases) { filtre in
-                    Text(filtre.libelle).tag(filtre)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("map-parcel-filter")
-            .padding(.horizontal, 16)
-            .onChange(of: filtreCarte) { _, _ in
-                mapSelectionTask?.cancel()
-                let premierId = geolocalises.first?.id
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                    selectionId = premierId
-                    selectionCarteId = premierId
-                }
-            }
-
             if geolocalises.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "map")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text(filtreCarte == .tous ? "Aucun colis géolocalisé" : "Aucun colis dans ce filtre")
+                    Text("Aucun colis géolocalisé")
                         .font(.headline)
-                    Text(filtreCarte == .tous
-                         ? "Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision."
-                         : "Choisis un autre filtre pour afficher les colis correspondants.")
+                    Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -470,42 +434,6 @@ struct CarteColisView: View {
                 .kargoGlassCard(cornerRadius: KargoRayon.primaire)
                 .padding(.horizontal, 16)
             } else {
-                if geolocalises.count > 1 && !estPaysageCompact {
-                    HStack(spacing: 6) {
-                        Button {
-                            naviguerCarrousel(delta: -1)
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.caption2.weight(.bold))
-                                .frame(width: 28, height: 28)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Colis précédent sur la carte")
-
-                        Text("\(indexSelectionne + 1) / \(geolocalises.count)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText(value: Double(indexSelectionne + 1)))
-                            .frame(minWidth: 38)
-
-                        Button {
-                            naviguerCarrousel(delta: 1)
-                        } label: {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .frame(width: 28, height: 28)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Colis suivant sur la carte")
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .padding(.bottom, 2)
-                    .kargoGlassCapsule(interactive: true)
-                }
-
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: 12) {
                         ForEach(geolocalises) { c in
@@ -661,26 +589,10 @@ struct CarteColisView: View {
                         .padding(6)
                         .background(KargoPalette.surfaceSubtile, in: .circle)
                 }
-                if c.aUnCodeRetrait {
-                    Label("PIN", systemImage: "key.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(KargoPalette.emeraude)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(KargoPalette.emeraude.opacity(0.12), in: Capsule())
-                        .accessibilityLabel("Code PIN de retrait disponible")
-                }
                 if estRelaisPrecis {
                     Image(systemName: "mappin.circle.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-                if c.statutEffectif == .outForDelivery, let drv = c.suiviLivreur, drv.aInfosUtiles {
-                    Text(drv.arretsRestants.map { "\($0) arr." } ?? "Live")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(KargoPalette.surfaceSubtile, in: .capsule)
                 }
             }
 

@@ -325,10 +325,7 @@ struct ColisListView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // Réserver la hauteur de la barre flottante + zone de statut.
                     // Sans cet inset, le premier colis passe derrière l'en-tête.
-                    if !rechercheActive {
-                        heroCarteAppleTV(estSplit: estSplit)
-                            .zIndex(0)
-                    } else {
+                    if rechercheActive {
                         barreRechercheOuverte
                             .padding(.top, 10)
                             .padding(.horizontal, 16)
@@ -339,6 +336,14 @@ struct ColisListView: View {
                         if !rechercheActive && !store.colisActifs.isEmpty {
                             PredictionAccueilBanner(colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first)
                                 .padding(.bottom, 2)
+
+                            // La carte vient après l'estimation : elle dispose de son propre
+                            // espace visuel et reste le point focal du suivi, façon Apple TV.
+                            heroCarteAppleTV(estSplit: estSplit)
+                                .zIndex(0)
+                        } else if !rechercheActive {
+                            heroCarteAppleTV(estSplit: estSplit)
+                                .zIndex(0)
                         }
 
                         bannieresPrioritaires(estSplit: estSplit)
@@ -1875,31 +1880,8 @@ private struct KargoHeroMapPage: View {
                             context.stroke(cheminProgressif, with: .color(couleurTrace.opacity(0.96 * fondu)),
                                 style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
 
-                            // Deux chevrons glissent sur la polyline derrière le colis.
-                            if animerParcours && courbe.count >= 2 {
-                                for recul in [0.055, 0.115] {
-                                    let tChevron = max(0, t - recul)
-                                    if let coord = KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: tChevron),
-                                       let avant = proxy.convert(coord, to: .local),
-                                       let suivantCoord = KargoHeroRouteGeometry.point(sur: courbe, longueursCumulees: geom.cum, a: min(1, tChevron + 0.012)),
-                                       let suivant = proxy.convert(suivantCoord, to: .local) {
-                                        let dx = suivant.x - avant.x
-                                        let dy = suivant.y - avant.y
-                                        let longueur = max(1, hypot(dx, dy))
-                                        let ux = dx / longueur
-                                        let uy = dy / longueur
-                                        let px = -uy
-                                        let py = ux
-                                        let pointe = CGPoint(x: avant.x + ux * 5, y: avant.y + uy * 5)
-                                        let base = CGPoint(x: avant.x - ux * 4, y: avant.y - uy * 4)
-                                        var chevron = Path()
-                                        chevron.move(to: CGPoint(x: base.x + px * 4, y: base.y + py * 4))
-                                        chevron.addLine(to: pointe)
-                                        chevron.addLine(to: CGPoint(x: base.x - px * 4, y: base.y - py * 4))
-                                        context.stroke(chevron, with: .color(.white.opacity(0.72 * fondu)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-                                    }
-                                }
-                            }
+                            // Aucun chevron ni flèche décorative : seul le véhicule animé
+                            // matérialise le déplacement sur l'itinéraire réel.
                         }
                         .allowsHitTesting(false)
 
