@@ -409,59 +409,50 @@ private struct KargoWatchLiveView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
+        // La Live Activity Watch dispose d'une hauteur très réduite.
+        // Trois rangées fixes évitent tout débordement vertical sur les petits boîtiers.
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
                 KargoIslandCarrierLogo(
                     transporteurId: state.transporteurId,
                     transporteurNom: state.transporteurNom,
-                    taille: 20
+                    taille: 16
                 )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(state.nom)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(state.transporteurNom)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: 2)
-                Text(state.etaTexte.isEmpty ? "Suivi actif" : state.etaTexte)
-                    .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(accent)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 58, alignment: .trailing)
+                Text(state.nom)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.62)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             HStack(spacing: 4) {
-                Circle().fill(accent).frame(width: 5, height: 5)
+                Circle().fill(accent).frame(width: 4, height: 4)
                 Text(state.statutLibelle)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.58)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(state.etaTexte.isEmpty ? "Actif" : state.etaTexte)
+                    .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
-            Text(lieuSecondaire)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
             KargoDeliveryMotion(state: state, progression: prog, accent: accent)
-                .frame(height: 12)
+                .frame(height: 9)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .containerBackground(.clear, for: .widget)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Suivi de \(state.nom), \(state.statutLibelle), \(pct) pour cent")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Suivi de \(state.nom), \(state.statutLibelle), \(lieuSecondaire), \(pct) pour cent")
     }
 }
 
