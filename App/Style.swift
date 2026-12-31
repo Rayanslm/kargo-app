@@ -96,13 +96,13 @@ enum KargoPalette {
     static let surfaceSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor.white.withAlphaComponent(0.085)
-            : UIKargoPalette.noir.withAlphaComponent(0.035)
+            : KargoPalette.noir.withAlphaComponent(0.035)
     })
 
     static let bordureSubtile = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor.white.withAlphaComponent(0.10)
-            : UIKargoPalette.noir.withAlphaComponent(0.075)
+            : KargoPalette.noir.withAlphaComponent(0.075)
     })
 
     /// Teinte de marque par transporteur ; repli sur la couleur fournie pour les IDs inconnus.
