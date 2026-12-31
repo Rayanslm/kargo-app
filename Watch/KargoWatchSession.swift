@@ -164,6 +164,50 @@ private struct KargoWatchMetric: View {
     }
 }
 
+private struct KargoWatchCarrierBadge: View {
+    let id: String?
+    let name: String
+
+    private var assetName: String? {
+        let key = (id ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
+        switch key {
+        case "colissimo": "KargoCarrierColissimo"
+        case "laposte", "pickup": "KargoCarrierLaPoste"
+        case "chronopost", "shop2shop": "KargoCarrierChronopost"
+        case "mondialrelay": "KargoCarrierMondialRelay"
+        case "relaiscolis": "KargoCarrierRelaisColis"
+        case "dpd": "KargoCarrierDPD"
+        case "gls": "KargoCarrierGLS"
+        case "ups": "KargoCarrierUPS"
+        case "fedex": "KargoCarrierFedEx"
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": "KargoCarrierDHL"
+        case "inpost": "KargoCarrierInPost"
+        case "amazon", "swiship": "KargoCarrierAmazon"
+        case "vintedgo": "KargoCarrierVintedGo"
+        case "cainiao": "KargoCarrierCainiao"
+        case "colisprive": "KargoCarrierColisPrive"
+        case "postnl": "KargoCarrierPostNL"
+        case "bpost": "KargoCarrierBPost"
+        case "royalmail": "KargoCarrierRoyalMail"
+        case "usps": "KargoCarrierUSPS"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let assetName {
+                Image(assetName).resizable().scaledToFit()
+            } else {
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityLabel(name)
+    }
+}
+
 private struct KargoWatchParcelCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let parcel: KargoWatchParcel
@@ -177,11 +221,8 @@ private struct KargoWatchParcelCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 7) {
-                Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 25, height: 25)
-                    .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                KargoWatchCarrierBadge(id: parcel.carrierId, name: parcel.carrierName ?? parcel.carrier)
+                    .frame(width: 29, height: 25)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parcel.name)

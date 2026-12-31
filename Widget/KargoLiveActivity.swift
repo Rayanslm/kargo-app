@@ -98,16 +98,7 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Group {
-                        if s.statut == .outForDelivery {
-                            Image(systemName: "car.side.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(accent)
-                                .frame(width: 27, height: 27)
-                        } else {
-                            KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
-                        }
-                    }
+                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
                     
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -179,17 +170,8 @@ struct KargoLiveActivity: Widget {
                     .padding(.bottom, 2)
                 }
             } compactLeading: {
-                Group {
-                    if s.statut == .outForDelivery {
-                        Image(systemName: "car.side.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(width: 26, height: 26)
-                    } else {
-                        KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                            .frame(width: 26, height: 26)
-                    }
-                }
+                KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
+                    .frame(width: 26, height: 26)
                 .fixedSize()
             } compactTrailing: {
                 if s.isReadyForPickup {
