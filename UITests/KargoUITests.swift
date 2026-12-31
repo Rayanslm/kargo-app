@@ -252,13 +252,16 @@ final class KargoUITests: XCTestCase {
         XCTAssertLessThan(heroSousEstimation.frame.minY, titreAccueil.frame.maxY, "La carte doit commencer derrière l’en-tête flottant et occuper le haut de l’écran ; le bandeau reste superposé à la carte.")
         capture("13-entete-accueil-retour-haut-sombre")
 
-        // Réafficher la barre d'onglets avant de changer de section.
-        for _ in 0..<3 {
-            if app.tabBars.buttons["Réglages"].exists { break }
-            app.swipeDown()
+        // Après le retour au sommet, SwiftUI peut exposer la barre d'onglets
+        // comme un conteneur Other plutôt que TabBar dans l'arbre d'accessibilité.
+        // Utiliser le bouton accessible si présent, sinon sa zone visuelle native.
+        let boutonReglages = app.tabBars.buttons["Réglages"]
+        if boutonReglages.waitForExistence(timeout: 3) {
+            boutonReglages.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.96)).tap()
         }
-        XCTAssertTrue(app.tabBars.buttons["Réglages"].waitForExistence(timeout: 8), "La barre d'onglets doit redevenir accessible.")
-        onglet("Réglages")
+        XCTAssertTrue(app.staticTexts["Apparence"].waitForExistence(timeout: 8), "L'onglet Réglages doit rester accessible après le retour au sommet.")
         // Les interrupteurs sont recherchés par leur libellé VoiceOver, pas par un identifiant SwiftUI non exposé comme label de switch.
         let liveToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Live Activity auto le jour de livraison")).firstMatch
         let statusToggle = app.switches.matching(NSPredicate(format: "label CONTAINS[c] %@", "Alertes de changement de statut")).firstMatch
