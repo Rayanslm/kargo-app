@@ -143,6 +143,46 @@ enum KargoPalette {
         )
     }
 
+    // API de compatibilité pour les composants adaptatifs Kargo 3.2.
+    // Les couleurs restent reliées à la palette sémantique déjà utilisée dans l'application.
+    static func background(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? fond : Color(uiColor: .systemGroupedBackground)
+    }
+
+    static func card(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? surfaceCalme : Color(uiColor: .secondarySystemGroupedBackground)
+    }
+
+    static func surface(for scheme: ColorScheme) -> Color {
+        surfaceSubtile
+    }
+
+    static func border(for scheme: ColorScheme) -> Color {
+        bordureSubtile
+    }
+
+    static func primaryText(for scheme: ColorScheme) -> Color {
+        encre
+    }
+
+    static func secondaryText(for scheme: ColorScheme) -> Color {
+        graphite
+    }
+
+    static func scrim(for scheme: ColorScheme) -> LinearGradient {
+        let base = background(for: scheme)
+        return LinearGradient(
+            stops: [
+                .init(color: Color.black.opacity(0.72), location: 0.0),
+                .init(color: Color.black.opacity(0.35), location: 0.45),
+                .init(color: base.opacity(0.92), location: 0.88),
+                .init(color: base, location: 1.0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     /// Une seule teinte pour les états normaux ; le rouge reste réservé aux incidents.
     static func pointStatut(_ statut: StatutColis) -> Color {
         statut == .exception ? carmin : accent

@@ -432,30 +432,45 @@ struct CarteColisView: View {
 
     @ViewBuilder
     private func panneauBas(date: Date) -> some View {
-        if geolocalises.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "map")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                Text("Aucun colis géolocalisé")
-                    .font(.headline)
-                Text("Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(20)
-            .kargoGlassCard(cornerRadius: KargoRayon.primaire)
-            .padding()
-        } else {
-            VStack(spacing: 12) {
-                Picker("Filtrer les colis", selection: $filtreCarte) {
-                    ForEach(KargoCarteFiltre.allCases) { filtre in Text(filtre.libelle).tag(filtre) }
+        VStack(spacing: 12) {
+            // Le filtre reste toujours visible, même si le filtre sélectionné ne renvoie
+            // aucun colis : l'utilisateur peut revenir à « Tous » sans quitter la carte.
+            Picker("Filtrer les colis", selection: $filtreCarte) {
+                ForEach(KargoCarteFiltre.allCases) { filtre in
+                    Text(filtre.libelle).tag(filtre)
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("map-parcel-filter")
-                .padding(.horizontal, 16)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("map-parcel-filter")
+            .padding(.horizontal, 16)
+            .onChange(of: filtreCarte) { _, _ in
+                mapSelectionTask?.cancel()
+                let premierId = geolocalises.first?.id
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    selectionId = premierId
+                    selectionCarteId = premierId
+                }
+            }
 
+            if geolocalises.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "map")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text(filtreCarte == .tous ? "Aucun colis géolocalisé" : "Aucun colis dans ce filtre")
+                        .font(.headline)
+                    Text(filtreCarte == .tous
+                         ? "Les étapes contenant une ville ou une adresse de point relais s'affichent ici avec précision."
+                         : "Choisis un autre filtre pour afficher les colis correspondants.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .kargoGlassCard(cornerRadius: KargoRayon.primaire)
+                .padding(.horizontal, 16)
+            } else {
                 if geolocalises.count > 1 && !estPaysageCompact {
                     HStack(spacing: 6) {
                         Button {
@@ -511,8 +526,6 @@ struct CarteColisView: View {
                     .padding(.vertical, 6)
                     .scrollTargetLayout()
                 }
-                // Le viewport natif doit clipper les cartes aux bords du panneau :
-                // scrollClipDisabled laissait les cartes et leurs ombres déborder latéralement.
                 .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetBehavior(.viewAligned)
                 .scrollPosition(id: $selectionId, anchor: .center)
@@ -524,7 +537,6 @@ struct CarteColisView: View {
                     }
                     KargoHaptics.selection()
                     mapSelectionTask = Task { @MainActor in
-                        // Attend le snap du carrousel avant de remplacer la carte affichée.
                         try? await Task.sleep(nanoseconds: 180_000_000)
                         guard !Task.isCancelled,
                               geolocalises.contains(where: { $0.id == newId }) else { return }
