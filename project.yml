@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.2.104"
-    CURRENT_PROJECT_VERSION: "3304"
+    MARKETING_VERSION: "3.2.105"
+    CURRENT_PROJECT_VERSION: "3305"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -87,7 +87,9 @@ targets:
     sources:
       - Widget
       - Shared
-      - App/Assets.xcassets
+      - path: App/Assets.xcassets
+        excludes:
+          - AppIcon.appiconset
     info:
       path: Widget/Info.plist
       properties:
