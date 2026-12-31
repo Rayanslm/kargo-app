@@ -216,6 +216,9 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(app.maps.firstMatch.waitForExistence(timeout: 8) || app.otherElements.firstMatch.exists)
         let mapFilter = app.descendants(matching: .any).matching(identifier: "map-parcel-filter").firstMatch
         XCTAssertTrue(mapFilter.waitForExistence(timeout: 8), "Les filtres Tous / À retirer / En transit doivent être accessibles.")
+        for label in ["Tous", "À retirer", "En transit"] {
+            XCTAssertTrue(app.buttons[label].exists, "Le filtre « \(label) » doit être visible sur la carte.")
+        }
 
         tabs["Archives"].tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))

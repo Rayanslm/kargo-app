@@ -301,8 +301,8 @@ final class LiveActivityManager {
         )
         let content = ActivityContent(
             state: state,
-            staleDate: Date().addingTimeInterval(4 * 3600),
-            relevanceScore: colis.estLivraisonAujourdhui ? 100.0 : 65.0
+            staleDate: Self.staleDate(),
+            relevanceScore: Self.relevanceScore(pour: colis)
         )
         for act in vivantesApresRendu {
             guard estOperationCourante(jeton, verifierGlobale: false) else { return }
