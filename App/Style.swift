@@ -8,7 +8,7 @@ import UIKit
 enum KargoPalette {
     // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
     // Fond Obsidienne uniforme, inspiré de l'interface Apple TV.
-    static let fond = Color(red: 0.05, green: 0.08, blue: 0.13)
+    static let fond = Color(red: 0.051, green: 0.063, blue: 0.082)
 
     static let encre = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
@@ -74,7 +74,7 @@ enum KargoPalette {
 
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.105, green: 0.135, blue: 0.19, alpha: 1)
+            ? UIColor(red: 0.078, green: 0.094, blue: 0.125, alpha: 1)
             : UIColor(red: 0.940, green: 0.948, blue: 0.962, alpha: 1)
     })
 
