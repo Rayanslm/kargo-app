@@ -354,7 +354,7 @@ struct ColisListView: View {
                                             ouvrirColis(item.id, estSplit: estSplit)
                                         } label: {
                                             carteColis(item, estSelectionne: heroSelectedId == item.id)
-                                                .frame(width: sizeClass == .compact ? 238 : 280)
+                                                .frame(width: sizeClass == .compact ? 245 : 280)
                                                 .frame(maxHeight: .infinity, alignment: .top)
                                         }
                                         .buttonStyle(CartePressionStyle())
@@ -367,9 +367,6 @@ struct ColisListView: View {
                             .scrollClipDisabled()
                             .accessibilityIdentifier("home-parcel-carousel")
 
-                            ForEach(liste) { item in
-                                ligneColis(item, estSplit: estSplit)
-                            }
                         }
 
                     }
@@ -446,8 +443,8 @@ struct ColisListView: View {
 
             Spacer(minLength: 8)
 
-            GlassEffectContainer(spacing: sizeClass == .compact ? 4 : 8) {
-                HStack(spacing: sizeClass == .compact ? 4 : 8) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
                     if store.gmailConnecte {
                     Button {
                         Task { await lancerApercuGmail() }
@@ -991,28 +988,26 @@ struct ColisListView: View {
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .top, spacing: 12) {
-                KargoCarrierMonogram(
-                    transporteur: c.transporteur,
-                    taille: 42,
-                    estLive: c.statutEffectif == .outForDelivery
-                )
+                VStack(alignment: .leading, spacing: 7) {
+                    KargoCarrierMonogram(
+                        transporteur: c.transporteur,
+                        taille: 42,
+                        estLive: c.statutEffectif == .outForDelivery
+                    )
+                    StatutBadge(statut: c.statutEffectif, compact: true)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .frame(minWidth: 0, alignment: .leading)
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(c.nom)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
-                            .minimumScaleFactor(0.88)
-                            .layoutPriority(1)
-
-                        Spacer(minLength: 4)
-
-                        StatutBadge(statut: c.statutEffectif, compact: true)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(c.nom)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                        .layoutPriority(1)
 
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Image(systemName: c.estEnPointRelais ? "mappin.circle.fill" : "location.fill")
@@ -1049,6 +1044,7 @@ struct ColisListView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             KargoMiniRail(progression: c.progression, couleur: c.statutEffectif.couleur)
@@ -1225,7 +1221,7 @@ struct ColisListView: View {
             HStack(spacing: 5) {
                 Image(systemName: store.serveurPersonnelActive ? "server.rack" : "iphone")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(couleurPastille)
+                    .foregroundStyle(KargoPalette.encre.opacity(0.78))
                 Text("\(store.colisActifs.count) en cours")
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -1233,9 +1229,9 @@ struct ColisListView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .contentTransition(.numericText(value: Double(store.colisActifs.count)))
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .kargoGlassCapsule(interactive: false)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(KargoPalette.surfaceCalme.opacity(0.72), in: Capsule())
         }
         .buttonStyle(.plain)
         .popover(isPresented: $afficherEtatServeur, arrowEdge: .top) {
@@ -1803,7 +1799,7 @@ private struct KargoHeroMapPage: View {
                     if courbe.count >= 2 {
                         MapPolyline(coordinates: courbe)
                             .stroke(
-                                couleurTrace.opacity(colorScheme == .dark ? 0.42 : 0.32),
+                                couleurTrace.opacity(colorScheme == .dark ? 0.14 : 0.12),
                                 style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round)
                             )
                     }
@@ -1841,7 +1837,7 @@ private struct KargoHeroMapPage: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
                     let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                     let etat = animerParcours
-                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 18.0)
+                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 8.4)
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
                     // La tête du colis suit le cycle temporel animé ; la progression métier
                     // reste réservée à la barre de progression de livraison.
@@ -1850,12 +1846,7 @@ private struct KargoHeroMapPage: View {
                     let pulse = animerParcours
                         ? (courbe.count >= 2 ? etat.pulseArrivee : 0.5 + 0.5 * sin(etat.phaseHaloSeul * 2.0 * .pi))
                         : 0.0
-                    let afficherTrainee = courbe.count >= 2 && fondu > 0.01 && t > 0.01
-                    let sFond = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: 0.0, a: t) : []
-                    let sQueueLarge = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.44), a: t) : []
-                    let sQueueDouce = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.24), a: t) : []
-                    let sHaloTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.16), a: t) : []
-                    let sCoeurTete = afficherTrainee ? KargoHeroRouteGeometry.tranche(courbe: courbe, longueursCumulees: geom.cum, de: max(0.0, t - 0.09), a: t) : []
+                    let progressionTrace = CGFloat(min(max(t, 0), 1))
                     let ptVoyageur: CLLocationCoordinate2D? = {
                         guard animerParcours else { return nil }
                         if courbe.count >= 2 {
@@ -1867,26 +1858,24 @@ private struct KargoHeroMapPage: View {
 
                     ZStack {
                         Canvas { context, _ in
-                            func dessiner(_ points: [CLLocationCoordinate2D], couleur: Color, largeur: CGFloat) {
-                                guard points.count >= 2 else { return }
-                                var path = Path()
-                                var commence = false
-                                for coord in points {
-                                    guard let point = proxy.convert(coord, to: .local) else { continue }
-                                    if !commence {
-                                        path.move(to: point)
-                                        commence = true
-                                    } else {
-                                        path.addLine(to: point)
-                                    }
+                            guard courbe.count >= 2 else { return }
+                            var cheminComplet = Path()
+                            var premierPoint = true
+                            for coord in courbe {
+                                guard let point = proxy.convert(coord, to: .local) else { continue }
+                                if premierPoint {
+                                    cheminComplet.move(to: point)
+                                    premierPoint = false
+                                } else {
+                                    cheminComplet.addLine(to: point)
                                 }
-                                context.stroke(path, with: .color(couleur), style: StrokeStyle(lineWidth: largeur, lineCap: .round, lineJoin: .round))
                             }
-                            dessiner(sFond, couleur: couleurTrace.opacity(0.24 * fondu), largeur: 2.6)
-                            dessiner(sQueueLarge, couleur: couleurTrace.opacity(0.38 * fondu), largeur: 3.2)
-                            dessiner(sQueueDouce, couleur: couleurTrace.opacity(0.62 * fondu), largeur: 3.8)
-                            dessiner(sHaloTete, couleur: couleurTrace.opacity(0.17 * fondu), largeur: 9.5)
-                            dessiner(sCoeurTete, couleur: couleurTrace.opacity(0.94 * fondu), largeur: 3.4)
+                            // Révélation progressive du tracé, synchronisée avec la position du marqueur.
+                            let cheminProgressif = cheminComplet.trimmedPath(from: 0, to: progressionTrace)
+                            context.stroke(cheminProgressif, with: .color(couleurTrace.opacity(0.20 * fondu)),
+                                style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                            context.stroke(cheminProgressif, with: .color(couleurTrace.opacity(0.96 * fondu)),
+                                style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
 
                             // Deux chevrons glissent sur la polyline derrière le colis.
                             if animerParcours && courbe.count >= 2 {

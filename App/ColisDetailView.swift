@@ -790,11 +790,13 @@ struct ColisDetailView: View {
                 Button { confirmerRetrait = true } label: {
                     Label("J’ai récupéré mon colis", systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color(red: 0.035, green: 0.055, blue: 0.09))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 12)
+                        .background(Color.white, in: Capsule())
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(KargoPalette.emeraude)
+                .buttonStyle(.plain)
                 .accessibilityHint("Confirme le retrait et archive ce colis.")
             }
 
