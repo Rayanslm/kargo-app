@@ -1786,7 +1786,7 @@ private struct KargoHeroMapPage: View {
     }
 
     private var couleurTrajetHero: Color {
-        colis.statut == .exception ? KargoPalette.carmin : KargoPalette.couleurTransporteur(colis.transporteurId, fallback: colis.transporteur.couleur)
+        .white
     }
 
     @ViewBuilder
@@ -1834,7 +1834,7 @@ private struct KargoHeroMapPage: View {
                         }
                     }
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
@@ -2259,14 +2259,6 @@ private struct KargoHeroMapSnapshotView: View {
                 cg.strokePath()
                 cg.restoreGState()
 
-                for pt in points.dropLast() {
-                    let r = CGRect(x: pt.x - 4, y: pt.y - 4, width: 8, height: 8)
-                    cg.setFillColor(encre.withAlphaComponent(0.75).cgColor)
-                    cg.fillEllipse(in: r)
-                    cg.setStrokeColor(inverse.cgColor)
-                    cg.setLineWidth(1.5)
-                    cg.strokeEllipse(in: r)
-                }
             }
 
             if let coord = colis.coordonneeActuelle {
@@ -2291,25 +2283,6 @@ private struct KargoHeroMapSnapshotView: View {
                 }
             }
 
-            if let drvCoord = colis.suiviLivreur?.coordonnee {
-                let pt = snapshot.point(for: drvCoord)
-                let halo = CGRect(x: pt.x - 24, y: pt.y - 24, width: 48, height: 48)
-                cg.setFillColor(emeraude.withAlphaComponent(0.22).cgColor)
-                cg.fillEllipse(in: halo)
-
-                let pin = CGRect(x: pt.x - 14, y: pt.y - 14, width: 28, height: 28)
-                cg.setFillColor(emeraude.cgColor)
-                cg.fillEllipse(in: pin)
-                cg.setStrokeColor(inverse.cgColor)
-                cg.setLineWidth(2.2)
-                cg.strokeEllipse(in: pin)
-
-                let cfg = UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
-                if let sym = UIImage(systemName: "box.truck.fill", withConfiguration: cfg)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
-                    let s = sym.size
-                    sym.draw(in: CGRect(x: pt.x - s.width / 2, y: pt.y - s.height / 2, width: s.width, height: s.height))
-                }
-            }
         }
     }
 }
