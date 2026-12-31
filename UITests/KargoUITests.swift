@@ -157,8 +157,12 @@ final class KargoUITests: XCTestCase {
 
         let titreAccueil = app.staticTexts["home-header-title"]
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8))
-        app.swipeUp()
-        app.swipeUp()
+        // Le centre de l'écran tombe sur la carte Hero/MapKit, qui peut capter
+        // le geste vertical. Démarrer dans la zone basse du contenu défilant.
+        let departDefilement = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.88))
+        let arriveeDefilement = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.24))
+        departDefilement.press(forDuration: 0.05, thenDragTo: arriveeDefilement)
+        departDefilement.press(forDuration: 0.05, thenDragTo: arriveeDefilement)
         let bandeauMasque = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
             object: titreAccueil
