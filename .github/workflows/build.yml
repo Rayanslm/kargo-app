@@ -269,10 +269,435 @@ jobs:
       - name: Compiler Kargo Release (version selon la branche)
         run: |
           set -o pipefail
-          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
-          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="3.2.100"
-            BUILD_NUMBER="3300"
+          VERSION_INFO="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          config = Path("project.yml").read_text()
+          version = re.search(r'(?m)^    MARKETING_VERSION: "([^"]+)"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            MARKETING_VERSION="3.1.${BUILD_NUMBER}"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            MARKETING_VERSION="3.0.${BUILD_NUMBER}"
+          else
+            MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+          fi
+          echo "Version app : ${MARKETING_VERSION} (build ${BUILD_NUMBER})"
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Compiler la cible Apple Watch
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target KargoWatch -configuration Release -sdk watchos \
+            SYMROOT="$PWD/build-watch" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            build 2>&1 | tee watch-build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" watch-build.log
+
+      - name: Archiver les journaux de compilation Release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-release-${{ github.run_attempt }}
+          path: |
+            build.log
+            build-tests.log
+            watch-build.log
+          if-no-files-found: warn
+
+      - name: Signaler les erreurs de compilation
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
+            echo "::error::${ligne//%/%25}"
+          done
+
+      - name: Créer et vérifier l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -x Payload/Kargo.app/Kargo
+          test -f Payload/Kargo.app/Info.plist
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          test -d Payload/Kargo.app/PlugIns/KargoShareExtension.appex
+          test -x Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+            # Compatibilité historique du paquet 3.0.235 : Watch retirée à l'export.
+            rm -rf Payload/Kargo.app/Watch
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_WATCH_STANDARD=1 KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          else
+            bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          fi
+          zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            unzip -Z1 Kargo.ipa | grep -Fxq "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch"
+            WATCH_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            WATCH_COMPANION=$(/usr/libexec/PlistBuddy -c "Print WKCompanionAppBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            test "$WATCH_BUNDLE" = "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp"
+            test "$WATCH_COMPANION" = "com.rayanslm.kargo.D9U8KQLD9B"
+            echo "Bundle Apple Watch préfixé et compagnon relié au bon identifiant iPhone."
+          fi
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app = Path("Payload/Kargo.app")
+          expected = {
+              "": "com.rayanslm.kargo",
+              "PlugIns/KargoWidget.appex": "com.rayanslm.kargo.widget",
+              "PlugIns/KargoShareExtension.appex": "com.rayanslm.kargo.share",
+          }
+          main = plistlib.load((app / "Info.plist").open("rb"))
+          version, build = main["CFBundleShortVersionString"], str(main["CFBundleVersion"])
+          if main.get("CFBundleIdentifier") != expected[""]:
+              raise SystemExit("Bundle ID de l'application iPhone incorrect.")
+          for rel, bundle_id in expected.items():
+              bundle = app / rel if rel else app
+              info = plistlib.load((bundle / "Info.plist").open("rb"))
+              if info.get("CFBundleIdentifier") != bundle_id:
+                  raise SystemExit(f"Bundle ID incorrect pour {rel or 'Kargo'} : {info.get('CFBundleIdentifier')}")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit(f"Version/build incohérent dans {rel or 'Kargo'}.")
+          watch = app / "Watch/KargoWatch.app"
+          if watch.is_dir():
+              info = plistlib.load((watch / "Info.plist").open("rb"))
+              if __import__("os").environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.1-redesign":
+                  expected_watch, expected_companion = "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp", "com.rayanslm.kargo.D9U8KQLD9B"
+              else:
+                  expected_watch, expected_companion = "com.rayanslm.kargo.watchkitapp", "com.rayanslm.kargo"
+              if info.get("CFBundleIdentifier") != expected_watch:
+                  raise SystemExit(f"Bundle ID Apple Watch inattendu : {info.get('CFBundleIdentifier')}")
+              if info.get("WKCompanionAppBundleIdentifier") != expected_companion:
+                  raise SystemExit(f"Bundle compagnon Apple Watch inattendu : {info.get('WKCompanionAppBundleIdentifier')}")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit("Version/build Apple Watch incohérent.")
+          print(f"Bundles validés : Kargo {version} (build {build}), extensions et Watch.")
+          PY
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("Kargo.ipa") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Archive IPA corrompue : {bad}")
+              names = z.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("L'IPA contient des chemins dupliqués.")
+              required = [
+                  "Payload/Kargo.app/Kargo",
+                  "Payload/Kargo.app/Info.plist",
+                  "Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget",
+                  "Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension",
+                  "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch",
+              ]
+              missing = [p for p in required if p not in names]
+              if missing:
+                  raise SystemExit("Éléments absents de l'IPA : " + ", ".join(missing))
+          print("Archive IPA intègre, sans doublons, avec iPhone, widget, partage et Watch.")
+          PY
+          ls -lh Kargo.ipa
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
+
+      - name: Générer et valider source.json (SideStore)
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            export COMMIT_MSG="Kargo 3.1 : refonte visuelle adaptative, cartes de colis plus lisibles, navigation vérifiée et expérience Apple Watch repensée."
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            export COMMIT_MSG="Kargo 3.0 (Xcode 27.3 / runtime iOS 27.3 exact) : animation du parcours, navigation plus fluide, identité visuelle par transporteur et prédiction IA plus prudente."
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            export COMMIT_MSG="Kargo 3.2.100 : refonte compacte Dynamic Island et Live Activity avec véhicule animé, marges de sécurité et libellés épurés."
+          else
+            export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
+          fi
+          export IPA=Kargo.ipa TAG=latest
+          python3 scripts/generate-source.py
+          python3 scripts/validate-source.py source.json Kargo.ipa
+          cat source.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: |
+            Kargo.ipa
+            source.json
+
+      - name: Bloquer la validation si les tests iOS ou UI échouent
+        if: steps.ios273-tests.outcome == 'failure' || steps.ios273-ui-tests.outcome == 'failure'
+        run: |
+          echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : tests unitaires ou tests d'interface en échec. Aucun GO QA."
+          exit 1
+
+  publish:
+    name: Publier sur SideStore après validation complète
+    needs: [build]
+    # Publication SideStore déclenchable manuellement depuis GitHub Actions après validation complète.
+    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/kargo-3.2')
+    runs-on: bitrise-runner-Kargo
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: release-files
+
+      - name: Vérifier les versions puis publier atomiquement sur SideStore
+        working-directory: release-files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
+          RELEASE_TAG: latest
+          CM_COMMIT: ${{ github.sha }}
+          CM_BRANCH: ${{ github.ref_name }}
+          CM_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["version"])')"
+          export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["buildVersion"])')"
+          python3 ../scripts/publish-sidestore-release.py
+, config)
+          build = re.search(r'(?m)^    CURRENT_PROJECT_VERSION: "([^"]+)"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            MARKETING_VERSION="3.1.${BUILD_NUMBER}"
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            MARKETING_VERSION="3.0.${BUILD_NUMBER}"
+          else
+            MARKETING_VERSION="2.1.${BUILD_NUMBER}"
+          fi
+          echo "Version app : ${MARKETING_VERSION} (build ${BUILD_NUMBER})"
+          xcodebuild -project Kargo.xcodeproj -target Kargo -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -x build/Release-iphoneos/Kargo.app/Kargo
+
+      - name: Compiler la cible Apple Watch
+        run: |
+          set -o pipefail
+          xcodebuild -project Kargo.xcodeproj -target KargoWatch -configuration Release -sdk watchos \
+            SYMROOT="$PWD/build-watch" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            build 2>&1 | tee watch-build.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "BUILD SUCCEEDED" watch-build.log
+
+      - name: Archiver les journaux de compilation Release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-diagnostic-release-${{ github.run_attempt }}
+          path: |
+            build.log
+            build-tests.log
+            watch-build.log
+          if-no-files-found: warn
+
+      - name: Signaler les erreurs de compilation
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sed -E "s#^$PWD/##" | sort -u | head -40 | while IFS= read -r ligne; do
+            echo "::error::${ligne//%/%25}"
+          done
+
+      - name: Créer et vérifier l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Kargo.app Payload/
+          test -x Payload/Kargo.app/Kargo
+          test -f Payload/Kargo.app/Info.plist
+          test -d Payload/Kargo.app/PlugIns/KargoWidget.appex
+          test -x Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget
+          test -d Payload/Kargo.app/PlugIns/KargoShareExtension.appex
+          test -x Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+            # Compatibilité historique du paquet 3.0.235 : Watch retirée à l'export.
+            rm -rf Payload/Kargo.app/Watch
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            test -d Payload/Kargo.app/Watch/KargoWatch.app
+            test -x Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch
+            test -f Payload/Kargo.app/Watch/KargoWatch.app/Info.plist
+            KARGO_WATCH_STANDARD=1 KARGO_REQUIRE_WATCH=1 bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          else
+            bash scripts/prepare-sidestore-candidate.sh Payload/Kargo.app
+          fi
+          zip -qry Kargo.ipa Payload
+          unzip -tq Kargo.ipa
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            unzip -Z1 Kargo.ipa | grep -Fxq "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch"
+            WATCH_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            WATCH_COMPANION=$(/usr/libexec/PlistBuddy -c "Print WKCompanionAppBundleIdentifier" Payload/Kargo.app/Watch/KargoWatch.app/Info.plist)
+            test "$WATCH_BUNDLE" = "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp"
+            test "$WATCH_COMPANION" = "com.rayanslm.kargo.D9U8KQLD9B"
+            echo "Bundle Apple Watch préfixé et compagnon relié au bon identifiant iPhone."
+          fi
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app = Path("Payload/Kargo.app")
+          expected = {
+              "": "com.rayanslm.kargo",
+              "PlugIns/KargoWidget.appex": "com.rayanslm.kargo.widget",
+              "PlugIns/KargoShareExtension.appex": "com.rayanslm.kargo.share",
+          }
+          main = plistlib.load((app / "Info.plist").open("rb"))
+          version, build = main["CFBundleShortVersionString"], str(main["CFBundleVersion"])
+          if main.get("CFBundleIdentifier") != expected[""]:
+              raise SystemExit("Bundle ID de l'application iPhone incorrect.")
+          for rel, bundle_id in expected.items():
+              bundle = app / rel if rel else app
+              info = plistlib.load((bundle / "Info.plist").open("rb"))
+              if info.get("CFBundleIdentifier") != bundle_id:
+                  raise SystemExit(f"Bundle ID incorrect pour {rel or 'Kargo'} : {info.get('CFBundleIdentifier')}")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit(f"Version/build incohérent dans {rel or 'Kargo'}.")
+          watch = app / "Watch/KargoWatch.app"
+          if watch.is_dir():
+              info = plistlib.load((watch / "Info.plist").open("rb"))
+              if __import__("os").environ.get("GITHUB_REF") == "refs/heads/feat/kargo-3.1-redesign":
+                  expected_watch, expected_companion = "com.rayanslm.kargo.D9U8KQLD9B.watchkitapp", "com.rayanslm.kargo.D9U8KQLD9B"
+              else:
+                  expected_watch, expected_companion = "com.rayanslm.kargo.watchkitapp", "com.rayanslm.kargo"
+              if info.get("CFBundleIdentifier") != expected_watch:
+                  raise SystemExit(f"Bundle ID Apple Watch inattendu : {info.get('CFBundleIdentifier')}")
+              if info.get("WKCompanionAppBundleIdentifier") != expected_companion:
+                  raise SystemExit(f"Bundle compagnon Apple Watch inattendu : {info.get('WKCompanionAppBundleIdentifier')}")
+              if info.get("CFBundleShortVersionString") != version or str(info.get("CFBundleVersion")) != build:
+                  raise SystemExit("Version/build Apple Watch incohérent.")
+          print(f"Bundles validés : Kargo {version} (build {build}), extensions et Watch.")
+          PY
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("Kargo.ipa") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Archive IPA corrompue : {bad}")
+              names = z.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("L'IPA contient des chemins dupliqués.")
+              required = [
+                  "Payload/Kargo.app/Kargo",
+                  "Payload/Kargo.app/Info.plist",
+                  "Payload/Kargo.app/PlugIns/KargoWidget.appex/KargoWidget",
+                  "Payload/Kargo.app/PlugIns/KargoShareExtension.appex/KargoShareExtension",
+                  "Payload/Kargo.app/Watch/KargoWatch.app/KargoWatch",
+              ]
+              missing = [p for p in required if p not in names]
+              if missing:
+                  raise SystemExit("Éléments absents de l'IPA : " + ", ".join(missing))
+          print("Archive IPA intègre, sans doublons, avec iPhone, widget, partage et Watch.")
+          PY
+          ls -lh Kargo.ipa
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          echo "::notice::Kargo IPA version $version, $(du -k Kargo.ipa | cut -f1) Ko"
+
+      - name: Générer et valider source.json (SideStore)
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          export VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Kargo.app/Info.plist)
+          export BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Payload/Kargo.app/Info.plist)
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            export COMMIT_MSG="Kargo 3.1 : refonte visuelle adaptative, cartes de colis plus lisibles, navigation vérifiée et expérience Apple Watch repensée."
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
+            export COMMIT_MSG="Kargo 3.0 (Xcode 27.3 / runtime iOS 27.3 exact) : animation du parcours, navigation plus fluide, identité visuelle par transporteur et prédiction IA plus prudente."
+          elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
+            export COMMIT_MSG="Kargo 3.2.100 : refonte compacte Dynamic Island et Live Activity avec véhicule animé, marges de sécurité et libellés épurés."
+          else
+            export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
+          fi
+          export IPA=Kargo.ipa TAG=latest
+          python3 scripts/generate-source.py
+          python3 scripts/validate-source.py source.json Kargo.ipa
+          cat source.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: |
+            Kargo.ipa
+            source.json
+
+      - name: Bloquer la validation si les tests iOS ou UI échouent
+        if: steps.ios273-tests.outcome == 'failure' || steps.ios273-ui-tests.outcome == 'failure'
+        run: |
+          echo "::error::IPA compilée, mais validation iOS 27.3 NON validée : tests unitaires ou tests d'interface en échec. Aucun GO QA."
+          exit 1
+
+  publish:
+    name: Publier sur SideStore après validation complète
+    needs: [build]
+    # Publication SideStore déclenchable manuellement depuis GitHub Actions après validation complète.
+    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/kargo-3.2')
+    runs-on: bitrise-runner-Kargo
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kargo-ipa
+          path: release-files
+
+      - name: Vérifier les versions puis publier atomiquement sur SideStore
+        working-directory: release-files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
+          RELEASE_TAG: latest
+          CM_COMMIT: ${{ github.sha }}
+          CM_BRANCH: ${{ github.ref_name }}
+          CM_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["version"])')"
+          export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json"))["apps"][0]["versions"][0]["buildVersion"])')"
+          python3 ../scripts/publish-sidestore-release.py
+, config)
+          if not version or not build:
+              raise SystemExit("MARKETING_VERSION ou CURRENT_PROJECT_VERSION absent de project.yml")
+          print(version.group(1) + "|" + build.group(1))
+          PY
+          )"
+          MARKETING_VERSION="${VERSION_INFO%%|*}"
+          BUILD_NUMBER="${VERSION_INFO##*|}"
+          if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
+            MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
