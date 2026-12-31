@@ -1790,7 +1790,7 @@ private struct KargoHeroMapPage: View {
                         }
                     }
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
@@ -2001,7 +2001,7 @@ private struct KargoHeroMapPage: View {
             .frame(maxHeight: .infinity, alignment: .top)
             // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
             VStack {
-                KargoPalette.heroTopFade(colorScheme).frame(height: 230)
+                KargoPalette.heroTopFade(colorScheme).frame(height: 180)
                 Spacer()
             }
             .allowsHitTesting(false)
@@ -2116,7 +2116,7 @@ private struct KargoHeroMapPage: View {
             .frame(maxWidth: .infinity)
             .background(alignment: .bottom) {
                 KargoPalette.heroBottomFade(colorScheme)
-                    .frame(height: 360)
+                    .frame(height: 300)
                 .allowsHitTesting(false)
             }
         }
@@ -2157,7 +2157,7 @@ private struct KargoHeroMapSnapshotView: View {
                 opts.region = region
                 opts.size = CGSize(width: largeur, height: haut)
                 opts.scale = 2.0
-                opts.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+                opts.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat)
                 opts.traitCollection = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
                 let snapshotter = MKMapSnapshotter(options: opts)
                 if let snap = try? await snapshotter.start() {
