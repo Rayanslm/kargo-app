@@ -589,22 +589,28 @@ private struct KargoDeliveryMotion: View {
             let inset: CGFloat = 9
             let travel = max(geo.size.width - inset * 2, 0)
             ZStack {
+                // Piste complète et portion déjà parcourue : la progression reste
+                // lisible même lorsque le fourgon est petit dans la Live Activity.
                 Capsule()
-                    .fill(.white.opacity(0.16))
-                    .frame(height: 1.5)
-                    .padding(.horizontal, inset)
-                    .offset(y: 4)
+                    .fill(.white.opacity(0.20))
+                    .frame(width: travel, height: 3)
+                    .position(x: inset + travel / 2, y: geo.size.height / 2 + 3)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(3, travel * value), height: 3)
+                    .position(x: inset + max(3, travel * value) / 2, y: geo.size.height / 2 + 3)
+                    .animation(.easeInOut(duration: 0.45), value: value)
                 Circle()
-                    .fill(.white.opacity(0.68))
+                    .fill(.white.opacity(0.85))
                     .frame(width: 3, height: 3)
-                    .position(x: geo.size.width - inset, y: geo.size.height / 2 + 4)
+                    .position(x: geo.size.width - inset, y: geo.size.height / 2 + 3)
                 Image(systemName: "box.truck.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .bold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(couleurFourgon)
-                    .shadow(color: couleurFourgon.opacity(0.45), radius: 5, y: 1)
-                    // Le fourgon suit la progression ; au point relais, il est à destination.
-                    .position(x: inset + travel * value, y: geo.size.height / 2)
+                    .shadow(color: couleurFourgon.opacity(0.55), radius: 4, y: 1)
+                    // Le fourgon avance au même rythme que le remplissage de la barre.
+                    .position(x: inset + travel * value, y: geo.size.height / 2 - 1)
                     .animation(.spring(response: 0.55, dampingFraction: 0.82), value: value)
             }
         }
