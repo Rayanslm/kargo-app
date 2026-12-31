@@ -51,10 +51,42 @@ final class KargoUITests: XCTestCase {
         )
     }
 
-    private func capture(_ nom: String) {
+    private func verifierDynamicIsland(_ image: UIImage, developpee: Bool, nom: String) {
+        guard let cg = image.cgImage,
+              let data = cg.dataProvider?.data,
+              let bytes = CFDataGetBytePtr(data) else {
+            XCTFail("Impossible d'analyser la Dynamic Island : \(nom).")
+            return
+        }
+        let largeur = cg.width
+        let hauteur = cg.height
+        let octetsPixel = max(1, cg.bitsPerPixel / 8)
+        let xDebut = Int(Double(largeur) * (developpee ? 0.05 : 0.34))
+        let xFin = Int(Double(largeur) * (developpee ? 0.95 : 0.66))
+        let yDebut = Int(Double(hauteur) * 0.015)
+        let yFin = Int(Double(hauteur) * (developpee ? 0.075 : 0.065))
+        let pasX = max(1, (xFin - xDebut) / 80)
+        let pasY = max(1, (yFin - yDebut) / 24)
+        var pixelsVisibles = 0
+        for y in stride(from: yDebut, to: yFin, by: pasY) {
+            for x in stride(from: xDebut, to: xFin, by: pasX) {
+                let offset = y * cg.bytesPerRow + x * octetsPixel
+                guard offset + 2 < CFDataGetLength(data) else { continue }
+                if max(bytes[offset], bytes[offset + 1], bytes[offset + 2]) > 70 {
+                    pixelsVisibles += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(pixelsVisibles, 12, "Dynamic Island \(nom) vide : aucun contenu du transporteur/statut n'est rendu.")
+    }
+
+    private func capture(_ nom: String, dynamicIslandDeveloppee: Bool? = nil) {
         usleep(450_000)
         let shot = XCUIScreen.main.screenshot()
         verifierContenuVisuel(shot.image, nom: nom)
+        if let dynamicIslandDeveloppee {
+            verifierDynamicIsland(shot.image, developpee: dynamicIslandDeveloppee, nom: nom)
+        }
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
@@ -260,16 +292,16 @@ final class KargoUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        sleep(4)
-        capture("15-dynamic-island-compact")
+        sleep(6)
+        capture("15-dynamic-island-compact", dynamicIslandDeveloppee: false)
 
         // Appui long au centre de la zone capteurs : iOS développe la Live Activity.
         let zoneDynamicIsland = springboard.coordinate(
             withNormalizedOffset: CGVector(dx: 0.50, dy: 0.025)
         )
         zoneDynamicIsland.press(forDuration: 1.2)
-        sleep(3)
-        capture("16-dynamic-island-developpee")
+        sleep(4)
+        capture("16-dynamic-island-developpee", dynamicIslandDeveloppee: true)
 
         app.activate()
     }
