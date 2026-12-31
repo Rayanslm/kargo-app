@@ -229,6 +229,8 @@ struct ColisListView: View {
         }
         .task {
             await detecterPressePapiersSilencieusement()
+        }
+        .task {
             await preparerLiveActivityCapture()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -290,9 +292,17 @@ struct ColisListView: View {
     @MainActor
     private func preparerLiveActivityCapture() async {
         guard ProcessInfo.processInfo.arguments.contains("--screenshot-live-activity") else { return }
-        try? await Task.sleep(for: .milliseconds(900))
-        guard let colis = store.colisActifs.first else {
-            store.afficherBandeau("Capture Dynamic Island impossible : aucun colis actif.")
+        // Le chargement initial du store peut finir après l'apparition de la vue.
+        var colisActif: Colis?
+        for _ in 0..<12 {
+            if let colis = store.colisActifs.first {
+                colisActif = colis
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard let colis = colisActif else {
+            store.afficherBandeau("Capture Dynamic Island impossible : aucun colis actif après chargement.")
             return
         }
         let resultat = await LiveActivityManager.shared.epingler(colis, automatique: false, preparerCarte: false)
