@@ -214,6 +214,7 @@ final class KargoUITests: XCTestCase {
         app.swipeDown()
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8), "Le bandeau doit réapparaître en revenant en haut.")
         XCTAssertTrue(titreAccueil.isHittable, "Le bandeau doit redevenir interactif en haut de l'accueil.")
+        XCTAssertGreaterThan(titreAccueil.frame.minY, 60, "Le titre Accueil doit rester sous la zone supérieure/Dynamic Island, sans être rogné.")
         capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
@@ -264,7 +265,7 @@ final class KargoUITests: XCTestCase {
 
         // Appui long au centre de la zone capteurs : iOS développe la Live Activity.
         let zoneDynamicIsland = springboard.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035)
+            withNormalizedOffset: CGVector(dx: 0.50, dy: 0.025)
         )
         zoneDynamicIsland.press(forDuration: 1.2)
         sleep(1)
