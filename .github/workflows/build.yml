@@ -254,6 +254,12 @@ jobs:
             echo "::error::Moins de 8 captures PNG exportées ; preuves visuelles incomplètes."
             exit 1
           fi
+          for expected in '15-dynamic-island-compact' '16-dynamic-island-developpee' '13-entete-accueil-retour-haut-sombre'; do
+            if ! grep -q "$expected" ui-captures/manifest.json; then
+              echo "::error::Capture obligatoire absente : $expected"
+              exit 1
+            fi
+          done
 
       - name: Archiver les captures et journaux UI
         if: always()
