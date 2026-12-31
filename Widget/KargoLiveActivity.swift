@@ -272,207 +272,124 @@ private struct KargoLockScreenLiveView: View {
     let carteImage: UIImage?
 
     private var hauteurCarte: CGFloat {
-        switch activityFamily {
-        case .medium: return 150
-        case .small: return 96
-        @unknown default: return 144
-        }
-    }
-
-    private var fondBadge: Color {
-        estNeutre ? KargoPalette.noir.opacity(0.62) : accent.opacity(0.92)
-    }
-
-    private var fondIcone: Color {
-        // Le fond reste translucide : ne jamais poser une icône sur une tuile de même couleur.
-        accent.opacity(0.16)
+        activityFamily == .medium ? 150 : 96
     }
 
     private var pinEcranVerrouille: String? {
         KargoReglagesPartages.masquerPinVerrouille ? nil : pin
     }
 
-    private var ligneCodeRetrait: some View {
-        Group {
-            if let pin = pinEcranVerrouille {
-                HStack(spacing: 6) {
-                    Image(systemName: "key.horizontal.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Code de retrait").font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.78))
-                        if let deadline = state.pickupDeadline, !deadline.isEmpty {
-                            Text("Avant le \(deadline)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.62))
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    Text(pin)
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .tracking(0.9)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: 108, alignment: .trailing)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(KargoPalette.noir.opacity(0.42), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
-            }
-        }
-    }
-
     var body: some View {
         if activityFamily == .small {
             KargoWatchLiveView(
-                state: state,
-                pct: pct,
-                prog: prog,
-                icone: icone,
-                accent: accent,
-                numeroSuivi: numeroSuivi,
-                pin: pin
+                state: state, pct: pct, prog: prog, icone: icone,
+                accent: accent, numeroSuivi: numeroSuivi, pin: pinEcranVerrouille
             )
-        } else if let carteImage {
-            ZStack(alignment: .bottom) {
-                // 1. Vraie carte MapKit bord à bord
-                Image(uiImage: carteImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: hauteurCarte)
-                    .clipped()
-                    .allowsHitTesting(false)
-
-                // 2. Fondu dégradé doux multi-stops (style Hero Apple TV)
-                LinearGradient(
-                    stops: [
-                        .init(color: KargoPalette.noir.opacity(0.34), location: 0.0),
-                        .init(color: KargoPalette.noir.opacity(0.52), location: 0.34),
-                        .init(color: KargoPalette.noir.opacity(0.78), location: 0.70),
-                        .init(color: KargoPalette.noir.opacity(0.96), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-
-                // 3. Superposition sobre : badge haut droit + bandeau bas
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top) {
-                        HStack(spacing: 5) {
-                            Image(systemName: state.estLivraisonAujourdhui ? "calendar.badge.clock" : icone)
-                                .font(.caption.weight(.semibold)).imageScale(.small).frame(width: 13, height: 13)
-                                .foregroundStyle(.white.opacity(0.95))
-                            Text(state.estLivraisonAujourdhui ? "Aujourd’hui" : state.statutLibelle)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.95))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.78)
-                                .truncationMode(.tail)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(KargoPalette.noir.opacity(0.68), in: .capsule)
-                        .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Spacer(minLength: 3)
-
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(alignment: .top, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(state.nom)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.76)
-                                Text([
-                                    state.transporteurNom,
-                                    KargoLiveActivityFormatter.modeRetraitCourt(state.modeRetraitLibelle)
-                                ].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.82))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .layoutPriority(1)
-
-                            Text(state.etaTexte.isEmpty ? "En transit" : state.etaTexte)
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.94))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(maxWidth: 72, alignment: .trailing)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        ligneCodeRetrait
-                        KargoDeliveryMotion(progression: prog, accent: accent)
+        } else {
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if let carteImage {
+                        Image(uiImage: carteImage)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        LinearGradient(
+                            colors: [Color(uiColor: .secondarySystemBackground), KargoPalette.noir],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: hauteurCarte)
+                .clipped()
+
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.18), location: 0),
+                        .init(color: .black.opacity(0.60), location: 0.42),
+                        .init(color: .black.opacity(0.94), location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 7) {
+                        KargoIslandCarrierLogo(
+                            transporteurId: state.transporteurId,
+                            transporteurNom: state.transporteurNom,
+                            taille: 20
+                        )
+                        Text(state.transporteurNom)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(state.statutLibelle.uppercased())
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(0.35)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(accent.opacity(0.88), in: Capsule())
+                    }
+
+                    Text(state.nom)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.78))
+                        Text(state.lieuActuel.isEmpty ? numeroSuivi : state.lieuActuel)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 4)
+                        Text(state.etaTexte.isEmpty ? badge : state.etaTexte)
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+
+                    if let code = pinEcranVerrouille {
+                        HStack(spacing: 5) {
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("Retrait")
+                                .font(.system(size: 10, weight: .medium))
+                            Spacer(minLength: 4)
+                            Text(code)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+
+                    KargoDeliveryMotion(progression: prog, accent: accent)
+                        .frame(height: 10)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 9)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hauteurCarte)
-            .clipped()
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        } else {
-            // Repli architectural sobre si aucune coordonnée GPS n'est encore connue
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    KargoIslandCarrierLogo(transporteurId: state.transporteurId, transporteurNom: state.transporteurNom, taille: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(state.nom)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                        Text("\(state.transporteurNom) · \(state.statutLibelle)")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    Text(badge)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(estNeutre ? Color.white : KargoPalette.noir)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(fondBadge, in: .capsule)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 132, alignment: .trailing)
-                }
-
-                ligneCodeRetrait
-                KargoDeliveryMotion(progression: prog, accent: accent)
-
-                HStack {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.caption2)
-                        .foregroundStyle(accent)
-                    Text(state.lieuActuel.isEmpty ? numeroSuivi : state.lieuActuel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Text(state.etaTexte.isEmpty ? state.statutLibelle : state.etaTexte)
-                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .padding(14)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Suivi de \(state.nom), \(state.statutLibelle), \(pct) pour cent")
         }
     }
 }
 
-/// Présentation dédiée à la Smart Stack : carte en premier, puis statut et progression.
-/// Apple recommande une mise en page watchOS spécifique plutôt que de réutiliser
-/// les deux régions compactes de la Dynamic Island.
 private struct KargoWatchLiveView: View {
     let state: KargoActivityAttributes.ContentState
     let pct: Int
@@ -482,75 +399,61 @@ private struct KargoWatchLiveView: View {
     let numeroSuivi: String
     let pin: String?
 
-    private var informationSecondaire: String {
-        if let mode = KargoLiveActivityFormatter.modeRetraitCourt(state.modeRetraitLibelle) {
-            return mode
-        }
+    private var ligneSecondaire: String {
+        if let pin, !pin.isEmpty { return "Code : \(pin)" }
         let lieu = state.lieuActuel.trimmingCharacters(in: .whitespacesAndNewlines)
         return lieu.isEmpty ? numeroSuivi : lieu
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                KargoIslandCarrierLogo(transporteurId: state.transporteurId, transporteurNom: state.transporteurNom, taille: 18)
-                VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                KargoIslandCarrierLogo(
+                    transporteurId: state.transporteurId,
+                    transporteurNom: state.transporteurNom,
+                    taille: 17
+                )
+                VStack(alignment: .leading, spacing: 0) {
                     Text(state.nom)
-                        .font(.headline.weight(.semibold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.62)
+                        .minimumScaleFactor(0.72)
                     Text(state.transporteurNom)
-                        .font(.caption.weight(.medium))
+                        .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.62)
                 }
                 .layoutPriority(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: 3)
                 Text(state.etaTexte.isEmpty ? "Suivi actif" : state.etaTexte)
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.58)
+                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Circle().fill(accent).frame(width: 5, height: 5)
                 Text(state.statutLibelle)
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.62)
-                Spacer(minLength: 4)
-                Text(informationSecondaire)
-                    .font(.caption.weight(.medium))
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 3)
+                Text(ligneSecondaire)
+                    .font(.system(size: 9, weight: .medium, design: pin == nil ? .default : .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.58)
-                    .frame(maxWidth: 86, alignment: .trailing)
-            }
-
-            if let pin {
-                HStack(spacing: 5) {
-                    Image(systemName: "key.horizontal.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(accent)
-                    Text("Code de retrait")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text(pin)
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .tracking(0.8)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
+                    .minimumScaleFactor(0.65)
+                    .frame(maxWidth: 105, alignment: .trailing)
             }
 
             KargoDeliveryMotion(progression: prog, accent: accent)
+                .frame(height: 9)
         }
-        // La famille Smart Stack small fait environ 81 pt de haut sur Apple Watch Ultra.
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .containerBackground(.clear, for: .widget)
         .accessibilityElement(children: .combine)
