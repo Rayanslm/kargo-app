@@ -596,7 +596,7 @@ struct ColisListView: View {
         // Le parent s'étend sous la safe area ; on la réintroduit uniquement
         // pour conserver le titre et les actions sous la Dynamic Island.
         .safeAreaPadding(.top)
-        .padding(.top, sizeClass == .compact ? 48 : 12)
+        .padding(.top, sizeClass == .compact ? 100 : 12)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .background(alignment: .top) {
             LinearGradient(colors: [KargoPalette.fond.opacity(0.94), KargoPalette.fond.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
