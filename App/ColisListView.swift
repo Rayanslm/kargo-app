@@ -405,7 +405,7 @@ struct ColisListView: View {
                     }
                 }
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
-                .padding(.top, rechercheActive ? 124 : 106)
+                .padding(.top, rechercheActive ? 124 : 0)
             }
             .ignoresSafeArea(edges: .top)
             .scrollIndicators(.hidden)
