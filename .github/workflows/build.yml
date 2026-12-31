@@ -271,8 +271,8 @@ jobs:
           set -o pipefail
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4))
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="3.2.82"
-            BUILD_NUMBER="3282"
+            MARKETING_VERSION="3.2.83"
+            BUILD_NUMBER="3283"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.1-redesign" ]]; then
             MARKETING_VERSION="3.1.${BUILD_NUMBER}"
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
@@ -426,7 +426,7 @@ jobs:
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.0-ios27.3" ]]; then
             export COMMIT_MSG="Kargo 3.0 (Xcode 27.3 / runtime iOS 27.3 exact) : animation du parcours, navigation plus fluide, identité visuelle par transporteur et prédiction IA plus prudente."
           elif [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            export COMMIT_MSG="Kargo 3.2.82 : thème Apple TV sombre uniforme, badges Capsule sans pastilles et trajet Hero animé avec chevrons ; estimation liée au carrousel progressif, trajet local animé, marqueurs cartographiques uniformes, panneau Carte au-dessus du Liquid Glass et Dynamic Island avec code de retrait."
+            export COMMIT_MSG="Kargo 3.2.83 : thème Apple TV sombre uniforme, badges Capsule sans pastilles et trajet Hero animé avec chevrons ; estimation liée au carrousel progressif, trajet local animé, marqueurs cartographiques uniformes, panneau Carte au-dessus du Liquid Glass et Dynamic Island avec code de retrait."
           else
             export COMMIT_MSG="Kargo 2.1 (Xcode 27.3 / iOS 27) : Gmail fiabilisé contre les faux positifs, liens HTTPS sur hôtes officiels, UID stables, reprises des messages reportés et plafonds MIME ; ETA sans dates inventées ; carte basée sur scans confirmés et GPS récent ; widgets et itinéraire relais améliorés ; noms de colis longs mieux affichés ; bouton + de l’état vide corrigé et captures claires/sombres ajoutées."
           fi

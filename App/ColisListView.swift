@@ -344,6 +344,29 @@ struct ColisListView: View {
                             )
                             .padding(.top, 4)
 
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 12) {
+                                    ForEach(Array(liste.enumerated()), id: \.element.id) { index, item in
+                                        Button {
+                                            withAnimation(animKargo) {
+                                                heroSelectedId = item.id
+                                            }
+                                            ouvrirColis(item.id, estSplit: estSplit)
+                                        } label: {
+                                            carteColis(item, estSelectionne: heroSelectedId == item.id)
+                                                .frame(width: sizeClass == .compact ? 238 : 280)
+                                                .frame(maxHeight: .infinity, alignment: .top)
+                                        }
+                                        .buttonStyle(CartePressionStyle())
+                                        .accessibilityIdentifier("home-parcel-card-\(index)")
+                                    }
+                                }
+                                .padding(.horizontal, 2)
+                                .padding(.vertical, 4)
+                            }
+                            .scrollClipDisabled()
+                            .accessibilityIdentifier("home-parcel-carousel")
+
                             ForEach(liste) { item in
                                 ligneColis(item, estSplit: estSplit)
                             }
@@ -351,7 +374,7 @@ struct ColisListView: View {
 
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 150)
 
                     // Donne assez de course au ScrollView pour valider la rétraction du bandeau en UI-test.
                     // Cette zone est absente de toute exécution normale de l'application.
@@ -613,11 +636,7 @@ struct ColisListView: View {
                         .accessibilityIdentifier("hero-carousel")
 
                         if total > 1 {
-                            HStack(spacing: 8) {
-                                Text("\(heroIndexCourant + 1)/\(total)")
-                                    .font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                                    .padding(.horizontal, 7).padding(.vertical, 4).background(.black.opacity(0.38), in: Capsule())
-                                HStack(spacing: 4) {
+                            HStack(spacing: 4) {
                                     ForEach(0..<total, id: \.self) { page in
                                         Capsule().fill(Color.white.opacity(page == heroIndexCourant ? 0.95 : 0.25))
                                             .frame(width: page == heroIndexCourant ? 16 : 6, height: 3)
@@ -626,7 +645,9 @@ struct ColisListView: View {
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("\(heroIndexCourant + 1)/\(total)")
                                 .accessibilityIdentifier("hero-counter")
-                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(.black.opacity(0.30), in: Capsule())
                             .padding(.bottom, 12)
                         }
                     }
@@ -1787,22 +1808,12 @@ private struct KargoHeroMapPage: View {
                             )
                     }
 
-                    ForEach(Array(route.enumerated()), id: \.offset) { idx, pt in
-                        if idx < route.count - 1 {
-                            Annotation("", coordinate: pt, anchor: .center) {
-                                Image(systemName: idx == 0 ? "shippingbox.fill" : "chevron.right")
-                                    .font(.system(size: idx == 0 ? 10 : 8, weight: .bold))
-                                    .foregroundStyle(.white.opacity(idx == 0 ? 0.88 : 0.58))
-                            }
-                        }
-                    }
-
                     if let coord = colis.coordonneeActuelle, !(animerParcours && courbe.count >= 2) {
                         let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
                         Annotation("", coordinate: coord, anchor: .center) {
                             KargoParcelMapMarker(
                                 symbol: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte),
-                                accent: couleurTrace,
+                                accent: .white,
                                 selected: true,
                                 size: 36,
                                 mode: estRelais ? nil : colis.modeTransportCarte
@@ -1908,7 +1919,7 @@ private struct KargoHeroMapPage: View {
                         if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
                             KargoParcelMapMarker(
                                 symbol: colis.symboleVehiculeCarte,
-                                accent: couleurTrace,
+                                accent: .white,
                                 selected: true,
                                 size: 36,
                                 rotationRadians: angleVoyageur,
@@ -2043,14 +2054,15 @@ private struct KargoHeroMapPage: View {
             VStack {
                 LinearGradient(
                     colors: [
-                        KargoPalette.fond.opacity(colorScheme == .dark ? 0.72 : 0.80),
-                        KargoPalette.fond.opacity(colorScheme == .dark ? 0.28 : 0.36),
+                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.98),
+                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.82),
+                        Color(red: 0.035, green: 0.055, blue: 0.09).opacity(0.36),
                         .clear
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 150)
+                .frame(height: 230)
                 Spacer()
             }
             .allowsHitTesting(false)
@@ -2109,10 +2121,10 @@ private struct KargoHeroMapPage: View {
                             Text("Ouvrir")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(colorScheme == .dark ? KargoPalette.encreInverse : KargoPalette.encre)
+                        .foregroundStyle(Color(red: 0.05, green: 0.08, blue: 0.13))
                         .padding(.horizontal, 26)
                         .frame(height: 44)
-                        .background(couleurTrajetHero, in: .capsule)
+                        .background(.white, in: .capsule)
                     }
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
