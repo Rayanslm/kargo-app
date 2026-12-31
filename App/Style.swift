@@ -8,7 +8,11 @@ import UIKit
 enum KargoPalette {
     // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
     // Fond Obsidienne uniforme, inspiré de l'interface Apple TV.
-    static let fond = Color(red: 0.051, green: 0.063, blue: 0.082)
+    static let fond = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.051, green: 0.063, blue: 0.082, alpha: 1)
+            : UIColor.systemBackground
+    })
 
     static let encre = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
@@ -64,7 +68,7 @@ enum KargoPalette {
             : UIColor(red: 0.76, green: 0.17, blue: 0.25, alpha: 1)
     })
 
-    static let fondClair = fond
+    static let fondClair = Color(uiColor: .systemBackground)
 
     /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
     static var accent: Color {
@@ -110,14 +114,15 @@ enum KargoPalette {
         }
     }
 
-    /// Fondu du Hero vers le fond de l'app, avec un scrim noir progressif derrière les titres et CTA.
+    /// Fondu du Hero adapté au thème : scrim noir en sombre, clair en mode clair.
     static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
-        LinearGradient(
+        let scrim = scheme == .dark ? Color.black : Color.white
+        return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
-                .init(color: Color.black.opacity(scheme == .dark ? 0.20 : 0.30), location: 0.16),
-                .init(color: Color.black.opacity(scheme == .dark ? 0.34 : 0.48), location: 0.36),
-                .init(color: Color.black.opacity(scheme == .dark ? 0.42 : 0.56), location: 0.54),
+                .init(color: scrim.opacity(0.10), location: 0.16),
+                .init(color: scrim.opacity(0.22), location: 0.36),
+                .init(color: scrim.opacity(0.34), location: 0.54),
                 .init(color: fond.opacity(0.70), location: 0.74),
                 .init(color: fond.opacity(0.94), location: 0.92),
                 .init(color: fond, location: 1.00)
@@ -191,7 +196,7 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 
 struct KargoGlassBackground: View {
     var body: some View {
-        KargoPalette.fond
+        Color(uiColor: .systemBackground)
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }

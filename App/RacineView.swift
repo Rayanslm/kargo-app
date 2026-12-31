@@ -5,6 +5,7 @@ struct RacineView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(KargoAccent.key) private var accentRaw = KargoAccent.monochrome.rawValue
+    @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @State private var onglet = 0
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
@@ -43,10 +44,9 @@ struct RacineView: View {
             }
         }
         .tint(KargoPalette.accent)
-        .toolbarBackground(Color(red: 0.035, green: 0.055, blue: 0.09), for: .tabBar)
+        .toolbarBackground(Color(uiColor: .systemBackground), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(KargoApparence(rawValue: apparenceRaw)?.colorScheme)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay(alignment: .top) {
             if let bandeau = store.bandeau {

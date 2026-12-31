@@ -36,6 +36,7 @@ struct ColisListView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
 
@@ -1013,7 +1014,11 @@ struct ColisListView: View {
                 }
 
                 LinearGradient(
-                    colors: [.black.opacity(0.20), .clear, .black.opacity(0.48)],
+                    colors: [
+                        (colorScheme == .dark ? Color.black : Color.white).opacity(colorScheme == .dark ? 0.20 : 0.14),
+                        .clear,
+                        (colorScheme == .dark ? Color.black : Color.white).opacity(colorScheme == .dark ? 0.48 : 0.38)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -1026,7 +1031,7 @@ struct ColisListView: View {
                         estLive: c.statutEffectif == .outForDelivery
                     )
                     .padding(7)
-                    .background(.black.opacity(0.42), in: Capsule())
+                    .background((colorScheme == .dark ? Color.black : Color.white).opacity(0.42), in: Capsule())
                     Spacer(minLength: 4)
                     StatutBadge(statut: c.statutEffectif, compact: true)
                         .fixedSize(horizontal: true, vertical: false)
