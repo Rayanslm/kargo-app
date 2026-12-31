@@ -229,6 +229,7 @@ struct ColisListView: View {
         }
         .task {
             await detecterPressePapiersSilencieusement()
+            await preparerLiveActivityCapture()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -282,6 +283,20 @@ struct ColisListView: View {
                 }
             }
         }
+    }
+
+    /// Crée une vraie Live Activity uniquement pour la capture CI de la Dynamic Island.
+    /// Ce chemin est inaccessible en usage normal et n'active jamais l'auto-épinglage.
+    @MainActor
+    private func preparerLiveActivityCapture() async {
+        guard ProcessInfo.processInfo.arguments.contains("--screenshot-live-activity") else { return }
+        try? await Task.sleep(for: .milliseconds(900))
+        guard let colis = store.colisActifs.first else {
+            store.afficherBandeau("Capture Dynamic Island impossible : aucun colis actif.")
+            return
+        }
+        let resultat = await LiveActivityManager.shared.epingler(colis, automatique: false, preparerCarte: false)
+        store.afficherBandeau(resultat)
     }
 
     private func ouvrirColis(_ id: UUID, estSplit: Bool) {
