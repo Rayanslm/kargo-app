@@ -74,9 +74,9 @@ enum KargoPalette {
     static func heroTopFade(_ scheme: ColorScheme) -> LinearGradient {
         let scrim = scheme == .dark ? noir : Color.white
         return LinearGradient(stops: [
-            .init(color: scrim.opacity(0.94), location: 0.0),
-            .init(color: scrim.opacity(0.78), location: 0.42),
-            .init(color: scrim.opacity(0.30), location: 0.78),
+            .init(color: scrim.opacity(0.82), location: 0.0),
+            .init(color: scrim.opacity(0.52), location: 0.42),
+            .init(color: scrim.opacity(0.14), location: 0.78),
             .init(color: .clear, location: 1.0)
         ], startPoint: .top, endPoint: .bottom)
     }
@@ -136,11 +136,11 @@ enum KargoPalette {
         return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
-                .init(color: scrim.opacity(0.10), location: 0.16),
-                .init(color: scrim.opacity(0.22), location: 0.36),
-                .init(color: scrim.opacity(0.34), location: 0.54),
-                .init(color: fond.opacity(0.70), location: 0.74),
-                .init(color: fond.opacity(0.94), location: 0.92),
+                .init(color: scrim.opacity(0.06), location: 0.16),
+                .init(color: scrim.opacity(0.14), location: 0.36),
+                .init(color: scrim.opacity(0.24), location: 0.54),
+                .init(color: fond.opacity(0.48), location: 0.74),
+                .init(color: fond.opacity(0.82), location: 0.92),
                 .init(color: fond, location: 1.00)
             ],
             startPoint: .top,
