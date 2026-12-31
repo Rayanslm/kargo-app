@@ -596,15 +596,12 @@ struct StatutBadge: View {
     let statut: StatutColis
     var compact: Bool = false
 
-    private var couleurPoint: Color {
-        KargoPalette.pointStatut(statut)
-    }
-
     var body: some View {
-        HStack(spacing: compact ? 5 : 6) {
-            Circle()
-                .fill(couleurPoint)
-                .frame(width: compact ? 5.5 : 6.5, height: compact ? 5.5 : 6.5)
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 5 : 6) {
+            Image(systemName: statut.symbole)
+                .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                .foregroundStyle(KargoPalette.pointStatut(statut))
+                .accessibilityHidden(true)
             Text(statut.libelle)
                 .font((compact ? Font.caption2 : Font.caption).weight(.medium))
                 .lineLimit(1)

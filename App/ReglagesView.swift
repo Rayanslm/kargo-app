@@ -426,7 +426,7 @@ struct ReglagesAvancesView: View {
             } header: {
                 Text("Sauvegarde portable & iCloud")
             } footer: {
-                Text("La sauvegarde portable v2 inclut tes colis, l'historique et tes photos de preuves pour transférer facilement iPhone ↔ iPad même via SideStore.")
+                Text("La sauvegarde portable v2 préserve tes colis, leur historique et les photos de preuve pour les transférer facilement entre iPhone et iPad, y compris via SideStore.")
             }
 
             // 4. Raccourcis Siri & bouton Action

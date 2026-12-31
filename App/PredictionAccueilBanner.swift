@@ -8,8 +8,12 @@ struct PredictionAccueilBanner: View {
     @State private var chargement = false
 
     private var colisCible: Colis? {
-        if let colisSelectionne, store.colisActifs.contains(where: { $0.id == colisSelectionne.id }),
-           !colisSelectionne.estDisponibleRetrait, colisSelectionne.statutEffectif != .exception { return colisSelectionne }
+        // La sélection du Hero est prioritaire, y compris l'élément d'index 0.
+        // L'estimation suit toujours la carte visible, pas un autre colis trié par ETA.
+        if let colisSelectionne,
+           store.colisActifs.contains(where: { $0.id == colisSelectionne.id }) {
+            return colisSelectionne
+        }
         return store.colisActifs
             .filter { !$0.estDisponibleRetrait && $0.statutEffectif != .exception }
             .sorted {
@@ -30,15 +34,17 @@ struct PredictionAccueilBanner: View {
                     contenu(colis)
                 }
                 .buttonStyle(.plain)
-                .task(id: PredictionIACache.signature(colis)) {
+                .task(id: "\(colis.id.uuidString)|\(PredictionIACache.signature(colis))") {
                     await calculer(colis)
                 }
+                .id(colis.id)
             }
         }
     }
 
     private func calculer(_ colis: Colis) async {
         prediction = nil
+        guard !Task.isCancelled else { return }
         if let cache = PredictionIACache.charger(pour: colis) {
             prediction = cache
             return

@@ -43,9 +43,9 @@ enum StatutColis: String, Codable, CaseIterable, Hashable {
     var symbole: String {
         switch self {
         case .ordered: return "receipt"
-        case .shipped: return "shippingbox.fill"
-        case .inTransit: return "box.truck.fill"
-        case .outForDelivery: return "bicycle"
+        case .shipped: return "cube.box.fill"
+        case .inTransit: return "airplane"
+        case .outForDelivery: return "shippingbox.fill"
         case .readyForPickup: return "shippingbox.and.arrow.down.fill"
         case .delivered: return "checkmark.seal.fill"
         case .exception: return "exclamationmark.triangle.fill"
