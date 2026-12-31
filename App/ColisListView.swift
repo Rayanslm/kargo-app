@@ -405,6 +405,9 @@ struct ColisListView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(0)
                     .accessibilityIdentifier("home-header-title")
+                    // Masquer directement le nœud du titre : le conteneur HStack
+                    // peut rester présent dans l'arbre d'accessibilité SwiftUI.
+                    .accessibilityHidden(!KargoScrollChrome.estAccessible(progression))
                 if sizeClass == .regular {
                     HStack(spacing: 6) {
                         Text("VOTRE SUIVI EN UN REGARD")
