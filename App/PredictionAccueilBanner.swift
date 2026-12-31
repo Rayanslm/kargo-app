@@ -58,26 +58,22 @@ struct PredictionAccueilBanner: View {
     }
 
     private func contenu(_ colis: Colis) -> some View {
-        HStack(alignment: .center, spacing: 13) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(KargoPalette.surfaceSubtile)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(KargoPalette.cyan)
-            }
-            .frame(width: 43, height: 43)
+        HStack(alignment: .center, spacing: 11) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.96))
+                .frame(width: 28, height: 34)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("ESTIMATION DE LIVRAISON")
                     .font(.caption2.weight(.bold))
-                    .tracking(0.75)
-                    .foregroundStyle(.secondary)
+                    .tracking(0.8)
+                    .foregroundStyle(.white.opacity(0.78))
 
                 if let prediction {
                     Text(dateAffichee(prediction))
                         .font(.system(.title3, design: .rounded, weight: .bold))
-                        .foregroundStyle(KargoPalette.encre)
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
 
@@ -87,22 +83,22 @@ struct PredictionAccueilBanner: View {
                         Text("\(prediction.confiance) % de confiance")
                     }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.86))
                     .lineLimit(1)
 
                     if !colis.lieuExactAffiche.isEmpty {
                         Label("Dernier scan : \(colis.lieuExactAffiche)", systemImage: "shippingbox")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.76))
                             .lineLimit(1)
                     }
                 } else {
                     Text(chargement ? "Analyse de votre livraison…" : "Estimation en préparation")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(KargoPalette.encre)
+                        .foregroundStyle(.white)
                     Text("Analyse automatique du suivi et des délais transporteur")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.78))
                         .lineLimit(2)
                 }
             }
@@ -110,22 +106,35 @@ struct PredictionAccueilBanner: View {
             Spacer(minLength: 0)
 
             if chargement && prediction == nil {
-                ProgressView()
-                    .controlSize(.small)
+                ProgressView().tint(.white).controlSize(.small)
             } else {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.white.opacity(0.72))
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(KargoPalette.bordureSubtile.opacity(0.8), lineWidth: 0.7)
+        // Un seul voile continu : le texte se fond dans la carte sans panneau opaque.
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.64), location: 0),
+                    .init(color: .black.opacity(0.40), location: 0.48),
+                    .init(color: .black.opacity(0.12), location: 0.78),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .padding(.horizontal, -16)
+            .padding(.top, -14)
+            .padding(.bottom, -18)
+            .allowsHitTesting(false)
         }
+        .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Prédiction automatique de livraison")
     }
