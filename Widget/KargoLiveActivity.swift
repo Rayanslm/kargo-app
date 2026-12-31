@@ -98,7 +98,17 @@ struct KargoLiveActivity: Widget {
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
+                    Group {
+                        if s.statut == .outForDelivery {
+                            Image(systemName: "car.side.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(accent)
+                                .frame(width: 34, height: 30)
+                        } else {
+                            KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom, expanded: true)
+                        }
+                    }
+                    .padding(.leading, 5)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     KargoIslandExpandedTrailing(
@@ -159,19 +169,29 @@ struct KargoLiveActivity: Widget {
                             .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
-                        KargoLiveProgressBar(progression: prog, accent: accent)
+                        KargoDeliveryMotion(progression: prog, accent: accent)
                             .padding(.horizontal, 7)
                             .padding(.bottom, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 3)
-                    .padding(.horizontal, 0)
-                    .padding(.bottom, 8)
+                    .padding(.top, 5)
+                    .padding(.horizontal, 3)
+                    .padding(.bottom, 7)
                 }
             } compactLeading: {
-                KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 32, height: 32)
-                    .fixedSize()
+                Group {
+                    if s.statut == .outForDelivery {
+                        Image(systemName: "car.side.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .frame(width: 30, height: 30)
+                    } else {
+                        KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
+                            .frame(width: 30, height: 30)
+                    }
+                }
+                .padding(.leading, 4)
+                .fixedSize()
             } compactTrailing: {
                 if s.isReadyForPickup {
                     Text(Self.pinVisible(s.codeRetrait, hidden: false) == nil ? "Retrait" : "PIN")
@@ -189,10 +209,10 @@ struct KargoLiveActivity: Widget {
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: Self.pinVisible(s.codeRetrait, hidden: false)))
             .keylineTint(.clear)
-            .contentMargins(.all, 8, for: .expanded)
-            .contentMargins(.all, 5, for: .compactLeading)
-            .contentMargins(.all, 5, for: .compactTrailing)
-            .contentMargins(.all, 3, for: .minimal)
+            .contentMargins(.all, 10, for: .expanded)
+            .contentMargins(.all, 7, for: .compactLeading)
+            .contentMargins(.all, 7, for: .compactTrailing)
+            .contentMargins(.all, 5, for: .minimal)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
@@ -356,10 +376,10 @@ private struct KargoLockScreenLiveView: View {
                         }
 
                         ligneCodeRetrait
-                        KargoLiveProgressBar(progression: prog, accent: accent)
+                        KargoDeliveryMotion(progression: prog, accent: accent)
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
+                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 12)
             }
             .frame(maxWidth: .infinity)
             .frame(height: hauteurCarte)
@@ -395,7 +415,7 @@ private struct KargoLockScreenLiveView: View {
                 }
 
                 ligneCodeRetrait
-                KargoLiveProgressBar(progression: prog, accent: accent)
+                KargoDeliveryMotion(progression: prog, accent: accent)
 
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
@@ -491,7 +511,7 @@ private struct KargoWatchLiveView: View {
                 }
             }
 
-            KargoLiveProgressBar(progression: prog, accent: accent)
+            KargoDeliveryMotion(progression: prog, accent: accent)
         }
         // La famille Smart Stack small fait environ 81 pt de haut sur Apple Watch Ultra.
         .padding(.horizontal, 10)
@@ -582,20 +602,38 @@ private struct KargoIslandExpandedTrailing: View {
     }
 }
 
-private struct KargoLiveProgressBar: View {
+private struct KargoDeliveryMotion: View {
     let progression: Double
     let accent: Color
+    var vehicle = true
+
     var body: some View {
         GeometryReader { geo in
-            let largeur = max(geo.size.width, 1)
-            let valeur = progression.isFinite ? min(max(progression, 0.06), 1.0) : 0.06
+            let width = max(geo.size.width - 22, 1)
+            let value = progression.isFinite ? min(max(progression, 0), 1) : 0
             ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary).frame(height: 4)
-                Capsule().fill(LinearGradient(colors: [accent.opacity(0.55), accent], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(10, largeur * valeur), height: 4)
+                Capsule()
+                    .fill(.white.opacity(0.16))
+                    .frame(height: 2)
+                    .padding(.horizontal, 10)
+                    .offset(y: 5)
+                Circle()
+                    .fill(.white.opacity(0.68))
+                    .frame(width: 4, height: 4)
+                    .frame(width: 10, alignment: .trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .offset(y: 5)
+                Image(systemName: vehicle ? "car.side.fill" : "shippingbox.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(accent)
+                    .shadow(color: accent.opacity(0.45), radius: 5, y: 1)
+                    .offset(x: 10 + width * value, y: 0)
             }
-            .frame(height: 8).frame(maxHeight: .infinity).clipShape(Capsule())
+            .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: 8).padding(.horizontal, 4)
+        .frame(height: 17)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Progression du colis : \(Int((min(max(progression.isFinite ? progression : 0, 0), 1) * 100).rounded())) pour cent")
     }
 }
