@@ -50,6 +50,7 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
                     pickupCode: item.codeRetrait,
                     carrierId: item.transporteur.lowercased().filter { $0.isLetter || $0.isNumber },
                     carrierName: item.transporteur,
+                    pickupDeadline: item.dateLimiteRetrait?.formatted(date: .abbreviated, time: .omitted),
                     updatedAt: snapshot.misAJour,
                     pickupMode: {
                         let source = (item.relaisAdresse ?? "").lowercased()

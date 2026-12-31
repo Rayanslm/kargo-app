@@ -172,8 +172,15 @@ struct KargoLiveActivity: Widget {
                     .frame(width: 32, height: 32)
                     .fixedSize()
             } compactTrailing: {
-                KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
-                    .frame(maxWidth: 58, alignment: .trailing)
+                if s.isReadyForPickup {
+                    Text(pin == nil ? "Retrait" : "PIN")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .foregroundStyle(accent)
+                } else {
+                    KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
+                        .frame(maxWidth: 58, alignment: .trailing)
+                }
             } minimal: {
                 KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 28)
                     .frame(width: 30, height: 30)
