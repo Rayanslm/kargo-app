@@ -88,7 +88,7 @@ struct KargoLiveActivity: Widget {
         } dynamicIsland: { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait)
+            let pin = Self.pinVisible(s.codeRetrait, hidden: KargoReglagesPartages.masquerPinVerrouille)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let accent = Self.accent(pour: s)
