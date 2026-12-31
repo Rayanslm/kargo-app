@@ -624,7 +624,7 @@ struct ColisListView: View {
                                     }
                                 }
                                 .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("Page \(heroIndexCourant + 1) sur \(total)")
+                                .accessibilityLabel("\(heroIndexCourant + 1)/\(total)")
                                 .accessibilityIdentifier("hero-counter")
                             }
                             .padding(.bottom, 12)
