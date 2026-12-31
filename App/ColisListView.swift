@@ -230,9 +230,6 @@ struct ColisListView: View {
         .task {
             await detecterPressePapiersSilencieusement()
         }
-        .task {
-            await preparerLiveActivityCapture()
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await detecterPressePapiersSilencieusement() }
@@ -428,6 +425,15 @@ struct ColisListView: View {
             // Barre supérieure flottante façon Apple TV (transparente sur le Hero)
             barreSuperieureFlottante
                 .zIndex(3)
+        }
+        .overlay(alignment: .top) {
+            if ProcessInfo.processInfo.arguments.contains("--screenshot-live-activity") {
+                Button("Démarrer la capture Dynamic Island") {
+                    Task { await preparerLiveActivityCapture() }
+                }
+                .accessibilityIdentifier("start-live-activity-capture")
+                .padding(.top, 112)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .animation(animKargo, value: liste.map(\.id))
