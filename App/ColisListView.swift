@@ -334,12 +334,16 @@ struct ColisListView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         if !rechercheActive && !store.colisActifs.isEmpty {
-                            PredictionAccueilBanner(colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first)
-                                .padding(.bottom, 2)
-
-                            // La carte vient après l'estimation : elle dispose de son propre
-                            // espace visuel et reste le point focal du suivi, façon Apple TV.
+                            // La carte est le premier élément visuel. L'estimation est intégrée
+                            // directement au-dessus de la carte, sans créer une seconde carte/bloc.
                             heroCarteAppleTV(estSplit: estSplit)
+                                .overlay(alignment: .top) {
+                                    PredictionAccueilBanner(
+                                        colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first
+                                    )
+                                    .padding(.top, 14)
+                                    .zIndex(2)
+                                }
                                 .zIndex(0)
                         } else if !rechercheActive {
                             heroCarteAppleTV(estSplit: estSplit)
