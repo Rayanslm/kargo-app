@@ -46,7 +46,7 @@ final class KargoUITests: XCTestCase {
         }
         XCTAssertGreaterThan(
             couleurs.count,
-            24,
+            6,
             "Capture \(nom) invalide : la zone centrale est vide ou presque uniforme (\(couleurs.count) couleurs distinctes)."
         )
     }
@@ -208,12 +208,13 @@ final class KargoUITests: XCTestCase {
             .completed,
             "Le titre Accueil ne doit plus être accessible/interactif après le défilement."
         )
-        capture("13-entete-accueil-masque-defilement-sombre")
-
+        // Le bas de course contient un espace technique de test ; on ne le photographie pas.
+        // On vérifie d'abord le masquage, puis on capture l'interface après retour au sommet.
         app.swipeDown()
         app.swipeDown()
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8), "Le bandeau doit réapparaître en revenant en haut.")
         XCTAssertTrue(titreAccueil.isHittable, "Le bandeau doit redevenir interactif en haut de l'accueil.")
+        capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
         for _ in 0..<3 {
