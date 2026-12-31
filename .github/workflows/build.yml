@@ -270,8 +270,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == "refs/heads/feat/kargo-3.2" ]]; then
-            MARKETING_VERSION="$(grep '^    MARKETING_VERSION:' project.yml | head -n 1 | cut -d '"' -f 2)"
-            BUILD_NUMBER="$(grep '^    CURRENT_PROJECT_VERSION:' project.yml | head -n 1 | cut -d '"' -f 2)"
+            MARKETING_VERSION="$(awk -F '"' '/^    MARKETING_VERSION:/ {print $2; exit}' project.yml)"
+            BUILD_NUMBER="$(awk -F '"' '/^    CURRENT_PROJECT_VERSION:/ {print $2; exit}' project.yml)"
             test -n "$MARKETING_VERSION"
             test -n "$BUILD_NUMBER"
           else
