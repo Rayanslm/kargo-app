@@ -249,7 +249,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertGreaterThan(titreAccueil.frame.minY, 60, "Le titre Accueil doit rester sous la zone supérieure/Dynamic Island, sans être rogné.")
         let heroSousEstimation = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
         XCTAssertTrue(heroSousEstimation.waitForExistence(timeout: 8), "La carte Hero doit être présente après retour en haut.")
-        XCTAssertGreaterThan(heroSousEstimation.frame.minY, titreAccueil.frame.maxY, "La carte doit désormais se trouver sous l’en-tête et le bloc d’estimation, et non derrière la Dynamic Island.")
+        XCTAssertLessThan(heroSousEstimation.frame.minY, titreAccueil.frame.maxY, "La carte doit commencer derrière l’en-tête flottant et occuper le haut de l’écran ; le bandeau reste superposé à la carte.")
         capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
