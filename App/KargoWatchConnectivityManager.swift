@@ -48,16 +48,16 @@ final class KargoWatchConnectivityManager: NSObject, WCSessionDelegate {
                     location: item.lieu,
                     eta: item.etaIA ?? item.eta,
                     pickupCode: item.codeRetrait,
-                    carrierId: item.transporteur.lowercased().filter { $0.isLetter || $0.isNumber },
-                    carrierName: item.transporteur,
-                    pickupDeadline: item.dateLimiteRetrait?.formatted(date: .abbreviated, time: .omitted),
-                    updatedAt: snapshot.misAJour,
                     pickupMode: {
                         let source = (item.relaisAdresse ?? "").lowercased()
                         if source.contains("locker") || source.contains("consigne") { return "Locker" }
                         if item.relaisLatitude != nil || item.relaisLongitude != nil || item.codeRetrait != nil { return "Point relais" }
                         return "Domicile"
                     }(),
+                    carrierId: item.transporteur.lowercased().filter { $0.isLetter || $0.isNumber },
+                    carrierName: item.transporteur,
+                    pickupDeadline: item.dateLimiteRetrait?.formatted(date: .abbreviated, time: .omitted),
+                    updatedAt: snapshot.misAJour,
                     relayLatitude: item.relaisLatitude,
                     relayLongitude: item.relaisLongitude
                 )
