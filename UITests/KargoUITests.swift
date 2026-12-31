@@ -72,7 +72,7 @@ final class KargoUITests: XCTestCase {
             for x in stride(from: xDebut, to: xFin, by: pasX) {
                 let offset = y * cg.bytesPerRow + x * octetsPixel
                 guard offset + 2 < CFDataGetLength(data) else { continue }
-                if max(bytes[offset], bytes[offset + 1], bytes[offset + 2]) > 70 {
+                if max(max(bytes[offset], bytes[offset + 1]), bytes[offset + 2]) > 70 {
                     pixelsVisibles += 1
                 }
             }
