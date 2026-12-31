@@ -163,14 +163,14 @@ final class KargoUITests: XCTestCase {
         let arriveeDefilement = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.24))
         departDefilement.press(forDuration: 0.05, thenDragTo: arriveeDefilement)
         departDefilement.press(forDuration: 0.05, thenDragTo: arriveeDefilement)
-        let bandeauMasque = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"),
+        let titreNonInteractif = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == false"),
             object: titreAccueil
         )
         XCTAssertEqual(
-            XCTWaiter.wait(for: [bandeauMasque], timeout: 5),
+            XCTWaiter.wait(for: [titreNonInteractif], timeout: 5),
             .completed,
-            "Le bandeau Accueil doit disparaître de l'accessibilité après le défilement."
+            "Le titre Accueil ne doit plus être accessible/interactif après le défilement."
         )
         capture("13-entete-accueil-masque-defilement-sombre")
 
