@@ -65,11 +65,11 @@ struct CarrierBadge: View {
                 Image(systemName: "shippingbox.fill")
                     .resizable()
                     .scaledToFit()
-                    .padding(compact ? 7 : 5)
+                    .padding(compact ? max(2, taille * 0.18) : 5)
                     .foregroundStyle(accent)
             }
         }
-        .frame(width: min(max(taille, 28), 32), height: min(max(taille, 28), 32))
+        .frame(width: min(max(taille, 16), 32), height: min(max(taille, 16), 32))
         .clipped()
         .accessibilityLabel(nom)
     }
