@@ -247,6 +247,9 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(titreAccueil.waitForExistence(timeout: 8), "Le bandeau doit réapparaître en revenant en haut.")
         XCTAssertTrue(titreAccueil.isHittable, "Le bandeau doit redevenir interactif en haut de l'accueil.")
         XCTAssertGreaterThan(titreAccueil.frame.minY, 60, "Le titre Accueil doit rester sous la zone supérieure/Dynamic Island, sans être rogné.")
+        let heroAuSommet = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        XCTAssertTrue(heroAuSommet.waitForExistence(timeout: 8), "La carte Hero doit être présente après retour en haut.")
+        XCTAssertGreaterThan(heroAuSommet.frame.minY, 60, "La carte Hero ne doit pas être rognée par la zone Dynamic Island en haut de l'accueil.")
         capture("13-entete-accueil-retour-haut-sombre")
 
         // Réafficher la barre d'onglets avant de changer de section.
