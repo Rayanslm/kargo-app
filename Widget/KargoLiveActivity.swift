@@ -111,7 +111,7 @@ struct KargoLiveActivity: Widget {
         ActivityConfiguration(for: KargoActivityAttributes.self) { context in
             let a = context.attributes
             let s = context.state
-            let pin = Self.pinVisible(s.codeRetrait, hidden: s.hidePinOnLockScreen)
+            let pin = Self.pinVisible(s.codeRetrait, hidden: false)
             let prog = Self.safeProgress(s.progression)
             let pct = Self.safePercent(s.progression)
             let icone = Self.icone(pour: s)
@@ -276,7 +276,10 @@ private struct KargoLockScreenLiveView: View {
     }
 
     private var pinEcranVerrouille: String? {
-        KargoReglagesPartages.masquerPinVerrouille ? nil : pin
+        // La Watch reçoit le code dans son rendu Live Activity ; privacySensitive
+        // laisse watchOS le masquer selon son état de confidentialité.
+        if activityFamily == .small { return pin }
+        return KargoReglagesPartages.masquerPinVerrouille ? nil : pin
     }
 
     var body: some View {
@@ -374,7 +377,7 @@ private struct KargoLockScreenLiveView: View {
                         .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
 
-                    KargoDeliveryMotion(progression: prog, accent: accent)
+                    KargoDeliveryMotion(state: state, progression: prog, accent: accent)
                         .frame(height: 10)
                 }
                 .padding(.horizontal, 14)
@@ -444,12 +447,13 @@ private struct KargoWatchLiveView: View {
                 Text(ligneSecondaire)
                     .font(.system(size: 9, weight: .medium, design: pin == nil ? .default : .monospaced))
                     .foregroundStyle(.secondary)
+                    .privacySensitive(pin != nil)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .frame(maxWidth: 105, alignment: .trailing)
             }
 
-            KargoDeliveryMotion(progression: prog, accent: accent)
+            KargoDeliveryMotion(state: state, progression: prog, accent: accent)
                 .frame(height: 9)
         }
         .padding(.horizontal, 9)
@@ -542,13 +546,45 @@ private struct KargoIslandExpandedTrailing: View {
 }
 
 private struct KargoDeliveryMotion: View {
+    let state: KargoActivityAttributes.ContentState
     let progression: Double
     let accent: Color
-    var vehicle = true
+
+    private var progressionVehicule: Double {
+        let valeur = progression.isFinite ? min(max(progression, 0), 1) : 0
+        let destination = (state.modeRetraitLibelle ?? "")
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased()
+        let codePresent = !(state.codeRetrait?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        // Un colis prêt au retrait (ou déjà muni de son code au point relais)
+        // est arrivé à destination : le fourgon ne reste pas au départ du trajet.
+        if state.isReadyForPickup { return 1.0 }
+        if codePresent && (destination.contains("relais") || destination.contains("locker")) {
+            return max(valeur, 0.94)
+        }
+        if state.statut == .delivered { return 1.0 }
+        return valeur
+    }
+
+    private var couleurFourgon: Color {
+        let identifiant = (state.transporteurId ?? "")
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+        switch identifiant {
+        case "colissimo", "laposte", "pickup":
+            return Color(red: 1.0, green: 0.78, blue: 0.08)
+        case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce":
+            return Color(red: 0.88, green: 0.12, blue: 0.12)
+        case "ups":
+            return Color(red: 0.40, green: 0.23, blue: 0.12)
+        default:
+            return accent
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let value = progression.isFinite ? min(max(progression, 0), 1) : 0
+            let value = progressionVehicule
             let inset: CGFloat = 9
             let travel = max(geo.size.width - inset * 2, 0)
             ZStack {
@@ -561,18 +597,18 @@ private struct KargoDeliveryMotion: View {
                     .fill(.white.opacity(0.68))
                     .frame(width: 3, height: 3)
                     .position(x: geo.size.width - inset, y: geo.size.height / 2 + 4)
-                Image(systemName: vehicle ? "car.side.fill" : "shippingbox.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                Image(systemName: "box.truck.fill")
+                    .font(.system(size: 13, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(accent)
-                    .shadow(color: accent.opacity(0.45), radius: 5, y: 1)
-                    // Le centre du véhicule suit exactement le pourcentage reçu d'ActivityKit.
+                    .foregroundStyle(couleurFourgon)
+                    .shadow(color: couleurFourgon.opacity(0.45), radius: 5, y: 1)
+                    // Le fourgon suit la progression ; au point relais, il est à destination.
                     .position(x: inset + travel * value, y: geo.size.height / 2)
                     .animation(.spring(response: 0.55, dampingFraction: 0.82), value: value)
             }
         }
         .frame(height: 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Progression du colis : \(Int((min(max(progression.isFinite ? progression : 0, 0), 1) * 100).rounded())) pour cent")
+        .accessibilityLabel("Progression du colis : \(Int((progressionVehicule * 100).rounded())) pour cent")
     }
 }

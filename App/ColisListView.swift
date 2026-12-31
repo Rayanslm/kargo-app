@@ -337,6 +337,7 @@ struct ColisListView: View {
                             // La carte est le premier élément visuel. L'estimation est intégrée
                             // directement au-dessus de la carte, sans créer une seconde carte/bloc.
                             heroCarteAppleTV(estSplit: estSplit)
+                                .padding(.horizontal, -16)
                                 .overlay(alignment: .top) {
                                     PredictionAccueilBanner(
                                         colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first
@@ -347,6 +348,7 @@ struct ColisListView: View {
                                 .zIndex(0)
                         } else if !rechercheActive {
                             heroCarteAppleTV(estSplit: estSplit)
+                                .padding(.horizontal, -16)
                                 .zIndex(0)
                         }
 
@@ -414,7 +416,7 @@ struct ColisListView: View {
                     }
                 }
                 // La grande carte monte jusqu'en haut ; les autres contenus passent sous l'en-tête.
-                .padding(.top, rechercheActive ? 124 : 132)
+                .padding(.top, rechercheActive ? 124 : 0)
             }
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
