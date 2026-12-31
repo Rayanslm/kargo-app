@@ -627,8 +627,8 @@ enum KargoScrollChrome {
     static func offset(_ progression: CGFloat) -> CGFloat { -28 * borne(progression) }
     // Le bandeau cesse immédiatement de capter les gestes et de polluer VoiceOver
     // dès que le défilement a commencé ; le fondu visuel, lui, reste progressif.
-    static func estInteractif(_ progression: CGFloat) -> Bool { borne(progression) < 0.12 }
-    static func estAccessible(_ progression: CGFloat) -> Bool { borne(progression) < 0.12 }
+    static func estInteractif(_ progression: CGFloat) -> Bool { borne(progression) < 0.01 }
+    static func estAccessible(_ progression: CGFloat) -> Bool { borne(progression) < 0.01 }
 }
 
 // MARK: - Courbes d'animation Kargo
