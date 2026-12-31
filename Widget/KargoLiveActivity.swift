@@ -108,23 +108,18 @@ struct KargoLiveActivity: Widget {
                         estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery
                     )
                 }
-                DynamicIslandExpandedRegion(.center) {
-                    VStack(alignment: .leading, spacing: 1) {
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(s.nom)
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.70)
+                            .minimumScaleFactor(0.72)
                         Text(s.statutLibelle)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.9))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.70)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 3) {
+                            .minimumScaleFactor(0.72)
                         if modeCourt != nil || !lieuCourt.isEmpty {
                             HStack(spacing: 5) {
                                 Image(systemName: modeCourt != nil ? (s.modeTransportSymbole ?? "shippingbox") : "mappin")
@@ -171,21 +166,17 @@ struct KargoLiveActivity: Widget {
                 }
             } compactLeading: {
                 KargoIslandLeading(transporteurId: s.transporteurId, transporteurNom: s.transporteurNom)
-                    .frame(width: 26, height: 26)
-                .fixedSize()
+                    .frame(width: 20, height: 20)
+                    .fixedSize()
             } compactTrailing: {
-                if s.isReadyForPickup {
-                    Text(Self.pinVisible(s.codeRetrait, hidden: false) == nil ? "Retrait" : "PIN")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                        .foregroundStyle(accent)
-                } else {
-                    KargoIslandTrailing(eta: s.etaTexte, accent: accent, estLivraisonAujourdhui: s.estLivraisonAujourdhui || s.statut == .outForDelivery)
-                        .frame(maxWidth: 46, alignment: .trailing)
-                }
+                Text(s.isReadyForPickup ? "PIN" : "OK")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             } minimal: {
-                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 28)
-                    .frame(width: 30, height: 30)
+                KargoCarrierMark(id: s.transporteurId, nom: s.transporteurNom, compact: true, taille: 18)
+                    .frame(width: 18, height: 18)
                     .fixedSize()
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: Self.pinVisible(s.codeRetrait, hidden: false)))

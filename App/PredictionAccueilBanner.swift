@@ -121,9 +121,9 @@ struct PredictionAccueilBanner: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous))
+        .background(KargoPalette.surfaceSubtile, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: KargoRayon.secondaire, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(KargoPalette.bordureSubtile.opacity(0.8), lineWidth: 0.7)
         }
         .accessibilityElement(children: .combine)

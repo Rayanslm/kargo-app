@@ -125,6 +125,11 @@ enum KargoPalette {
         }
     }
 
+    /// Fondu continu du Hero vers le fond de l'application, sans bord dur sous le bandeau.
+    static func heroBlend(for scheme: ColorScheme) -> LinearGradient {
+        heroBottomFade(scheme)
+    }
+
     /// Fondu du Hero adapté au thème : scrim noir en sombre, clair en mode clair.
     static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
         let scrim = scheme == .dark ? KargoPalette.noir : Color.white

@@ -30,6 +30,8 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(LiveActivityManager.staleDate(maintenant: now), now.addingTimeInterval(4 * 3600))
         let colis = Colis(numeroSuivi: "6A12345678901", nom: "Colis", marchand: "Boutique", transporteurId: "colissimo", statut: .inTransit, progression: 0.5, lieuActuel: "Reims", etapes: [])
         XCTAssertEqual(LiveActivityManager.relevanceScore(pour: colis), 65.0)
+        let retrait = Colis(numeroSuivi: "6A12345678902", nom: "Retrait", marchand: "Boutique", transporteurId: "colissimo", statut: .readyForPickup, progression: 0.95, lieuActuel: "Reims", etapes: [], codeRetrait: "482910")
+        XCTAssertEqual(LiveActivityManager.relevanceScore(pour: retrait), 120.0)
         XCTAssertEqual(LiveActivityManager.staleDate(maintenant: now).timeIntervalSince(now), 4 * 3600, accuracy: 0.001)
     }
 

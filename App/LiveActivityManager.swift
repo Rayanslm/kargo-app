@@ -17,7 +17,8 @@ final class LiveActivityManager {
     nonisolated static let limiteActivitesSimultanees = 3
 
     nonisolated static func relevanceScore(pour colis: Colis) -> Double {
-        colis.estLivraisonAujourdhui ? 100.0 : 65.0
+        if colis.aUnCodeRetrait || colis.estDisponibleRetrait { return 120.0 }
+        return colis.estLivraisonAujourdhui ? 100.0 : 65.0
     }
     nonisolated static func staleDate(maintenant: Date = Date()) -> Date {
         maintenant.addingTimeInterval(4 * 3600)

@@ -473,10 +473,10 @@ struct ColisListView: View {
                 NavigationLink {
                     StatsView()
                 } label: {
-                    Image(systemName: "chart.bar")
-                        .font(.system(size: 15, weight: .medium))
+                    Image(systemName: "chart.bar.fill")
+                        .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(KargoPalette.encre)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 42, height: 42)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -2006,7 +2006,7 @@ private struct KargoHeroMapPage: View {
             }
             .allowsHitTesting(false)
 
-            KargoPalette.heroBottomFade(colorScheme).allowsHitTesting(false)
+            KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
             // 4. Bandeau overlay centré façon Apple TV
             VStack(spacing: 10) {
                 // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
