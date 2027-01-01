@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publie atomiquement Kargo.ipa et source.json dans la release SideStore latest."""
+"""Publie Kargo.ipa et source.json dans SideStore avec rollback compensatoire best-effort."""
 import json
 import os
 import subprocess
@@ -97,6 +97,30 @@ release = api(f"{base}/releases/tags/{TAG}")
 assets = {a["name"]: a for a in release.get("assets", [])}
 if not {"Kargo.ipa", "source.json"}.issubset(assets):
     raise SystemExit("La release latest ne contient pas déjà Kargo.ipa et source.json : arrêt sans publication.")
+original_release_metadata = {
+    "name": release.get("name"),
+    "body": release.get("body"),
+    "draft": release.get("draft"),
+    "prerelease": release.get("prerelease"),
+}
+original_tag = api(f"{base}/git/ref/tags/{TAG}")
+original_tag_object = original_tag["object"]
+original_tag_sha = original_tag_object["sha"]
+repository_node_id = api(base)["node_id"]
+
+def latest_release_or_none():
+    try:
+        return api(f"{base}/releases/latest")
+    except RuntimeError as error:
+        if "GitHub HTTP 404" in str(error):
+            return None
+        raise
+
+original_latest_release = latest_release_or_none()
+original_latest_metadata = (
+    {key: original_latest_release.get(key) for key in original_release_metadata}
+    if original_latest_release else None
+)
 old_source_url = assets["source.json"]["browser_download_url"]
 old_source = json.loads(request_bytes(old_source_url, authenticated=False).decode())
 old_app = old_source["apps"][0]
@@ -123,8 +147,185 @@ upload_base = release["upload_url"].split("{")[0]
 suffix = "".join(c for c in BUILD_ID if c.isalnum() or c in "-_")[:64]
 names = [("Kargo.ipa", "application/octet-stream"), ("source.json", "application/json")]
 uploaded = {}
-renamed_old = []
-renamed_new = []
+old_rename_attempted = set()
+release_metadata_update_attempted = False
+tag_update_attempted = False
+published_release_metadata = {
+    "name": "Kargo 3.2 — dernière version SideStore",
+    "body": (
+        f"Kargo {VERSION} (build {BUILD}) — branche {BRANCH}, commit {COMMIT}. "
+        "Compilation iOS 27.3 sur Codemagic. IPA, app Watch et manifeste SideStore vérifiés."
+    ),
+    "draft": False,
+    "prerelease": False,
+}
+
+def release_metadata_fields(value):
+    return {key: value.get(key) for key in original_release_metadata}
+
+def restore_latest_release_selection():
+    current_latest = latest_release_or_none()
+    current_latest_id = current_latest.get("id") if current_latest else None
+    original_latest_id = original_latest_release.get("id") if original_latest_release else None
+    if current_latest_id == original_latest_id:
+        return
+    if current_latest_id != release["id"]:
+        raise RuntimeError(
+            f"Sélection latest courante {current_latest_id!r}, différente de celle écrite "
+            "par cette publication; restauration ignorée pour préserver un changement concurrent."
+        )
+
+    if original_latest_release is None:
+        current_release = api(f"{base}/releases/{release['id']}")
+        if release_metadata_fields(current_release) != published_release_metadata:
+            raise RuntimeError(
+                "Métadonnées de la release latest modifiées concurremment; restauration ignorée."
+            )
+        api(f"{base}/releases/{release['id']}", "PATCH", {"make_latest": "false"})
+        if latest_release_or_none() is not None:
+            raise RuntimeError("La sélection latest initialement absente n’a pas pu être restaurée.")
+        return
+
+    prior_latest = api(f"{base}/releases/{original_latest_id}")
+    if release_metadata_fields(prior_latest) != original_latest_metadata:
+        raise RuntimeError(
+            "Métadonnées de l’ancienne release latest modifiées concurremment; "
+            "restauration de la sélection ignorée."
+        )
+    try:
+        api(f"{base}/releases/{original_latest_id}", "PATCH", {"make_latest": "true"})
+    except Exception as patch_error:
+        after = latest_release_or_none()
+        if after and after.get("id") == original_latest_id:
+            return
+        raise RuntimeError(f"PATCH de restauration latest échoué : {patch_error}") from patch_error
+    after = latest_release_or_none()
+    if not after or after.get("id") != original_latest_id:
+        raise RuntimeError("La sélection latest initiale n’est pas restaurée après PATCH.")
+
+def restore_release_metadata():
+    current = api(f"{base}/releases/{release['id']}")
+    current_metadata = release_metadata_fields(current)
+    if current_metadata == original_release_metadata:
+        return
+    if current_metadata != published_release_metadata:
+        raise RuntimeError(
+            "État courant différent de celui écrit par cette publication; restauration ignorée "
+            "pour ne pas écraser une modification concurrente."
+        )
+
+    # GitHub ne permet pas de PATCH conditionnel pour une release : contrôler
+    # l’état juste avant le PATCH et revérifier ensuite.
+    try:
+        api(f"{base}/releases/{release['id']}", "PATCH", original_release_metadata)
+    except Exception as patch_error:
+        try:
+            after = api(f"{base}/releases/{release['id']}")
+        except Exception as verify_error:
+            raise RuntimeError(
+                f"PATCH de restauration échoué ({patch_error}); vérification échouée ({verify_error})."
+            ) from patch_error
+        if release_metadata_fields(after) == original_release_metadata:
+            return
+        raise RuntimeError(f"PATCH de restauration échoué : {patch_error}") from patch_error
+
+    after = api(f"{base}/releases/{release['id']}")
+    if release_metadata_fields(after) != original_release_metadata:
+        raise RuntimeError("Vérification après PATCH : les métadonnées initiales ne sont pas restaurées.")
+
+def delete_candidate_if_unchanged(uploaded_snapshot, candidate_name, published_name):
+    asset_id = uploaded_snapshot["id"]
+    asset_url = f"{base}/releases/assets/{asset_id}"
+    current = api(asset_url)
+    if current.get("name") not in {candidate_name, published_name}:
+        raise RuntimeError(
+            f"Asset candidat {asset_id}: suppression ignorée, son nom a changé "
+            f"({current.get('name')!r}) depuis son upload/renommage."
+        )
+    if any(
+        current.get(field) != uploaded_snapshot.get(field)
+        for field in ("label", "state", "content_type", "size", "digest", "created_at")
+    ):
+        raise RuntimeError(
+            f"Asset candidat {asset_id}: suppression ignorée, ses métadonnées ont changé "
+            "depuis son upload."
+        )
+    try:
+        api(asset_url, "DELETE")
+    except Exception as delete_error:
+        try:
+            api(asset_url)
+        except Exception as verify_error:
+            if "GitHub HTTP 404" in str(verify_error):
+                return
+            raise RuntimeError(
+                f"DELETE échoué ({delete_error}); vérification échouée ({verify_error})."
+            ) from delete_error
+        raise RuntimeError(f"DELETE échoué, l’asset candidat existe encore : {delete_error}") from delete_error
+
+def restore_asset_name_if_unchanged(asset_id, original_name, renamed_name):
+    asset_url = f"{base}/releases/assets/{asset_id}"
+    current = api(asset_url)
+    current_name = current.get("name")
+    if current_name == original_name:
+        return
+    if current_name != renamed_name:
+        raise RuntimeError(
+            f"Asset précédent {original_name}: restauration ignorée; nom courant "
+            f"{current_name!r}, différent de l’état écrit par cette publication."
+        )
+    try:
+        api(asset_url, "PATCH", {"name": original_name})
+    except Exception as patch_error:
+        try:
+            after = api(asset_url)
+        except Exception as verify_error:
+            raise RuntimeError(
+                f"PATCH de restauration échoué ({patch_error}); vérification échouée ({verify_error})."
+            ) from patch_error
+        if after.get("name") == original_name:
+            return
+        raise RuntimeError(f"PATCH de restauration échoué : {patch_error}") from patch_error
+    after = api(asset_url)
+    if after.get("name") != original_name:
+        raise RuntimeError("Vérification après PATCH : le nom initial de l’asset n’est pas restauré.")
+
+def restore_tag_if_unchanged():
+    current = api(f"{base}/git/ref/tags/{TAG}").get("object", {})
+    if current.get("sha") == original_tag_sha and current.get("type") == original_tag_object.get("type"):
+        return
+    if current.get("sha") != COMMIT or current.get("type") != "commit":
+        raise RuntimeError(
+            f"Référence courante vers {current.get('sha')!r} ({current.get('type')!r}), "
+            "différente du commit publié; restauration ignorée pour préserver une modification concurrente."
+        )
+
+    mutation = (
+        "mutation($repositoryId: ID!, $refUpdates: [RefUpdate!]!) { "
+        "updateRefs(input: {repositoryId: $repositoryId, refUpdates: $refUpdates}) "
+        "{ clientMutationId } }"
+    )
+    result = api("https://api.github.com/graphql", "POST", {
+        "query": mutation,
+        "variables": {
+            "repositoryId": repository_node_id,
+            "refUpdates": [{
+                "name": f"refs/tags/{TAG}",
+                "beforeOid": COMMIT,
+                "afterOid": original_tag_sha,
+                "force": True,
+            }],
+        },
+    })
+    if result.get("errors") or not result.get("data", {}).get("updateRefs"):
+        raise RuntimeError(
+            "CAS GraphQL de restauration du tag refusé : "
+            + json.dumps(result.get("errors") or result, ensure_ascii=False)
+        )
+    after = api(f"{base}/git/ref/tags/{TAG}").get("object", {})
+    if after.get("sha") != original_tag_sha or after.get("type") != original_tag_object.get("type"):
+        raise RuntimeError("Vérification après CAS : le tag n’est pas revenu à son objet initial.")
+
 try:
     # Upload both candidates before changing either live asset.
     for name, mime in names:
@@ -132,44 +333,76 @@ try:
             blob = f.read()
         candidate = f"{name}.candidate-{suffix}"
         result = api(f"{upload_base}?name={urllib.parse.quote(candidate)}", "POST", blob, mime)
+        uploaded[name] = result
         if result.get("size") != len(blob):
             raise RuntimeError(f"Taille d'asset incorrecte après upload : {name}")
-        uploaded[name] = result["id"]
 
     # Swap names only after both candidate uploads have been verified.
     for name, _ in names:
+        old_rename_attempted.add(name)
         api(f"{base}/releases/assets/{assets[name]['id']}", "PATCH",
             {"name": f"{name}.previous-{suffix}"})
-        renamed_old.append(name)
-        api(f"{base}/releases/assets/{uploaded[name]}", "PATCH", {"name": name})
-        renamed_new.append(name)
+        api(f"{base}/releases/assets/{uploaded[name]['id']}", "PATCH", {"name": name})
 
+    release_metadata_update_attempted = True
     api(f"{base}/releases/{release['id']}", "PATCH", {
-        "name": "Kargo 3.2 — dernière version SideStore",
-        "body": (
-            f"Kargo {VERSION} (build {BUILD}) — branche {BRANCH}, commit {COMMIT}. "
-            "Compilation iOS 27.3 sur Codemagic. IPA, app Watch et manifeste SideStore vérifiés."
-        ),
-        "draft": False,
-        "prerelease": False,
+        **published_release_metadata,
         "make_latest": "true",
     })
     # Move the tag to the exact source commit used for this IPA.
+    tag_update_attempted = True
     api(f"{base}/git/refs/tags/{TAG}", "PATCH", {"sha": COMMIT, "force": True})
-except Exception:
-    # Restore the prior live names if any stage of the swap failed.
-    for name in reversed(renamed_new):
+except Exception as publish_error:
+    rollback_errors = []
+
+    def attempt_rollback(label, operation):
         try:
-            api(f"{base}/releases/assets/{uploaded[name]}", "PATCH",
-                {"name": f"{name}.failed-{suffix}"})
-        except Exception:
-            pass
-    for name in reversed(renamed_old):
-        try:
-            api(f"{base}/releases/assets/{assets[name]['id']}", "PATCH", {"name": name})
-        except Exception:
-            pass
-    raise
+            operation()
+        except Exception as rollback_error:
+            rollback_errors.append(f"{label}: {rollback_error}")
+
+    # The two asset renames are separate PATCH requests, not an atomic swap.
+    # Check each live name before undoing only the state this run wrote.
+    for name in reversed(names):
+        if name in uploaded:
+            attempt_rollback(
+                f"suppression de l’asset de remplacement {name}",
+                lambda name=name: delete_candidate_if_unchanged(
+                    uploaded[name], f"{name}.candidate-{suffix}", name
+                ),
+            )
+    for name in reversed(names):
+        if name in old_rename_attempted:
+            attempt_rollback(
+                f"restauration du nom de l’asset {name}",
+                lambda name=name: restore_asset_name_if_unchanged(
+                    assets[name]["id"], name, f"{name}.previous-{suffix}"
+                ),
+            )
+    if release_metadata_update_attempted:
+        attempt_rollback(
+            "restauration de la sélection latest",
+            restore_latest_release_selection,
+        )
+        attempt_rollback(
+            "restauration des métadonnées de la release",
+            restore_release_metadata,
+        )
+    if tag_update_attempted:
+        attempt_rollback(
+            f"restauration du SHA initial du tag {TAG}",
+            restore_tag_if_unchanged,
+        )
+
+    if rollback_errors:
+        details = "\n - ".join(rollback_errors)
+        raise RuntimeError(
+            f"Échec de publication : {publish_error}\n"
+            f"ÉCHEC(S) DU ROLLBACK COMPENSATOIRE :\n - {details}"
+        ) from publish_error
+    raise RuntimeError(
+        f"Publication échouée ; rollback compensatoire effectué : {publish_error}"
+    ) from publish_error
 
 print(f"PUBLICATION OK : Kargo {VERSION} (build {BUILD}), commit {COMMIT}")
 print(f"IPA : https://github.com/{REPO}/releases/download/{TAG}/Kargo.ipa")

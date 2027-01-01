@@ -500,7 +500,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kargo-ipa
+          name: Kargo-ipa-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             Kargo.ipa
             source.json
@@ -516,6 +516,9 @@ jobs:
     needs: [build]
     # Aucun push ne publie; publication manuelle seulement après opt-in explicite.
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')
+    concurrency:
+      group: kargo-sidestore-publish
+      cancel-in-progress: false
     runs-on: bitrise-runner-Kargo
     timeout-minutes: 10
     steps:
@@ -525,10 +528,10 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: Kargo-ipa
+          name: Kargo-ipa-${{ github.run_id }}-${{ github.run_attempt }}
           path: release-files
 
-      - name: Vérifier les versions puis publier atomiquement sur SideStore
+      - name: Vérifier les versions puis publier sur SideStore avec rollback compensatoire
         working-directory: release-files
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
