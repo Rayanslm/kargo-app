@@ -3,10 +3,20 @@ name: Publication SideStore Kargo 3.2 — reprise d'un run validé
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Confirmer explicitement la publication manuelle"
+        required: true
+        type: boolean
+        default: false
       run_id:
         description: "Identifiant du run Kargo CI ayant produit l'IPA et source.json"
         required: true
         type: string
+      replace_same_build:
+        description: "Autoriser le remplacement si version et build sont strictement identiques"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -14,10 +24,11 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ inputs.publish == true && github.ref == 'refs/heads/feat/kargo-3.2' }}
     runs-on: bitrise-runner-Kargo
     timeout-minutes: 15
     steps:
-      - name: Vérifier le run source
+      - name: Vérifier le run source et son artefact exact
         id: source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -26,6 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" > artifacts.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           run = json.load(open("run.json"))
@@ -33,22 +45,49 @@ jobs:
               raise SystemExit("Publication refusée : le run ne vient pas de feat/kargo-3.2.")
           if run.get("path") != ".github/workflows/build.yml":
               raise SystemExit("Publication refusée : le run source n'est pas le workflow de build Kargo.")
-          if run.get("conclusion") != "success":
-              raise SystemExit("Publication refusée : les tests/validations du run ne sont pas tous réussis.")
+          if run.get("event") != "push":
+              raise SystemExit("Publication refusée : le run source n'est pas un CI déclenché par push.")
+          if run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Publication refusée : les validations du run source ne sont pas terminées avec succès.")
+          attempt = int(run.get("run_attempt", 1))
+          expected_name = f"Kargo-ipa-{os.environ['RUN_ID']}-{attempt}"
+          artifacts = json.load(open("artifacts.json")).get("artifacts", [])
+          matches = [artifact for artifact in artifacts if artifact.get("name") == expected_name]
+          if len(matches) != 1:
+              raise SystemExit(f"Publication refusée : artefact attendu absent ou ambigu ({expected_name}).")
+          artifact = matches[0]
+          if artifact.get("expired"):
+              raise SystemExit("Publication refusée : l'artefact source a expiré.")
+          digest = artifact.get("digest", "")
+          if not digest.startswith("sha256:"):
+              raise SystemExit("Publication refusée : digest SHA-256 de l'artefact indisponible.")
           print("head_sha=" + run["head_sha"])
           print("head_branch=" + run["head_branch"])
-          print("run_attempt=" + str(run.get("run_attempt", 1)))
+          print("run_attempt=" + str(attempt))
+          print("artifact_name=" + artifact["name"])
+          print("artifact_id=" + str(artifact["id"]))
+          print("artifact_digest=" + digest)
           PY
 
-      - name: Récupérer le code exact du run
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.source.outputs.head_sha }}
+      - name: Journaliser la provenance de l’artefact source
+        env:
+          SOURCE_RUN_ID: ${{ inputs.run_id }}
+          SOURCE_ATTEMPT: ${{ steps.source.outputs.run_attempt }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.head_sha }}
+          SOURCE_ARTIFACT_NAME: ${{ steps.source.outputs.artifact_name }}
+          SOURCE_ARTIFACT_ID: ${{ steps.source.outputs.artifact_id }}
+          SOURCE_ARTIFACT_DIGEST: ${{ steps.source.outputs.artifact_digest }}
+        run: |
+          echo "Source run: $SOURCE_RUN_ID, attempt $SOURCE_ATTEMPT, commit $SOURCE_COMMIT"
+          echo "Source artifact: $SOURCE_ARTIFACT_NAME (ID $SOURCE_ARTIFACT_ID, $SOURCE_ARTIFACT_DIGEST)"
 
-      - name: Télécharger IPA et source.json de ce même run
+      - name: Récupérer les outils de publication de cette révision
+        uses: actions/checkout@v4
+
+      - name: Télécharger IPA et source.json du run source exact
         uses: actions/download-artifact@v4
         with:
-          name: Kargo-ipa
+          name: ${{ steps.source.outputs.artifact_name }}
           path: release-files
           repository: ${{ github.repository }}
           run-id: ${{ inputs.run_id }}
@@ -63,6 +102,7 @@ jobs:
           CM_COMMIT: ${{ steps.source.outputs.head_sha }}
           CM_BRANCH: ${{ steps.source.outputs.head_branch }}
           CM_BUILD_ID: ${{ inputs.run_id }}-${{ steps.source.outputs.run_attempt }}
+          ALLOW_SAME_BUILD_REPLACE: ${{ inputs.replace_same_build }}
         run: |
           set -euo pipefail
           test -s Kargo.ipa

@@ -13,6 +13,7 @@ BUILD = os.environ["KARGO_BUILD"]
 COMMIT = os.environ.get("CM_COMMIT", "")
 BRANCH = os.environ.get("CM_BRANCH", "")
 BUILD_ID = os.environ.get("CM_BUILD_ID", os.environ.get("BUILD_NUMBER", "codemagic"))
+ALLOW_SAME_BUILD_REPLACE = os.environ.get("ALLOW_SAME_BUILD_REPLACE", "false").strip().lower() == "true"
 if not TOKEN:
     raise SystemExit("GITHUB_TOKEN absent : vérifier le groupe Codemagic kargo_release.")
 ALLOWED_BRANCHES = {"feat/kargo-3.2", "feat/kargo-3.1-redesign"}
@@ -138,10 +139,21 @@ else:
 
 def version_tuple(value):
     return tuple(int(part) for part in str(value).split("."))
-if version_tuple(VERSION) <= version_tuple(old["version"]):
-    raise SystemExit(f"Version non supérieure à la version SideStore actuelle ({old['version']}).")
-if int(BUILD) <= int(old["buildVersion"]):
-    raise SystemExit(f"Build non supérieur au build SideStore actuel ({old['buildVersion']}).")
+candidate_version = version_tuple(VERSION)
+published_version = version_tuple(old["version"])
+candidate_build = int(BUILD)
+published_build = int(old["buildVersion"])
+same_version_and_build = candidate_version == published_version and candidate_build == published_build
+if same_version_and_build:
+    if not ALLOW_SAME_BUILD_REPLACE:
+        raise SystemExit(
+            f"Remplacement du même version/build refusé sans opt-in explicite ({VERSION}, build {BUILD})."
+        )
+elif candidate_version <= published_version or candidate_build <= published_build:
+    raise SystemExit(
+        f"Publication refusée : version et build doivent tous deux dépasser la version/build SideStore actuelle "
+        f"({old['version']}, build {old['buildVersion']})."
+    )
 
 upload_base = release["upload_url"].split("{")[0]
 suffix = "".join(c for c in BUILD_ID if c.isalnum() or c in "-_")[:64]
@@ -154,7 +166,7 @@ published_release_metadata = {
     "name": "Kargo 3.2 — dernière version SideStore",
     "body": (
         f"Kargo {VERSION} (build {BUILD}) — branche {BRANCH}, commit {COMMIT}. "
-        "Compilation iOS 27.3 sur Codemagic. IPA, app Watch et manifeste SideStore vérifiés."
+        "Compilation validée par GitHub Actions (Xcode 27.3). IPA, app Watch et manifeste SideStore vérifiés."
     ),
     "draft": False,
     "prerelease": False,
