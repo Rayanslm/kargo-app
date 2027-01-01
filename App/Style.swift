@@ -71,16 +71,6 @@ enum KargoPalette {
     static let fondClair = Color(uiColor: .systemBackground)
     static let noir = Color.black
 
-    static func heroTopFade(_ scheme: ColorScheme) -> LinearGradient {
-        let scrim = fond
-        return LinearGradient(stops: [
-            .init(color: scrim.opacity(0.82), location: 0.0),
-            .init(color: scrim.opacity(0.52), location: 0.42),
-            .init(color: scrim.opacity(0.14), location: 0.78),
-            .init(color: .clear, location: 1.0)
-        ], startPoint: .top, endPoint: .bottom)
-    }
-
     /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
     static var accent: Color {
         KargoAccent(rawValue: UserDefaults.standard.string(forKey: KargoAccent.key) ?? "monochrome")?.couleur
@@ -136,12 +126,11 @@ enum KargoPalette {
         return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
-                .init(color: scrim.opacity(0.04), location: 0.12),
-                .init(color: scrim.opacity(0.14), location: 0.30),
-                .init(color: scrim.opacity(0.34), location: 0.48),
-                .init(color: scrim.opacity(0.62), location: 0.66),
-                .init(color: scrim.opacity(0.88), location: 0.82),
-                .init(color: scrim.opacity(0.98), location: 0.94),
+                .init(color: .clear, location: 0.48),
+                .init(color: scrim.opacity(0.10), location: 0.60),
+                .init(color: scrim.opacity(0.34), location: 0.72),
+                .init(color: scrim.opacity(0.68), location: 0.84),
+                .init(color: scrim.opacity(0.94), location: 0.95),
                 .init(color: scrim, location: 1.00)
             ],
             startPoint: .top,

@@ -104,35 +104,22 @@ final class KargoUITests: XCTestCase {
         }
     }
 
-    private func verifierTitreHeroSansChevauchement(maxHauteurPanneau: CGFloat = 280) {
+    private func verifierTitreHeroSansChevauchement(maxHauteurPanneau: CGFloat = 180) {
         let entete = app.descendants(matching: .any).matching(identifier: "home-header-title").firstMatch
-        let titreColis = app.buttons["hero-parcel-title"]
-        let badgeHero = app.descendants(matching: .any).matching(identifier: "hero-status-pill").firstMatch
-        let panneau = app.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
-        let prediction = app.descendants(matching: .any).matching(identifier: "hero-prediction-inline").firstMatch
-        let progression = app.descendants(matching: .any).matching(identifier: "hero-progress-rail").firstMatch
-        let actualiser = app.buttons["hero-prediction-refresh"]
-        let ouvrir = app.buttons["hero-open-parcel"]
+        let carteHeroInitiale = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let titreColis = carteHeroInitiale.buttons["hero-parcel-title"]
+        let badgeHero = carteHeroInitiale.descendants(matching: .any).matching(identifier: "hero-status-pill").firstMatch
+        let panneau = carteHeroInitiale.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
         XCTAssertTrue(entete.waitForExistence(timeout: 10), "Le titre de l’accueil doit être présent.")
         XCTAssertTrue(titreColis.waitForExistence(timeout: 10), "Le titre du colis Hero doit être présent.")
         XCTAssertTrue(badgeHero.waitForExistence(timeout: 10), "Le badge de statut Hero doit être présent.")
         XCTAssertTrue(badgeHero.label.localizedCaseInsensitiveContains("statut"), "VoiceOver doit annoncer explicitement le statut du colis.")
         XCTAssertTrue(panneau.waitForExistence(timeout: 10), "Le panneau compact Hero doit être accessible en entier.")
-        XCTAssertTrue(prediction.waitForExistence(timeout: 10), "L’estimation IA compacte doit rester accessible en clair et en sombre.")
-        XCTAssertTrue(prediction.label.localizedCaseInsensitiveContains("estimation de livraison"), "VoiceOver doit garder un résumé d’estimation même si le calcul est encore en cours.")
-        XCTAssertTrue(progression.waitForExistence(timeout: 10), "L’indicateur de progression compact doit rester accessible en clair et en sombre.")
-        XCTAssertTrue(progression.label.localizedCaseInsensitiveContains("progression"), "VoiceOver doit annoncer l’indicateur de progression.")
-        XCTAssertTrue(actualiser.waitForExistence(timeout: 10), "L’action d’actualisation de l’estimation doit rester accessible.")
-        XCTAssertTrue(ouvrir.waitForExistence(timeout: 10), "Le CTA Ouvrir doit rester accessible.")
         XCTAssertFalse(entete.frame.intersects(titreColis.frame), "Le titre de l’accueil ne doit pas chevaucher le texte du colis.")
         XCTAssertGreaterThanOrEqual(badgeHero.frame.minY, entete.frame.maxY + 32, "Le panneau Hero inférieur doit rester nettement séparé du titre de l’accueil.")
         XCTAssertLessThanOrEqual(panneau.frame.height, maxHauteurPanneau, "Le panneau d’accueil doit respecter le plafond correspondant à sa taille Dynamic Type.")
         XCTAssertTrue(titreColis.label.contains(","), "L’étiquette VoiceOver doit inclure le nom du colis et sa ligne de métadonnées.")
-        XCTAssertLessThanOrEqual(progression.frame.maxY, panneau.frame.maxY + 1, "Le rail doit rester dans le panneau compact.")
-        XCTAssertTrue(actualiser.isHittable, "L’actualisation doit rester utilisable en clair comme en sombre.")
-        XCTAssertLessThanOrEqual(actualiser.frame.maxY, panneau.frame.maxY + 1, "L’actualisation doit rester dans le panneau compact.")
-        XCTAssertTrue(ouvrir.isHittable, "Le CTA Ouvrir doit rester utilisable en clair comme en sombre.")
-        XCTAssertLessThanOrEqual(ouvrir.frame.maxY, panneau.frame.maxY + 1, "Le CTA doit rester dans le panneau Hero.")
+        XCTAssertTrue(titreColis.isHittable, "Le résumé doit rester utilisable pour ouvrir la fiche détaillée.")
     }
 
     /// 1. Parcours express Mode Clair : Hero Map + swipe 2/3 + liste unifiée + fiche colis + Carte + Réglages + Gmail.
@@ -318,27 +305,23 @@ final class KargoUITests: XCTestCase {
     }
 
     /// Vérifie l’intégration du panneau Hero et le viewport des cartes avec une grande taille de texte.
-    func testHeroEstimationIntegreeEtCartesNonCoupeesEnGrandePolice() throws {
+    func testHeroResumeCompactEtCartesNonCoupeesEnGrandePolice() throws {
         lancer(argumentsSupplementaires: [
             "--force-appearance", "light",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"
         ])
 
         let heroViewport = app.descendants(matching: .any).matching(identifier: "hero-carousel").firstMatch
-        let panneauColis = app.buttons["hero-parcel-title"]
-        let panneauCompact = app.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
-        let prediction = app.descendants(matching: .any).matching(identifier: "hero-prediction-inline").firstMatch
-        let progression = app.descendants(matching: .any).matching(identifier: "hero-progress-rail").firstMatch
-        let actualiser = app.buttons["hero-prediction-refresh"]
+        let carteHeroInitiale = heroViewport.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let panneauColis = carteHeroInitiale.buttons["hero-parcel-title"]
+        let panneauCompact = carteHeroInitiale.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
         let titreListe = app.staticTexts["home-parcel-section-title"]
         let banniereDemo = app.descendants(matching: .any).matching(identifier: "home-demo-banner").firstMatch
         XCTAssertTrue(heroViewport.waitForExistence(timeout: 10), "Le viewport du Hero doit apparaître.")
         XCTAssertTrue(panneauColis.waitForExistence(timeout: 10), "Le panneau du colis doit être visible dans le Hero.")
         XCTAssertTrue(panneauCompact.waitForExistence(timeout: 10), "Le panneau complet doit être exposé à l’accessibilité.")
-        XCTAssertTrue(prediction.waitForExistence(timeout: 10), "L’estimation compacte doit être présente avec la grande taille de texte.")
-        XCTAssertTrue(progression.waitForExistence(timeout: 10), "Le rail de progression compact doit rester accessible avec la grande taille de texte.")
-        XCTAssertTrue(actualiser.waitForExistence(timeout: 10), "L’action d’actualisation doit rester accessible avec la grande taille de texte.")
         XCTAssertTrue(panneauColis.label.contains(","), "Le nom et les métadonnées doivent rester accessibles dans l’étiquette du bouton.")
+        XCTAssertTrue(panneauColis.isHittable, "Le résumé compact doit rester utilisable avec la grande taille de texte.")
         XCTAssertTrue(titreListe.waitForExistence(timeout: 10), "Le titre de la liste unifiée doit être présent sous le Hero.")
         XCTAssertTrue(banniereDemo.waitForExistence(timeout: 10), "Le cadre complet de la bannière fixture doit être pris en compte.")
         let fenetre = app.windows.firstMatch.frame
@@ -350,22 +333,10 @@ final class KargoUITests: XCTestCase {
         let margeApresBanniere = titreListe.frame.minY - banniereDemo.frame.maxY
         XCTAssertGreaterThanOrEqual(margeApresBanniere, 2, "Le titre doit suivre le cadre complet de la bannière avec une petite marge positive.")
         XCTAssertLessThanOrEqual(margeApresBanniere, 32, "Le titre ne doit pas se détacher visuellement de la bannière.")
-        verifierTitreHeroSansChevauchement(maxHauteurPanneau: 320)
+        verifierTitreHeroSansChevauchement(maxHauteurPanneau: 220)
         XCTAssertGreaterThan(panneauColis.frame.height, 0, "Le bouton nom/métadonnées doit avoir un cadre valide.")
-        XCTAssertLessThanOrEqual(panneauCompact.frame.height, 320, "Le panneau doit rester compact même en grande taille de texte.")
+        XCTAssertLessThanOrEqual(panneauCompact.frame.height, 220, "Le panneau doit rester compact même en grande taille de texte.")
         XCTAssertLessThanOrEqual(panneauCompact.frame.maxY, heroViewport.frame.maxY + 1, "Le panneau du colis ne doit pas sortir du viewport Hero.")
-        XCTAssertLessThanOrEqual(progression.frame.maxY, panneauCompact.frame.maxY + 1, "Le rail compact doit rester dans le panneau avec la grande taille de texte.")
-        XCTAssertTrue(actualiser.isHittable, "L’action d’actualisation doit rester utilisable avec la grande taille de texte.")
-        XCTAssertLessThanOrEqual(actualiser.frame.maxY, panneauCompact.frame.maxY + 1, "L’action d’actualisation doit rester dans le panneau du Hero.")
-
-        let boutonOuvrir = app.buttons["hero-open-parcel"]
-        XCTAssertTrue(boutonOuvrir.waitForExistence(timeout: 10), "Le CTA Ouvrir doit apparaître dans le Hero.")
-        XCTAssertTrue(boutonOuvrir.isHittable, "Le CTA Ouvrir doit rester utilisable avec la grande taille de texte.")
-        XCTAssertFalse(panneauColis.frame.intersects(boutonOuvrir.frame), "Le bouton de nom ne doit pas recouvrir l’action principale.")
-        XCTAssertGreaterThanOrEqual(boutonOuvrir.frame.minX, heroViewport.frame.minX - 1, "Le CTA ne doit pas dépasser le bord gauche du Hero.")
-        XCTAssertLessThanOrEqual(boutonOuvrir.frame.maxX, heroViewport.frame.maxX + 1, "Le CTA ne doit pas dépasser le bord droit du Hero.")
-        XCTAssertGreaterThanOrEqual(boutonOuvrir.frame.minY, heroViewport.frame.minY - 1, "Le CTA ne doit pas dépasser le haut du Hero.")
-        XCTAssertLessThanOrEqual(boutonOuvrir.frame.maxY, heroViewport.frame.maxY + 1, "Le CTA doit rester entièrement dans le Hero.")
 
         let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
         let premiereCarte = app.buttons["home-parcel-card-0"]

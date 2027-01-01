@@ -1814,11 +1814,6 @@ private struct KargoHeroMapPage: View {
         return parts.joined(separator: " · ")
     }
 
-    private var pourcentageProgressionHero: Int {
-        guard colis.progression.isFinite else { return 0 }
-        return Int((min(max(colis.progression, 0), 1) * 100).rounded())
-    }
-
     private var couleurTrajetHero: Color {
         KargoPalette.graphite
     }
@@ -2056,18 +2051,10 @@ private struct KargoHeroMapPage: View {
             .accessibilityLabel("Carte de \(colis.nom), \(ligneEyebrow), \(ligneMetadonnees)")
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
-            // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
-            VStack {
-                KargoPalette.heroTopFade(colorScheme).frame(height: 180)
-                Spacer()
-            }
-            .allowsHitTesting(false)
-
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
             // 4. Panneau colis ancré en bas du Hero, comme une fiche Apple TV.
-            VStack(alignment: .leading, spacing: 8) {
-                // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
-                // Statut + lieu ou arrêts dans l’eyebrow; transporteur/marchand/ETA restent sur la ligne suivante.
+            VStack(alignment: .leading, spacing: 6) {
+                // Résumé du Hero : statut, nom et une seule ligne de contexte.
                 HStack(spacing: 6) {
                     Image(systemName: colis.statut.symbole)
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
@@ -2081,17 +2068,16 @@ private struct KargoHeroMapPage: View {
                 .accessibilityLabel("Statut et situation : \(ligneEyebrow)")
                 .accessibilityIdentifier("hero-status-pill")
 
-                // Nom et informations sur une surface lisible, indépendante des routes de la carte.
+                // Le résumé entier ouvre la fiche détaillée, où restent les autres informations et actions.
                 Button(action: onOuvrir) {
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(colis.nom)
-                                .font(.system(.title2, design: .default, weight: .bold))
+                                .font(.system(.title3, design: .default, weight: .bold))
                                 .tracking(-0.3)
                                 .foregroundStyle(KargoPalette.encre)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityIdentifier("hero-parcel-name")
 
@@ -2105,48 +2091,21 @@ private struct KargoHeroMapPage: View {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(KargoPalette.encre.opacity(0.78))
-                            .frame(width: 36, height: 36)
+                            .frame(width: 32, height: 32)
                             .background(KargoPalette.surfaceSubtile, in: Circle())
                             .accessibilityHidden(true)
                     }
-                    .padding(16)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
+                .accessibilityHint("Ouvre la fiche détaillée du colis.")
                 .accessibilityIdentifier("hero-parcel-title")
-
-                PredictionAccueilBanner(colisSelectionne: colis, compacte: true)
-
-                KargoMiniRail(progression: colis.progression, couleur: KargoPalette.graphite)
-                    .frame(maxWidth: 164)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Progression du colis : \(pourcentageProgressionHero) %")
-                    .accessibilityIdentifier("hero-progress-rail")
-
-                // Action principale conservée dans le Hero; les actions secondaires restent dans la fiche.
-                HStack {
-                    Button(action: onOuvrir) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "shippingbox.fill")
-                                .font(.caption.weight(.bold))
-                            Text("Ouvrir")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .foregroundStyle(KargoPalette.encre)
-                        .padding(.horizontal, 26)
-                        .frame(height: 44)
-                        .background(KargoPalette.surfaceCalme, in: .capsule)
-                        .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    }
-                    .buttonStyle(CartePressionStyle())
-                    .accessibilityLabel("Ouvrir \(colis.nom)")
-                    .accessibilityIdentifier("hero-open-parcel")
-                }
-                .padding(.top, 4)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("hero-compact-panel")
             .frame(maxWidth: .infinity)
