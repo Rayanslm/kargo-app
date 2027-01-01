@@ -160,30 +160,38 @@ final class KargoUITests: XCTestCase {
         usleep(500_000)
         capture("03-accueil-liste-clair")
 
-        // Remonter en haut et ouvrir la fiche colis via le bouton pilule « Ouvrir »
+        // Remonter en haut et ouvrir la fiche via le résumé Hero identifié de façon stable.
         app.swipeDown()
         app.swipeDown()
         app.swipeDown()
         usleep(500_000)
-        let btnOuvrir = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ouvrir '")).firstMatch
-        if btnOuvrir.waitForExistence(timeout: 5) {
-            btnOuvrir.tap()
-            sleep(2)
-            capture("04-fiche-colis-clair")
-            app.swipeUp()
-            usleep(500_000)
-            capture("04b-fiche-colis-pod-clair")
-            let retour = app.navigationBars.buttons.element(boundBy: 0)
-            if retour.exists { retour.tap() } else { app.swipeRight() }
-            usleep(500_000)
-        }
+        let heroInitial = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let boutonFiche = heroInitial.buttons["hero-parcel-title"]
+        XCTAssertTrue(boutonFiche.waitForExistence(timeout: 8), "Le résumé Hero doit permettre d’ouvrir la fiche colis.")
+        XCTAssertTrue(boutonFiche.isHittable, "Le résumé Hero doit être utilisable pour ouvrir la fiche colis.")
+        boutonFiche.tap()
+        let autresInformations = app.buttons["Autres informations"]
+        XCTAssertTrue(autresInformations.waitForExistence(timeout: 8), "La fiche colis doit être ouverte avant la capture.")
+        capture("04-fiche-colis-clair")
+        app.swipeUp()
+        usleep(500_000)
+        capture("04b-fiche-colis-pod-clair")
+        let retour = app.navigationBars.buttons.element(boundBy: 0)
+        if retour.exists { retour.tap() } else { app.swipeRight() }
+        usleep(500_000)
 
-        // 1d. Onglet Carte
+        // 1d. Archives : les fixtures restent sans colis archivé.
+        onglet("Archives")
+        XCTAssertTrue(app.navigationBars["Archives"].waitForExistence(timeout: 8), "L’onglet Archives doit afficher son écran.")
+        XCTAssertTrue(app.staticTexts["Aucune archive"].waitForExistence(timeout: 8), "La fixture UI sans archives doit afficher son état vide.")
+        capture("18-archives-clair")
+
+        // 1e. Onglet Carte
         onglet("Carte")
         sleep(2)
         capture("05-carte-clair")
 
-        // 1e. Onglet Réglages + Boîte Gmail
+        // 1f. Onglet Réglages + Boîte Gmail
         onglet("Réglages")
         sleep(1)
         capture("06-reglages-clair")
@@ -216,27 +224,40 @@ final class KargoUITests: XCTestCase {
         waitForExpectations(timeout: 8)
         capture("09-accueil-hero-swipe-sombre")
 
-        // Retour sur le premier colis et ouvrir la fiche Sombre.
+        // Retour sur le premier colis et ouvrir la fiche via le résumé Hero identifié.
         arrivee.press(forDuration: 0.05, thenDragTo: depart)
         let pageUne = NSPredicate(format: "label == %@", "1/3")
         expectation(for: pageUne, evaluatedWith: compteur)
         waitForExpectations(timeout: 8)
-        let btnOuvrir = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ouvrir '")).firstMatch
-        if btnOuvrir.waitForExistence(timeout: 5) {
-            btnOuvrir.tap()
-            sleep(2)
-            capture("10-fiche-colis-sombre")
-            let retour = app.navigationBars.buttons.element(boundBy: 0)
-            if retour.exists { retour.tap() } else { app.swipeRight() }
-            usleep(500_000)
-        }
+        let heroInitial = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let boutonFiche = heroInitial.buttons["hero-parcel-title"]
+        XCTAssertTrue(boutonFiche.waitForExistence(timeout: 8), "Le résumé Hero sombre doit permettre d’ouvrir la fiche colis.")
+        XCTAssertTrue(boutonFiche.isHittable, "Le résumé Hero sombre doit être utilisable pour ouvrir la fiche colis.")
+        boutonFiche.tap()
+        let autresInformations = app.buttons["Autres informations"]
+        XCTAssertTrue(autresInformations.waitForExistence(timeout: 8), "La fiche colis sombre doit être ouverte avant la capture.")
+        capture("10-fiche-colis-sombre")
+        let retour = app.navigationBars.buttons.element(boundBy: 0)
+        if retour.exists { retour.tap() } else { app.swipeRight() }
+        usleep(500_000)
 
-        // 2c. Onglet Carte Sombre
+        // 2c. Archives Sombres : vérifier et capturer l’état vide déterministe.
+        onglet("Archives")
+        XCTAssertTrue(app.navigationBars["Archives"].waitForExistence(timeout: 8), "L’onglet Archives sombre doit afficher son écran.")
+        XCTAssertTrue(app.staticTexts["Aucune archive"].waitForExistence(timeout: 8), "La fixture UI sombre doit rester sans colis archivé.")
+        capture("19-archives-sombre")
+
+        // 2d. Onglet Carte Sombre
         onglet("Carte")
         sleep(2)
         capture("11-carte-sombre")
         onglet("Réglages")
         capture("12-reglages-sombre")
+        let btnGmail = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Boîte Gmail'")).firstMatch
+        XCTAssertTrue(btnGmail.waitForExistence(timeout: 8), "Le lien vers la boîte Gmail doit rester accessible en mode sombre.")
+        btnGmail.tap()
+        XCTAssertTrue(app.navigationBars["Gmail"].waitForExistence(timeout: 8), "L’écran Gmail sombre doit être affiché avant la capture.")
+        capture("20-gmail-sombre")
     }
 
     /// Vérifie que le bandeau se rétracte au scroll, revient en haut et laisse les réglages accessibles.
@@ -377,6 +398,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertLessThanOrEqual(derniereCarte.frame.maxY, carrousel.frame.maxY + 1, "La dernière carte doit être entièrement dans le viewport du carrousel.")
         XCTAssertLessThanOrEqual(derniereCarte.frame.maxY, tabBar.frame.minY - 8, "La dernière carte doit finir au moins 8 pt au-dessus de la tab bar.")
         XCTAssertFalse(derniereCarte.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Le contenu utile de la dernière carte doit rester accessible par VoiceOver.")
+        capture("21-accessibilityM-derniere-carte")
 
         derniereCarte.tap()
         let autresInformations = app.buttons["Autres informations"]
