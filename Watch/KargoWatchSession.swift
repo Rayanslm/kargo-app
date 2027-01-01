@@ -204,6 +204,13 @@ private struct KargoWatchCarrierBadge: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(3)
+        .frame(width: 29, height: 25)
+        .background(Color.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.70), lineWidth: 0.7)
+        }
         .accessibilityLabel(name)
     }
 }
@@ -231,11 +238,6 @@ private struct KargoWatchParcelCard: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.72)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(parcel.carrier)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.62)
                 }
                 .layoutPriority(1)
 

@@ -6,12 +6,11 @@ import UIKit
 // MARK: - Palette sémantique adaptative (clair / sombre)
 
 enum KargoPalette {
-    // Neutres architecturaux (Obsidienne en sombre, Porcelaine en clair)
-    // Fond Obsidienne uniforme, inspiré de l'interface Apple TV.
+    // Noir profond en sombre et gris perle en clair pour détacher les surfaces.
     static let fond = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.051, green: 0.063, blue: 0.082, alpha: 1)
-            : UIColor.systemBackground
+            ? UIColor.black
+            : UIColor(red: 0.91, green: 0.92, blue: 0.94, alpha: 1)
     })
 
     static let encre = Color(uiColor: UIColor { t in
@@ -71,7 +70,7 @@ enum KargoPalette {
             : UIColor(red: 0.76, green: 0.17, blue: 0.25, alpha: 1)
     })
 
-    static let fondClair = Color(uiColor: .systemBackground)
+    static let fondClair = Color(red: 0.91, green: 0.92, blue: 0.94)
     static let noir = Color.black
 
     /// Accent global unique de l'interface, conservant le choix enregistré dans les réglages.
@@ -83,7 +82,7 @@ enum KargoPalette {
     static let surfaceCalme = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.078, green: 0.094, blue: 0.125, alpha: 1)
-            : UIColor(red: 0.940, green: 0.948, blue: 0.962, alpha: 1)
+            : UIColor(red: 0.88, green: 0.90, blue: 0.93, alpha: 1)
     })
 
     static let surfaceSubtile = Color(uiColor: UIColor { t in
@@ -111,9 +110,15 @@ enum KargoPalette {
         case "ups": return Color(red: 0.38, green: 0.22, blue: 0.13)
         case "dhl", "dhlexpress", "dhlpaket", "dhlecommerce": return Color(red: 0.84, green: 0.04, blue: 0.10)
         case "fedex": return Color(red: 0.35, green: 0.16, blue: 0.53)
-        case "inpost": return Color(red: 0.96, green: 0.72, blue: 0.02)
+        case "inpost": return Color(red: 0.08, green: 0.48, blue: 0.38)
         case "amazon", "swiship": return Color(red: 0.96, green: 0.53, blue: 0.08)
         case "vintedgo": return Color(red: 0.08, green: 0.49, blue: 0.48)
+        case "cainiao": return Color(red: 0.88, green: 0.43, blue: 0.08)
+        case "colisprive": return Color(red: 0.34, green: 0.28, blue: 0.60)
+        case "postnl": return Color(red: 0.86, green: 0.27, blue: 0.10)
+        case "bpost": return Color(red: 0.10, green: 0.34, blue: 0.62)
+        case "royalmail": return Color(red: 0.58, green: 0.10, blue: 0.19)
+        case "usps": return Color(red: 0.08, green: 0.34, blue: 0.68)
         default: return fallback
         }
     }
@@ -145,11 +150,11 @@ enum KargoPalette {
     // API de compatibilité pour les composants adaptatifs Kargo 3.2.
     // Les couleurs restent reliées à la palette sémantique déjà utilisée dans l'application.
     static func background(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? fond : Color(uiColor: .systemGroupedBackground)
+        scheme == .dark ? noir : fondClair
     }
 
     static func card(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? surfaceCalme : Color(uiColor: .secondarySystemGroupedBackground)
+        surfaceCalme
     }
 
     static func surface(for scheme: ColorScheme) -> Color {

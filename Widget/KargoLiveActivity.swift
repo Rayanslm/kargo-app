@@ -51,10 +51,16 @@ private struct KargoIslandCarrierLogo: View {
                 Image(systemName: "shippingbox.fill")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
         }
+        .padding(3)
         .frame(width: taille, height: taille)
+        .background(Color.white.opacity(0.96), in: RoundedRectangle(cornerRadius: max(5, taille * 0.22), style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: max(5, taille * 0.22), style: .continuous)
+                .strokeBorder(Color.white.opacity(0.72), lineWidth: 0.7)
+        }
         .clipped()
         .accessibilityLabel(transporteurNom)
     }
@@ -142,6 +148,7 @@ struct KargoLiveActivity: Widget {
             let a = context.attributes
             let s = context.state
             let prog = Self.safeProgress(s.progression)
+            let accent = Self.accent(pour: s)
 
             return DynamicIsland {
                 // Haut gauche : logo transporteur, avec marge pour ne pas toucher le rayon.
@@ -164,7 +171,8 @@ struct KargoLiveActivity: Widget {
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(Color.blue.opacity(0.35), in: Capsule())
+                        .background(accent.opacity(0.58), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
                         .padding(.trailing, 8)
                         .padding(.top, 4)
                 }
@@ -236,7 +244,7 @@ struct KargoLiveActivity: Widget {
             } compactTrailing: {
                 Text(s.isReadyForPickup ? "PIN" : "OK")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(accent)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             } minimal: {
@@ -247,7 +255,7 @@ struct KargoLiveActivity: Widget {
                 )
             }
             .widgetURL(Self.deepLinkURL(colisId: a.colisId, pin: Self.pinVisible(s.codeRetrait, hidden: false)))
-            .keylineTint(.blue)
+            .keylineTint(accent)
         }
         // .small = Smart Stack Apple Watch ; .medium = écran verrouillé iPhone/iPad et StandBy.
         .supplementalActivityFamilies([.small, .medium])
