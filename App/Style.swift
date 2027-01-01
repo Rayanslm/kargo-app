@@ -584,23 +584,26 @@ struct BoardingPassDivider: View {
 struct StatutBadge: View {
     let statut: StatutColis
     var compact: Bool = false
-
+    var surCarte: Bool = false
     var body: some View {
+        let couleurTexte = surCarte ? KargoPalette.encre : Color.white.opacity(0.94)
+        let couleurFond = surCarte ? KargoPalette.surfaceSubtile : Color.white.opacity(0.10)
+        let couleurBordure = surCarte ? KargoPalette.bordureSubtile : Color.white.opacity(0.12)
         HStack(alignment: .center, spacing: compact ? 5 : 6) {
             Image(systemName: statut.symbole)
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(couleurTexte.opacity(0.88))
                 .accessibilityHidden(true)
             Text(statut.libelle.uppercased())
                 .font((compact ? Font.caption2 : Font.caption).weight(.semibold))
                 .tracking(0.8)
                 .lineLimit(1)
         }
-        .foregroundStyle(.white.opacity(0.94))
+        .foregroundStyle(couleurTexte)
         .padding(.horizontal, compact ? 9 : 11)
         .padding(.vertical, compact ? 5 : 6)
-        .background(Color.white.opacity(0.10), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.7))
+        .background(couleurFond, in: Capsule())
+        .overlay(Capsule().strokeBorder(couleurBordure, lineWidth: 0.7))
     }
 }
 

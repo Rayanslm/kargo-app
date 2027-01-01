@@ -2165,6 +2165,8 @@ private struct KargoHeroMapPage: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            // Réserve une ligne distincte pour l’indicateur fixe du carrousel.
+            .padding(.bottom, 44)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("hero-compact-panel")
             .frame(maxWidth: .infinity)

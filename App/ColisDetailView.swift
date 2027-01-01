@@ -1534,7 +1534,7 @@ struct ColisDetailView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                StatutBadge(statut: c.statutEffectif, compact: true)
+                StatutBadge(statut: c.statutEffectif, compact: true, surCarte: true)
                     .fixedSize(horizontal: true, vertical: false)
             }
 

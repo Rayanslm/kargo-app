@@ -275,7 +275,8 @@ struct CarteColisView: View {
             .mapControls { MapCompass().mapControlVisibility(.hidden) }
             // Seul le fond cartographique passe sous la barre d'état ; le panneau garde
             // la zone sûre inférieure pour ne jamais traverser le Liquid Glass de l'onglet.
-            .ignoresSafeArea(edges: [.top, .bottom])
+            // Le bord bas reste dans la zone sûre pour que l'attribution Plans ne passe pas sous l'onglet.
+            .ignoresSafeArea(edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas(date: horloge.date)
             }
