@@ -962,7 +962,7 @@ struct ColisListView: View {
     private var etatVideListe: some View {
         let sansResultat = !recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        VStack(spacing: 12) {
+        return VStack(spacing: 12) {
             ZStack {
                 Circle()
                     .fill(KargoPalette.surfaceSubtile)
