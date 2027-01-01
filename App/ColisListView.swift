@@ -2370,8 +2370,7 @@ private struct KargoHeroMapSnapshotView: View {
                 cg.setLineWidth(2.4)
                 cg.strokeEllipse(in: marqueur)
                 let config = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
-                if let symbole = UIImage(systemName: "box.truck.fill", withConfiguration: config)
-                    ?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                if let symbole = UIImage(systemName: "box.truck.fill", withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                     let taille = symbole.size
                     symbole.draw(in: CGRect(
                         x: pt.x - taille.width / 2,
@@ -2391,8 +2390,7 @@ private struct KargoHeroMapSnapshotView: View {
                 cg.setLineWidth(2.4)
                 cg.strokeEllipse(in: marqueur)
                 let config = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
-                if let symbole = UIImage(systemName: "mappin.and.ellipse", withConfiguration: config)
-                    ?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                if let symbole = UIImage(systemName: "mappin.and.ellipse", withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                     let taille = symbole.size
                     symbole.draw(in: CGRect(
                         x: pt.x - taille.width / 2,

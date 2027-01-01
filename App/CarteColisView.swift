@@ -198,7 +198,7 @@ struct CarteColisView: View {
     }
 
     /// Garde une portion continue de scans autour de la position affichée, sans relier des villes éloignées.
-    private func routeLocale(pour colis: Colis, autour de centre: CLLocationCoordinate2D?) -> [CLLocationCoordinate2D] {
+    private func routeLocale(pour colis: Colis, autour centre: CLLocationCoordinate2D?) -> [CLLocationCoordinate2D] {
         let route = colis.etapes
             .sorted { $0.date < $1.date }
             .compactMap(\.coordonnee)
