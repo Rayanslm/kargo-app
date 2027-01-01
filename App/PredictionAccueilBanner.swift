@@ -5,8 +5,14 @@ struct PredictionAccueilBanner: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let colisSelectionne: Colis?
+    let compacte: Bool
     @State private var prediction: PredictionIA?
     @State private var chargement = false
+
+    init(colisSelectionne: Colis?, compacte: Bool = false) {
+        self.colisSelectionne = colisSelectionne
+        self.compacte = compacte
+    }
 
     private var colisCible: Colis? {
         // La sélection du Hero est prioritaire, y compris l'élément d'index 0.
@@ -39,9 +45,13 @@ struct PredictionAccueilBanner: View {
     }
 
     private func calculer(_ colis: Colis) async {
+        await calculer(colis, forcer: false)
+    }
+
+    private func calculer(_ colis: Colis, forcer: Bool) async {
         prediction = nil
         guard !Task.isCancelled else { return }
-        if let cache = PredictionIACache.charger(pour: colis) {
+        if !forcer, let cache = PredictionIACache.charger(pour: colis) {
             prediction = cache
             return
         }
@@ -59,7 +69,16 @@ struct PredictionAccueilBanner: View {
         return lieu.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? lieu
     }
 
+    @ViewBuilder
     private func contenu(_ colis: Colis) -> some View {
+        if compacte {
+            contenuCompact(colis)
+        } else {
+            contenuComplet(colis)
+        }
+    }
+
+    private func contenuComplet(_ colis: Colis) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: "sparkles")
                 .font(.system(size: 18, weight: .semibold))
@@ -123,6 +142,67 @@ struct PredictionAccueilBanner: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(libelleAccessibilite(colis))
         .accessibilityIdentifier("hero-prediction-inline")
+    }
+
+    private func contenuCompact(_ colis: Colis) -> some View {
+        HStack(alignment: .center, spacing: 7) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(KargoPalette.graphite)
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                if let prediction {
+                    Text("ETA \(dateAffichee(prediction)) · \(prediction.confiance) %")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(KargoPalette.encre)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(0.78)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let lieu = lieuCompact(colis) {
+                        Text("Dernier scan · \(lieu)")
+                            .font(.caption2)
+                            .foregroundStyle(KargoPalette.graphite)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                            .minimumScaleFactor(0.82)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text(chargement ? "Analyse de la livraison…" : "Estimation en préparation")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(KargoPalette.encre)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(libelleAccessibilite(colis))
+            .accessibilityIdentifier("hero-prediction-inline")
+
+            Button {
+                Task { await calculer(colis, forcer: true) }
+            } label: {
+                Group {
+                    if chargement {
+                        ProgressView().controlSize(.small).tint(KargoPalette.graphite)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(KargoPalette.graphite)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(chargement)
+            .accessibilityLabel("Actualiser l’estimation de \(colis.nom)")
+            .accessibilityIdentifier("hero-prediction-refresh")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func libelleAccessibilite(_ colis: Colis) -> String {

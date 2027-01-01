@@ -2,6 +2,10 @@ import SwiftUI
 import MapKit
 import UIKit
 
+private enum KargoHomeSurface {
+    static let claireNeutre = Color(red: 0.91, green: 0.92, blue: 0.935)
+}
+
 enum KargoHomeHeroMetrics {
     static let standardHeight: CGFloat = 620
     static let compactHeight: CGFloat = 344
@@ -88,6 +92,30 @@ struct ColisListView: View {
             isCompactVertical: verticalSizeClass == .compact,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         )
+    }
+
+    @MainActor
+    private var margeScrollBasTabBar: CGFloat {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+        guard let window = scene?.windows.first(where: \.isKeyWindow) else { return KargoLayout.margeBasTabBar }
+        let safeAreaBas = window.safeAreaInsets.bottom
+        guard let tabBar = trouverTabBar(dans: window) else { return 49 + safeAreaBas + 8 }
+        let frameTabBar = tabBar.convert(tabBar.bounds, to: window)
+        // Le recouvrement de frame.minY au bas de la fenêtre inclut déjà la safe area.
+        return max(0, window.bounds.maxY - frameTabBar.minY) + 8
+    }
+
+    @MainActor
+    private func trouverTabBar(dans vue: UIView) -> UITabBar? {
+        if let tabBar = vue as? UITabBar, !tabBar.isHidden, tabBar.alpha > 0.01 {
+            return tabBar
+        }
+        for enfant in vue.subviews.reversed() {
+            if let tabBar = trouverTabBar(dans: enfant) { return tabBar }
+        }
+        return nil
     }
 
     private var incidentsActifs: [Colis] {
@@ -412,7 +440,6 @@ struct ColisListView: View {
 
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 150)
 
                     // Donne assez de course au ScrollView pour valider la rétraction du bandeau en UI-test.
                     // Cette zone est absente de toute exécution normale de l'application.
@@ -432,7 +459,9 @@ struct ColisListView: View {
                 progressionDefilementHero = progression
                 // La progression suit directement le geste : pas d'animation retardée pendant le scroll.
             }
-            .kargoMargeBasTabBar()
+            .contentMargins(.bottom, margeScrollBasTabBar, for: .scrollContent)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .accessibilityIdentifier("home-main-scroll")
             .refreshable {
                 KargoHaptics.impact(.light)
                 await store.rafraichirTout()
@@ -659,19 +688,11 @@ struct ColisListView: View {
                                         total: total,
                                         hauteur: hauteurHero,
                                         estSelectionnee: estPageActive,
-                                        onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) },
-                                        onGuichet: {
-                                            KargoHaptics.impact(.light)
-                                            colisGuichet = c
-                                        },
-                                        onCopier: {
-                                            UIPasteboard.general.string = c.numeroSuivi
-                                            KargoHaptics.success()
-                                            store.afficherBandeau("Numéro copié !")
-                                        }
+                                        onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) }
                                     )
                                     .frame(width: viewport.size.width, height: hauteurHero)
                                     .id(c.id)
+                                    .accessibilityElement(children: .contain)
                                     .accessibilityIdentifier("hero-card-\(idx)")
                                 }
                             }
@@ -1069,9 +1090,9 @@ struct ColisListView: View {
 
                 LinearGradient(
                     colors: [
-                        (colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(colorScheme == .dark ? 0.20 : 0.14),
+                        (colorScheme == .dark ? KargoPalette.noir : KargoHomeSurface.claireNeutre).opacity(colorScheme == .dark ? 0.20 : 0.16),
                         .clear,
-                        (colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(colorScheme == .dark ? 0.48 : 0.38)
+                        (colorScheme == .dark ? KargoPalette.noir : KargoHomeSurface.claireNeutre).opacity(colorScheme == .dark ? 0.48 : 0.38)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -1085,7 +1106,7 @@ struct ColisListView: View {
                         estLive: c.statutEffectif == .outForDelivery
                     )
                     .padding(7)
-                    .background((colorScheme == .dark ? KargoPalette.noir : Color.white).opacity(0.42), in: Capsule())
+                    .background((colorScheme == .dark ? KargoPalette.noir : KargoHomeSurface.claireNeutre).opacity(0.52), in: Capsule())
                     Spacer(minLength: 4)
                     StatutBadge(statut: c.statutEffectif, compact: true)
                         .fixedSize(horizontal: true, vertical: false)
@@ -1097,7 +1118,7 @@ struct ColisListView: View {
             .clipped()
             .overlay(alignment: .bottom) {
                 Rectangle()
-                    .fill(.white.opacity(0.16))
+                    .fill(KargoPalette.bordureSubtile.opacity(colorScheme == .dark ? 0.72 : 0.9))
                     .frame(height: 0.7)
             }
 
@@ -1152,7 +1173,7 @@ struct ColisListView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
         }
-        .background(KargoPalette.surfaceCalme)
+        .background(colorScheme == .dark ? KargoPalette.surfaceCalme : KargoHomeSurface.claireNeutre)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -1656,8 +1677,6 @@ private struct KargoHeroMapPage: View {
     let hauteur: CGFloat
     let estSelectionnee: Bool
     let onOuvrir: () -> Void
-    let onGuichet: () -> Void
-    let onCopier: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1791,10 +1810,13 @@ private struct KargoHeroMapPage: View {
             parts.append(creneau)
         } else if let eta = colis.compteAReboursETA {
             parts.append(eta)
-        } else {
-            parts.append("\(Int((colis.progression * 100).rounded())) %")
         }
         return parts.joined(separator: " · ")
+    }
+
+    private var pourcentageProgressionHero: Int {
+        guard colis.progression.isFinite else { return 0 }
+        return Int((min(max(colis.progression, 0), 1) * 100).rounded())
     }
 
     private var couleurTrajetHero: Color {
@@ -2045,7 +2067,7 @@ private struct KargoHeroMapPage: View {
             // 4. Panneau colis ancré en bas du Hero, comme une fiche Apple TV.
             VStack(alignment: .leading, spacing: 8) {
                 // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
-                // Eyebrow statut + lieu + compteur discret
+                // Statut + lieu ou arrêts dans l’eyebrow; transporteur/marchand/ETA restent sur la ligne suivante.
                 HStack(spacing: 6) {
                     Image(systemName: colis.statut.symbole)
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
@@ -2055,6 +2077,8 @@ private struct KargoHeroMapPage: View {
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(KargoPalette.surfaceCalme.opacity(0.78), in: Capsule())
                 .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.7))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Statut et situation : \(ligneEyebrow)")
                 .accessibilityIdentifier("hero-status-pill")
 
                 // Nom et informations sur une surface lisible, indépendante des routes de la carte.
@@ -2076,8 +2100,6 @@ private struct KargoHeroMapPage: View {
                                 .foregroundStyle(KargoPalette.encre.opacity(0.82))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
-
-                            PredictionAccueilBanner(colisSelectionne: colis)
                         }
 
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -2091,15 +2113,19 @@ private struct KargoHeroMapPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
                 .accessibilityIdentifier("hero-parcel-title")
 
-                // Piste de progression hairline monochrome centrée
-                KargoMiniRail(progression: colis.progression, couleur: colis.statut.couleur)
-                    .frame(maxWidth: 164)
-                    .padding(.top, 1)
+                PredictionAccueilBanner(colisSelectionne: colis, compacte: true)
 
-                // Rangée CTA façon Apple TV : pilule monochrome contrastée + boutons circulaires givrés
-                HStack(spacing: 10) {
+                KargoMiniRail(progression: colis.progression, couleur: KargoPalette.graphite)
+                    .frame(maxWidth: 164)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Progression du colis : \(pourcentageProgressionHero) %")
+                    .accessibilityIdentifier("hero-progress-rail")
+
+                // Action principale conservée dans le Hero; les actions secondaires restent dans la fiche.
+                HStack {
                     Button(action: onOuvrir) {
                         HStack(spacing: 7) {
                             Image(systemName: "shippingbox.fill")
@@ -2116,63 +2142,20 @@ private struct KargoHeroMapPage: View {
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
                     .accessibilityIdentifier("hero-open-parcel")
-
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                    if colis.aUnCodeRetrait || colis.estEnPointRelais {
-                        Button(action: onGuichet) {
-                            Image(systemName: "qrcode")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(couleurTrajetHero)
-                                .frame(width: 44, height: 44)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
-                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
-                        .accessibilityLabel("Présenter au guichet")
-                    } else if colis.photoTransporteur?.aContenu == true {
-                        Button(action: onOuvrir) {
-                            Image(systemName: "camera.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(couleurTrajetHero)
-                                .frame(width: 44, height: 44)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
-                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
-                        .accessibilityLabel("Voir la photo du transporteur")
-                    }
-
-                    Button(action: onCopier) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(couleurTrajetHero)
-                            .frame(width: 44, height: 44)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
-                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
-                    .accessibilityLabel("Copier le numéro de suivi")
-                        }
-                    }
                 }
                 .padding(.top, 4)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hero-compact-panel")
             .frame(maxWidth: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .overlay {
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .fill(KargoPalette.fond.opacity(colorScheme == .dark ? 0.34 : 0.10))
+                            .fill(colorScheme == .dark ? KargoPalette.fond.opacity(0.34) : KargoHomeSurface.claireNeutre.opacity(0.70))
                     }
             }
             .overlay {
