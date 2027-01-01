@@ -7,8 +7,21 @@ on:
         description: "Identifiant du run CI ayant produit l’IPA et source.json"
         required: true
         type: string
+      run_attempt:
+        description: "Tentative exacte de ce run CI"
+        required: true
+        type: string
+      artifact_id:
+        description: "ID exact de l’artefact contenant Kargo.ipa et source.json"
+        required: true
+        type: string
       publish:
         description: "Confirmer explicitement la publication de cette version sur SideStore"
+        required: false
+        type: boolean
+        default: false
+      replace_same_build:
+        description: "Autoriser le remplacement si la version et le build sont déjà identiques"
         required: false
         type: boolean
         default: false
@@ -26,27 +39,52 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Vérifier le run CI source
+      - name: Vérifier le run CI, la tentative et l’artefact exacts
         id: source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ inputs.run_id }}
+          RUN_ATTEMPT: ${{ inputs.run_attempt }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id invalide." >&2; exit 1; }
+          [[ "$RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo "run_attempt invalide." >&2; exit 1; }
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]] || { echo "artifact_id invalide." >&2; exit 1; }
           gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID" > artifact.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
+          import json, os
           run = json.load(open("run.json", encoding="utf-8"))
+          artifact = json.load(open("artifact.json", encoding="utf-8"))
+          run_id = int(os.environ["RUN_ID"])
+          attempt = int(os.environ["RUN_ATTEMPT"])
+          artifact_id = int(os.environ["ARTIFACT_ID"])
+          expected_name = f"Kargo-ipa-{run_id}-{attempt}"
+          if run.get("id") != run_id:
+              raise SystemExit("Publication refusée : le run ne correspond pas au run_id demandé.")
+          if run.get("run_attempt") != attempt:
+              raise SystemExit("Publication refusée : la tentative du run ne correspond pas à la tentative demandée.")
+          if run.get("event") != "push":
+              raise SystemExit("Publication refusée : le run source n’est pas issu d’un push CI.")
           if run.get("head_branch") != "feat/kargo-3.2":
               raise SystemExit("Publication refusée : le run ne vient pas de feat/kargo-3.2.")
           if run.get("path") != ".github/workflows/build.yml":
               raise SystemExit("Publication refusée : le run source n’est pas le workflow de build Kargo.")
-          if run.get("conclusion") != "success":
-              raise SystemExit("Publication refusée : la CI source n’est pas verte.")
+          if run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Publication refusée : le run CI source n’est pas terminé avec succès.")
+          if artifact.get("id") != artifact_id or artifact.get("name") != expected_name:
+              raise SystemExit("Publication refusée : l’ID et le nom de l’artefact ne correspondent pas au run/tentative demandés.")
+          if artifact.get("expired") is not False:
+              raise SystemExit("Publication refusée : l’artefact est expiré ou son statut est inconnu.")
+          artifact_run = artifact.get("workflow_run") or {}
+          if artifact_run.get("id") != run_id or artifact_run.get("head_sha") != run.get("head_sha") or artifact_run.get("head_branch") != run.get("head_branch"):
+              raise SystemExit("Publication refusée : l’artefact ne provient pas du run CI source vérifié.")
           print("head_sha=" + run["head_sha"])
           print("head_branch=" + run["head_branch"])
-          print("run_attempt=" + str(run.get("run_attempt", 1)))
+          print("run_attempt=" + str(attempt))
+          print("artifact_id=" + str(artifact_id))
           PY
 
       - name: Récupérer le code exact ayant produit l’IPA
@@ -54,10 +92,10 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.head_sha }}
 
-      - name: Télécharger l’IPA et source.json de ce même run
+      - name: Télécharger l’IPA et source.json par ID exact
         uses: actions/download-artifact@v4
         with:
-          name: Kargo-ipa-${{ inputs.run_id }}-${{ steps.source.outputs.run_attempt }}
+          artifact-ids: ${{ inputs.artifact_id }}
           path: release-files
           repository: ${{ github.repository }}
           run-id: ${{ inputs.run_id }}
@@ -71,7 +109,8 @@ jobs:
           RELEASE_TAG: latest
           CM_COMMIT: ${{ steps.source.outputs.head_sha }}
           CM_BRANCH: ${{ steps.source.outputs.head_branch }}
-          CM_BUILD_ID: ${{ inputs.run_id }}-${{ steps.source.outputs.run_attempt }}
+          CM_BUILD_ID: ${{ inputs.run_id }}-${{ inputs.run_attempt }}
+          ALLOW_SAME_BUILD_REPLACEMENT: ${{ inputs.replace_same_build }}
         run: |
           set -euo pipefail
           test -s Kargo.ipa
@@ -80,4 +119,26 @@ jobs:
           export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json", encoding="utf-8"))["apps"][0]["versions"][0]["version"])')"
           export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json", encoding="utf-8"))["apps"][0]["versions"][0]["buildVersion"])')"
           python3 ../scripts/validate-source.py source.json Kargo.ipa
-          python3 ../scripts/publish-sidestore-release.py
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("../scripts/publish-sidestore-release.py").read_text(encoding="utf-8")
+          guard = '''if version_tuple(VERSION) <= version_tuple(old["version"]):
+              raise SystemExit(f"Version non supérieure à la version SideStore actuelle ({old['version']}).")
+          if int(BUILD) <= int(old["buildVersion"]):
+              raise SystemExit(f"Build non supérieur au build SideStore actuel ({old['buildVersion']}).")
+          '''
+          replacement = '''allow_same_build_replacement = os.environ.get("ALLOW_SAME_BUILD_REPLACEMENT") == "true"
+          same_version_and_build = (
+              version_tuple(VERSION) == version_tuple(old["version"])
+              and int(BUILD) == int(old["buildVersion"])
+          )
+          if version_tuple(VERSION) <= version_tuple(old["version"]) and not (allow_same_build_replacement and same_version_and_build):
+              raise SystemExit(f"Version non supérieure à la version SideStore actuelle ({old['version']}).")
+          if int(BUILD) <= int(old["buildVersion"]) and not (allow_same_build_replacement and same_version_and_build):
+              raise SystemExit(f"Build non supérieur au build SideStore actuel ({old['buildVersion']}).")
+          '''
+          if source.count(guard) != 1:
+              raise SystemExit("Publisher source inattendu; arrêt sans publication.")
+          Path("publish-sidestore-recovery.py").write_text(source.replace(guard, replacement, 1), encoding="utf-8")
+          PY
+          python3 publish-sidestore-recovery.py
