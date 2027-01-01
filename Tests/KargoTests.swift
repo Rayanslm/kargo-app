@@ -1371,20 +1371,23 @@ final class KargoTests: XCTestCase {
     }
 
     func testGeometrieEtAnimationFondueTrajetHero() throws {
-        let shanghai = CLLocationCoordinate2D(latitude: 31.2304, longitude: 121.4737)
-        let liege = CLLocationCoordinate2D(latitude: 50.6326, longitude: 5.5797)
         let roissy = CLLocationCoordinate2D(latitude: 49.0097, longitude: 2.5479)
+        let scanLocalProche = CLLocationCoordinate2D(latitude: 49.2, longitude: 2.55)
+        let scanLocalSuivant = CLLocationCoordinate2D(latitude: 49.4, longitude: 2.6)
 
         let colisDemo = try XCTUnwrap(Colis.exemplesDemo().first)
         let segmentLocal = KargoHeroRouteGeometry.pointsParcours(pour: colisDemo)
-        XCTAssertEqual(segmentLocal.count, 2, "Le Hero doit conserver le segment visible près du dernier scan, pas le trajet international hors champ.")
-        XCTAssertEqual(try XCTUnwrap(segmentLocal.first).latitude, liege.latitude, accuracy: 0.01)
+        XCTAssertEqual(segmentLocal.count, 1, "Le rayon local de 90 km exclut le scan de Liège sans inventer un trajet entre scans éloignés.")
+        XCTAssertEqual(try XCTUnwrap(segmentLocal.first).latitude, roissy.latitude, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(segmentLocal.last).longitude, roissy.longitude, accuracy: 0.01)
 
-        let courbe = KargoHeroRouteGeometry.interpolerCourbe(points: [shanghai, liege, roissy], echantillonsParSegment: 16)
+        let courbe = KargoHeroRouteGeometry.interpolerCourbe(
+            points: [roissy, scanLocalProche, scanLocalSuivant],
+            echantillonsParSegment: 16
+        )
         XCTAssertEqual(courbe.count, 33)
-        XCTAssertEqual(try XCTUnwrap(courbe.first).latitude, shanghai.latitude, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(courbe.last).longitude, roissy.longitude, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(courbe.first).latitude, roissy.latitude, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(courbe.last).longitude, scanLocalSuivant.longitude, accuracy: 0.0001)
         let capEst = KargoHeroRouteGeometry.angle(sur: [
             CLLocationCoordinate2D(latitude: 0, longitude: 0),
             CLLocationCoordinate2D(latitude: 0, longitude: 1)
@@ -1427,7 +1430,7 @@ final class KargoTests: XCTestCase {
         ), "Le repère livreur ne doit pas se superposer au relais.")
         let livreurDistinct = try XCTUnwrap(KargoHeroRouteGeometry.positionLivreurDistincte(
             gps: gpsLivreur,
-            procheDe: [CLLocationCoordinate2D(latitude: 49.0, longitude: 2.35), relaisProche]
+            procheDe: [roissy]
         ))
         XCTAssertEqual(livreurDistinct.latitude, gpsLivreur.latitude, accuracy: 0.0001)
         XCTAssertEqual(livreurDistinct.longitude, gpsLivreur.longitude, accuracy: 0.0001)

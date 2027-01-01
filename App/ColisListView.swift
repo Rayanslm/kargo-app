@@ -444,7 +444,7 @@ struct ColisListView: View {
                                         } label: {
                                             let carte = carteColis(item, estSelectionne: heroSelectedId == item.id)
                                             if sizeClass == .compact {
-                                                carte.containerRelativeFrame(.horizontal, count: 2, spacing: 8)
+                                                carte.containerRelativeFrame(.horizontal, count: 2, spacing: 24)
                                             } else {
                                                 carte.frame(width: 210)
                                             }
@@ -454,6 +454,7 @@ struct ColisListView: View {
                                     }
                                 }
                                 .padding(.vertical, 4)
+                                .padding(.leading, 8)
                             }
                             // Les cartes peuvent dépasser 300 pt à Dynamic Type; réserver un viewport
                             // de 340 pt sans imposer une hauteur fixe à leur contenu intrinsèque.
