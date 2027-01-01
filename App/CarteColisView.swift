@@ -351,6 +351,28 @@ struct CarteColisView: View {
         return progressionDepartInterpolation + (progressionCibleInterpolation - progressionDepartInterpolation) * t
     }
 
+    @MapContentBuilder
+    private func contenuRoutesCarte(
+        parcouru: [CLLocationCoordinate2D],
+        restant: [CLLocationCoordinate2D],
+        selectionnee: Bool
+    ) -> some MapContent {
+        if parcouru.count >= 2 {
+            MapPolyline(coordinates: parcouru)
+                .stroke(
+                    KargoPalette.accent.opacity(selectionnee ? 0.92 : 0.28),
+                    style: StrokeStyle(lineWidth: selectionnee ? 4.5 : 2.5, lineCap: .round, lineJoin: .round)
+                )
+        }
+        if restant.count >= 2 {
+            MapPolyline(coordinates: restant)
+                .stroke(
+                    Color.secondary.opacity(selectionnee ? 0.58 : 0.22),
+                    style: StrokeStyle(lineWidth: selectionnee ? 2.6 : 1.8, lineCap: .round, lineJoin: .round, dash: [3, 6])
+                )
+        }
+    }
+
     var body: some View {
         let items = geolocalises
         let clusters = clustersParColis(pour: items)
@@ -377,20 +399,11 @@ struct CarteColisView: View {
                         route: route,
                         positionGPS: positionGPSAnimee
                     )
-                    if segments.parcouru.count >= 2 {
-                        MapPolyline(coordinates: segments.parcouru)
-                            .stroke(
-                                KargoPalette.accent.opacity(isSelected ? 0.92 : 0.28),
-                                style: StrokeStyle(lineWidth: isSelected ? 4.5 : 2.5, lineCap: .round, lineJoin: .round)
-                            )
-                    }
-                    if segments.restant.count >= 2 {
-                        MapPolyline(coordinates: segments.restant)
-                            .stroke(
-                                Color.secondary.opacity(isSelected ? 0.58 : 0.22),
-                                style: StrokeStyle(lineWidth: isSelected ? 2.6 : 1.8, lineCap: .round, lineJoin: .round, dash: [3, 6])
-                            )
-                    }
+                    contenuRoutesCarte(
+                        parcouru: segments.parcouru,
+                        restant: segments.restant,
+                        selectionnee: isSelected
+                    )
 
                     let routeDirectionnelle = segments.restant.count >= 2 ? segments.restant : segments.parcouru
                     if isSelected, let direction = flecheDirection(routeDirectionnelle) {
