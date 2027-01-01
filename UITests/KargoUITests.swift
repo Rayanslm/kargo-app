@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Vision
 
 /// Passe express d'aperçus Xcode 27 / iOS 27 Simulator (Clair & Sombre) — Hero Carte Apple TV, swipe, liste, fiche, carte, réglages et Gmail.
 final class KargoUITests: XCTestCase {
@@ -51,46 +52,135 @@ final class KargoUITests: XCTestCase {
         )
     }
 
-    private func verifierDynamicIsland(_ image: UIImage, developpee: Bool, nom: String) {
+    private struct ObservationDynamicIsland {
+        let texte: String
+        let cadreNormalise: CGRect
+    }
+
+    private func cadreDynamicIsland(_ image: UIImage) -> CGRect? {
         guard let cg = image.cgImage,
               let data = cg.dataProvider?.data,
-              let bytes = CFDataGetBytePtr(data) else {
-            XCTFail("Impossible d'analyser la Dynamic Island : \(nom).")
-            return
-        }
+              let bytes = CFDataGetBytePtr(data) else { return nil }
         let largeur = cg.width
         let hauteur = cg.height
         let octetsPixel = max(1, cg.bitsPerPixel / 8)
-        let xDebut = Int(Double(largeur) * (developpee ? 0.05 : 0.34))
-        let xFin = Int(Double(largeur) * (developpee ? 0.95 : 0.66))
-        let yDebut = Int(Double(hauteur) * 0.015)
-        let yFin = Int(Double(hauteur) * (developpee ? 0.075 : 0.065))
-        let pasX = max(1, (xFin - xDebut) / 80)
-        let pasY = max(1, (yFin - yDebut) / 24)
-        var pixelsVisibles = 0
-        for y in stride(from: yDebut, to: yFin, by: pasY) {
-            for x in stride(from: xDebut, to: xFin, by: pasX) {
-                let offset = y * cg.bytesPerRow + x * octetsPixel
-                guard offset + 2 < CFDataGetLength(data) else { continue }
-                if max(max(bytes[offset], bytes[offset + 1]), bytes[offset + 2]) > 70 {
-                    pixelsVisibles += 1
+        let minX = Int(Double(largeur) * 0.04)
+        let maxX = Int(Double(largeur) * 0.96)
+        let minY = Int(Double(hauteur) * 0.005)
+        let maxY = Int(Double(hauteur) * 0.18)
+        let largeurZone = maxX - minX
+        let hauteurZone = maxY - minY
+        let departX = largeur / 2
+        let departY = Int(Double(hauteur) * 0.035)
+        let taille = largeurZone * hauteurZone
+        guard departX >= minX, departX < maxX, departY >= minY, departY < maxY else { return nil }
+
+        func estNoir(_ x: Int, _ y: Int) -> Bool {
+            let offset = y * cg.bytesPerRow + x * octetsPixel
+            guard offset + 2 < CFDataGetLength(data) else { return false }
+            return max(max(bytes[offset], bytes[offset + 1]), bytes[offset + 2]) < 55
+        }
+        guard estNoir(departX, departY) else { return nil }
+
+        var visites = [Bool](repeating: false, count: taille)
+        var file = [Int]()
+        file.reserveCapacity(taille / 8)
+        let depart = (departY - minY) * largeurZone + departX - minX
+        visites[depart] = true
+        file.append(depart)
+        var minXNoir = departX
+        var maxXNoir = departX
+        var minYNoir = departY
+        var maxYNoir = departY
+        var tete = 0
+
+        while tete < file.count {
+            let index = file[tete]
+            tete += 1
+            let x = minX + index % largeurZone
+            let y = minY + index / largeurZone
+            minXNoir = min(minXNoir, x)
+            maxXNoir = max(maxXNoir, x)
+            minYNoir = min(minYNoir, y)
+            maxYNoir = max(maxYNoir, y)
+
+            for dy in -1...1 {
+                for dx in -1...1 where dx != 0 || dy != 0 {
+                    let voisinX = x + dx
+                    let voisinY = y + dy
+                    guard voisinX >= minX, voisinX < maxX, voisinY >= minY, voisinY < maxY else { continue }
+                    let voisin = (voisinY - minY) * largeurZone + voisinX - minX
+                    guard !visites[voisin], estNoir(voisinX, voisinY) else { continue }
+                    visites[voisin] = true
+                    file.append(voisin)
                 }
             }
         }
-        XCTAssertGreaterThan(pixelsVisibles, 12, "Dynamic Island \(nom) vide : aucun contenu du transporteur/statut n'est rendu.")
+
+        let cadre = CGRect(
+            x: CGFloat(minXNoir),
+            y: CGFloat(minYNoir),
+            width: CGFloat(maxXNoir - minXNoir + 1),
+            height: CGFloat(maxYNoir - minYNoir + 1)
+        )
+        let centreNormalise = cadre.midX / CGFloat(largeur)
+        guard abs(centreNormalise - 0.5) < 0.12 else { return nil }
+        return cadre
     }
 
+    private func observerDynamicIsland(_ image: UIImage) -> ObservationDynamicIsland? {
+        guard let cg = image.cgImage,
+              let cadre = cadreDynamicIsland(image),
+              let imageIle = cg.cropping(to: cadre.insetBy(dx: 1, dy: 1).integral) else { return nil }
+
+        let requete = VNRecognizeTextRequest()
+        requete.recognitionLevel = .accurate
+        requete.recognitionLanguages = ["fr-FR", "en-US"]
+        do {
+            try VNImageRequestHandler(cgImage: imageIle).perform([requete])
+            let texte = (requete.results ?? [])
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: " ")
+            return ObservationDynamicIsland(
+                texte: texte,
+                cadreNormalise: CGRect(
+                    x: cadre.minX / CGFloat(cg.width),
+                    y: cadre.minY / CGFloat(cg.height),
+                    width: cadre.width / CGFloat(cg.width),
+                    height: cadre.height / CGFloat(cg.height)
+                )
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    @discardableResult
     private func capture(
         _ nom: String,
         dynamicIslandDeveloppee: Bool? = nil,
+        textesDynamicIslandAttendus: [String] = [],
         minimumCouleursVisuelles: Int = 7
-    ) {
+    ) -> ObservationDynamicIsland? {
         usleep(450_000)
-        let shot = XCUIScreen.main.screenshot()
-        verifierContenuVisuel(shot.image, nom: nom, minimumCouleurs: minimumCouleursVisuelles)
+        var shot = XCUIScreen.main.screenshot()
+        var observation: ObservationDynamicIsland?
         if let dynamicIslandDeveloppee {
-            verifierDynamicIsland(shot.image, developpee: dynamicIslandDeveloppee, nom: nom)
+            for tentative in 0..<20 {
+                observation = observerDynamicIsland(shot.image)
+                let hauteur = observation?.cadreNormalise.height ?? 0
+                let tailleConforme = dynamicIslandDeveloppee ? hauteur >= 0.055 : (hauteur >= 0.02 && hauteur < 0.055)
+                let texteReconnu = observation?.texte ?? ""
+                if tailleConforme && textesDynamicIslandAttendus.allSatisfy({ texteReconnu.localizedCaseInsensitiveContains($0) }) {
+                    break
+                }
+                if tentative < 19 {
+                    usleep(500_000)
+                    shot = XCUIScreen.main.screenshot()
+                }
+            }
         }
+        verifierContenuVisuel(shot.image, nom: nom, minimumCouleurs: minimumCouleursVisuelles)
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
@@ -98,6 +188,7 @@ final class KargoUITests: XCTestCase {
         att.name = nom
         att.lifetime = .keepAlways
         add(att)
+        return observation
     }
 
     private func onglet(_ nom: String) {
@@ -444,17 +535,42 @@ final class KargoUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         sleep(6)
-        capture("15-dynamic-island-compact", dynamicIslandDeveloppee: false)
+        let texteCompact = capture(
+            "15-dynamic-island-compact",
+            dynamicIslandDeveloppee: false,
+            textesDynamicIslandAttendus: ["OK"]
+        )
 
         // Appui long au centre de la zone capteurs : iOS développe la Live Activity.
         let zoneDynamicIsland = springboard.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.50, dy: 0.025)
+            withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035)
         )
-        zoneDynamicIsland.press(forDuration: 1.2)
-        sleep(4)
-        capture("16-dynamic-island-developpee", dynamicIslandDeveloppee: true)
+        for _ in 0..<3 {
+            let ecran = XCUIScreen.main.screenshot().image
+            let hauteurIle = ecran.cgImage.map {
+                (cadreDynamicIsland(ecran)?.height ?? 0) / CGFloat($0.height)
+            } ?? 0
+            if hauteurIle >= 0.055 { break }
+            zoneDynamicIsland.press(forDuration: 1.8)
+            sleep(2)
+        }
+        let texteDeveloppe = capture(
+            "16-dynamic-island-developpee",
+            dynamicIslandDeveloppee: true,
+            textesDynamicIslandAttendus: ["Commande de test", "transit"]
+        )
 
         app.activate()
+        let texteCompactReconnu = texteCompact?.texte ?? ""
+        let texteDeveloppeReconnu = texteDeveloppe?.texte ?? ""
+        let hauteurCompacte = texteCompact?.cadreNormalise.height ?? 0
+        let hauteurDeveloppee = texteDeveloppe?.cadreNormalise.height ?? 0
+        XCTAssertGreaterThanOrEqual(hauteurCompacte, 0.02, "La capsule compacte réelle n'a pas été détectée.")
+        XCTAssertLessThan(hauteurCompacte, 0.055, "La première capture ne montre pas l'état compact de la Dynamic Island.")
+        XCTAssertTrue(texteCompactReconnu.localizedCaseInsensitiveContains("OK"), "Le badge compact attendu « OK » est absent de la vraie zone Dynamic Island. OCR : \(texteCompactReconnu)")
+        XCTAssertGreaterThanOrEqual(hauteurDeveloppee, 0.055, "La seconde capture ne montre pas une Dynamic Island réellement développée.")
+        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("Commande de test"), "Le nom du colis de test est absent de la Dynamic Island développée. OCR : \(texteDeveloppeReconnu)")
+        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("transit"), "Le statut de transit est absent de la Dynamic Island développée. OCR : \(texteDeveloppeReconnu)")
     }
 
     /// Vérifie que la navigation principale reste accessible après la refonte.
