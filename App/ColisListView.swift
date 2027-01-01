@@ -1107,7 +1107,7 @@ struct ColisListView: View {
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
         let hauteurContenu: CGFloat = dynamicTypeSize.isAccessibilitySize ? 212 : 132
         let hauteurCarte: CGFloat = 118 + hauteurContenu
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if let coordonnee = c.coordonneeActuelle {
                     Map(

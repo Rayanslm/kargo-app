@@ -44,6 +44,11 @@ jobs:
             ${{ runner.os }}-xcode27-tests-${{ github.ref_name }}-
             ${{ runner.os }}-xcode27-tests-
 
+      - name: Nettoyer les résultats de tests et captures antérieurs
+        run: |
+          rm -rf dd-tests/Logs/Test ui-captures
+          rm -f unit-tests.log ui-tests.log
+
       - name: Choisir la dernière version de Xcode (27.3+)
         run: |
           ls -d /Applications/Xcode*.app
@@ -186,11 +191,15 @@ jobs:
           SIM_RT=$(echo "$SIM_INFO" | cut -d'|' -f3)
           echo "Selected simulator: ${SIM_NAME} (${SIM_RT}) UDID=${UDID}"
           echo "KARGO_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          RESULT_BUNDLE="$PWD/dd-tests/Logs/Test/KargoUnit-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"
+          rm -rf "$RESULT_BUNDLE"
+          mkdir -p "$(dirname "$RESULT_BUNDLE")"
           xcodebuild test-without-building \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoTests \
             -destination "id=$UDID" \
             -derivedDataPath "$PWD/dd-tests" \
+            -resultBundlePath "$RESULT_BUNDLE" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 60 \
@@ -219,7 +228,7 @@ jobs:
           name: Kargo-diagnostic-tests-${{ github.run_attempt }}
           path: |
             unit-tests.log
-            dd-tests/Logs/Test/*.xcresult
+            dd-tests/Logs/Test/KargoUnit-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           if-no-files-found: warn
 
       - name: Exécuter les tests d'interface iOS 27.3 (clair et sombre)
@@ -228,12 +237,16 @@ jobs:
         timeout-minutes: 30
         run: |
           set -o pipefail
+          RESULT_BUNDLE="$PWD/dd-tests/Logs/Test/KargoUI-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"
+          rm -rf "$RESULT_BUNDLE"
+          mkdir -p "$(dirname "$RESULT_BUNDLE")"
           mkdir -p ui-captures
           CAPTURES_DIR="$PWD/ui-captures" xcodebuild test-without-building \
             -project Kargo.xcodeproj -scheme Kargo \
             -only-testing:KargoUITests \
             -destination "id=$KARGO_SIMULATOR_UDID" \
             -derivedDataPath "$PWD/dd-tests" \
+            -resultBundlePath "$RESULT_BUNDLE" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             CODE_SIGNING_ALLOWED=NO \
@@ -245,8 +258,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ui-captures
-          RESULT_BUNDLE="$(find dd-tests/Logs/Test -maxdepth 1 -name '*.xcresult' -print | sort | tail -n 1)"
-          if [ -z "$RESULT_BUNDLE" ]; then
+          RESULT_BUNDLE="$PWD/dd-tests/Logs/Test/KargoUI-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"
+          if [ ! -d "$RESULT_BUNDLE" ]; then
             echo "::error::Aucun rapport xcresult trouvé pour exporter les captures."
             exit 1
           fi
@@ -324,7 +337,7 @@ jobs:
           path: |
             ui-tests.log
             ui-captures/
-            dd-tests/Logs/Test/*.xcresult
+            dd-tests/Logs/Test/KargoUI-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           if-no-files-found: warn
 
       - name: Compiler Kargo Release (version selon la branche)
