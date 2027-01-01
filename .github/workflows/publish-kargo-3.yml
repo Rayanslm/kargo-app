@@ -15,7 +15,11 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success'
+    # Legacy auto-publication disabled; use the protected Kargo 3.2 manual workflow.
+    if: ${{ false }}
+    concurrency:
+      group: kargo-sidestore-publish
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Télécharger les artefacts du build validé
