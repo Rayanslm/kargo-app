@@ -14,7 +14,7 @@ struct RacineView: View {
         UITabBar.appearance().tintColor = .systemBlue
     }
 
-    /// Une seule teinte adaptative pour les commandes, les marqueurs et les accents de contenu.
+    /// Une teinte adaptative pour les commandes du contenu, indépendante de l’onglet sélectionné.
     private var teinteContenu: Color { KargoPalette.accent }
 
     private func iconeBandeau(_ msg: String) -> (String, Color) {
@@ -47,8 +47,6 @@ struct RacineView: View {
                     .tint(teinteContenu)
             }
         }
-        .toolbarBackground(Color(uiColor: .systemBackground), for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .preferredColorScheme(KargoApparence(rawValue: apparenceRaw)?.colorScheme)
         .tabBarMinimizeBehavior(.never)
         .overlay(alignment: .top) {

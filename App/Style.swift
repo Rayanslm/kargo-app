@@ -241,8 +241,10 @@ enum KargoAccent: String, CaseIterable, Identifiable {
 // MARK: - Fond atmosphérique Liquid Glass
 
 struct KargoGlassBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        Color(uiColor: .systemBackground)
+        KargoPalette.background(for: colorScheme)
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }

@@ -107,10 +107,14 @@ struct ColisListView: View {
             .first(where: { $0.activationState == .foregroundActive })
         guard let window = scene?.windows.first(where: \.isKeyWindow) else { return KargoLayout.margeBasTabBar }
         let safeAreaBas = window.safeAreaInsets.bottom
-        guard let tabBar = trouverTabBar(dans: window) else { return 49 + safeAreaBas + 8 }
+        guard let tabBar = trouverTabBar(dans: window) else {
+            return max(KargoLayout.margeBasTabBar, 49 + safeAreaBas + 16)
+        }
         let frameTabBar = tabBar.convert(tabBar.bounds, to: window)
-        // Le recouvrement de frame.minY au bas de la fenêtre inclut déjà la safe area.
-        return max(0, window.bounds.maxY - frameTabBar.minY) + 8
+        // La frame UIKit peut rester au bas de la fenêtre avec la barre Liquid Glass flottante;
+        // garder une réserve minimale et ajouter 16 pt au-dessus de son bord visuel mesuré.
+        let margeSelonCadre = max(0, window.bounds.maxY - frameTabBar.minY) + 16
+        return max(KargoLayout.margeBasTabBar, margeSelonCadre)
     }
 
     @MainActor
@@ -455,6 +459,7 @@ struct ColisListView: View {
                                 .padding(.vertical, 4)
                             }
                             .accessibilityIdentifier("home-parcel-carousel")
+                            .contentMargins(.horizontal, 20, for: .scrollContent)
 
                         }
 
@@ -955,6 +960,8 @@ struct ColisListView: View {
     }
 
     private var etatVideListe: some View {
+        let sansResultat = !recherche.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
         VStack(spacing: 12) {
             ZStack {
                 Circle()
@@ -964,20 +971,31 @@ struct ColisListView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(KargoPalette.encre)
             }
-            Text(recherche.isEmpty ? "Aucun colis ici" : "Aucun résultat")
+            Text(sansResultat ? "Aucun résultat" : "Aucun colis ici")
                 .font(.headline)
-            Text("Ajoute un numéro de suivi ou synchronise ta boîte Gmail.")
+            Text(sansResultat
+                 ? "Essaie un autre terme ou efface la recherche."
+                 : "Ajoute un numéro de suivi ou synchronise ta boîte Gmail.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
             Button {
-                KargoHaptics.impact(.light)
-                afficherAjout = true
+                if sansResultat {
+                    KargoHaptics.selection()
+                    withAnimation(animKargo) {
+                        recherche = ""
+                        afficherRecherche = false
+                        champRechercheActif = false
+                    }
+                } else {
+                    KargoHaptics.impact(.light)
+                    afficherAjout = true
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "plus")
-                    Text("Ajouter un colis")
+                    Image(systemName: sansResultat ? "xmark" : "plus")
+                    Text(sansResultat ? "Effacer la recherche" : "Ajouter un colis")
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(KargoPalette.encreInverse)
@@ -987,7 +1005,7 @@ struct ColisListView: View {
             }
             .buttonStyle(.plain)
             .listItemTint(KargoPalette.encreInverse)
-            .accessibilityIdentifier("bouton-ajouter-vide")
+            .accessibilityIdentifier(sansResultat ? "bouton-effacer-recherche-vide" : "bouton-ajouter-vide")
             .padding(.top, 4)
         }
         .padding(.vertical, 36)
@@ -2153,7 +2171,7 @@ private struct KargoHeroMapPage: View {
                     .fill(.ultraThinMaterial)
                     .overlay {
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .fill(colorScheme == .dark ? KargoPalette.fond.opacity(0.34) : KargoHomeSurface.claireNeutre.opacity(0.58))
+                            .fill(colorScheme == .dark ? KargoPalette.fond.opacity(0.24) : KargoHomeSurface.claireNeutre.opacity(0.42))
                     }
             }
             .overlay {
@@ -2162,7 +2180,7 @@ private struct KargoHeroMapPage: View {
                         .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8)
                 }
             }
-            .shadow(color: colorScheme == .dark ? KargoPalette.noir.opacity(0.14) : .clear, radius: 16, y: 6)
+            .shadow(color: colorScheme == .dark ? KargoPalette.noir.opacity(0.10) : .clear, radius: 12, y: 4)
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)
