@@ -5,15 +5,13 @@ import UIKit
 private enum KargoHomeSurface {
     static let claireNeutre = Color(red: 0.91, green: 0.92, blue: 0.935)
 }
-
 private enum KargoHeroRaccordBas {
-    static let recouvrement: CGFloat = 16
+    static let recouvrement: CGFloat = 42
     static let debord: CGFloat = 10
     static let hauteur: CGFloat = recouvrement + debord
 }
-
 enum KargoHomeHeroMetrics {
-    static let standardHeight: CGFloat = 620
+    static let standardHeight: CGFloat = 560
     static let compactHeight: CGFloat = 344
     static let accessibilityHeight: CGFloat = 640
 
@@ -1169,9 +1167,9 @@ struct ColisListView: View {
                 Text(c.nom)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 HStack(spacing: 4) {
                     Image(systemName: c.estEnPointRelais ? "mappin.and.ellipse" : "location.fill")
@@ -1180,7 +1178,7 @@ struct ColisListView: View {
                     Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -2095,9 +2093,9 @@ private struct KargoHeroMapPage: View {
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
-            // 26 pt de raccord : 16 pt sur la carte, puis 10 pt jusqu'au bord des bannières.
+            // 52 pt de raccord : 42 pt de fondu sur la carte, puis 10 pt sous son bord.
             // Cette couche précède le panneau compact, qui reste au premier plan.
-            let fondRaccord = colorScheme == .dark ? Color.black : KargoPalette.fond
+            let fondRaccord = KargoPalette.background(for: colorScheme)
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.00),
@@ -2117,7 +2115,7 @@ private struct KargoHeroMapPage: View {
                     Image(systemName: colis.statut.symbole)
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
                     Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.8)
-                        .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1)
+                        .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1).minimumScaleFactor(0.72)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(KargoPalette.surfaceCalme.opacity(0.78), in: Capsule())
@@ -2143,7 +2141,7 @@ private struct KargoHeroMapPage: View {
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(KargoPalette.encre.opacity(0.82))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .minimumScaleFactor(0.72)
                         }
 
                         Image(systemName: "arrow.up.left.and.arrow.down.right")

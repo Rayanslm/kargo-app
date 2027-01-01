@@ -280,29 +280,37 @@ struct CarteColisView: View {
                 panneauBas(date: horloge.date)
             }
             .overlay(alignment: .topLeading) {
-                if !geolocalises.isEmpty {
-                    hudSuperieurGauche
-                        .padding(.top, 8)
-                        .padding(.leading, 16)
-                }
+                hudSuperieurGauche
+                    .padding(.top, 8)
+                    .padding(.leading, 16)
+                    .safeAreaPadding(.top)
             }
             .overlay(alignment: .topTrailing) {
                 VStack(alignment: .trailing, spacing: 10) {
                     if !geolocalises.isEmpty {
                         GlassEffectContainer(spacing: 8) {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 0) {
                                 boutonCluster("list.bullet.rectangle.portrait", label: "Mode Tournée") { afficherTournee = true }
+                                separateurCommandesCarte
                                 if let sel = colisSelectionne, selectionId != nil {
                                     boutonCluster("scope", label: "Centrer précisément") { centrerPrecisement(sel) }
+                                    separateurCommandesCarte
                                 }
                                 boutonCluster("location", label: "Ma position") {
                                     locationManager.rafraichirSiAutorise()
                                     withAnimation(.snappy) { position = .userLocation(fallback: position) }
                                 }
+                                separateurCommandesCarte
                                 boutonCluster("arrow.up.left.and.arrow.down.right", label: "Tout afficher") {
                                     selectionId = nil
                                     ajusterTout()
                                 }
+                            }
+                            .padding(5)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
                             }
                         }
                     }
@@ -311,6 +319,7 @@ struct CarteColisView: View {
                 }
                 .padding(.top, 8)
                 .padding(.trailing, 16)
+                .safeAreaPadding(.top)
             }
             .mapScope(carteScope)
             .toolbar(.hidden, for: .navigationBar)
@@ -379,17 +388,24 @@ struct CarteColisView: View {
     // MARK: - HUD supérieur gauche Liquid Glass
 
     private var hudSuperieurGauche: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "shippingbox.fill")
-                .font(.caption.weight(.semibold))
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Carte")
+                .font(.headline.weight(.bold))
                 .foregroundStyle(.primary)
-            Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
+            HStack(spacing: 7) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(geolocalises.count == 1 ? "1 colis localisé" : "\(geolocalises.count) colis localisés")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 9)
-        .kargoGlassCapsule(interactive: false)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .kargoGlassCard(cornerRadius: 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(geolocalises.count == 1 ? "Carte. 1 colis localisé" : "Carte. \(geolocalises.count) colis localisés")
     }
 
     // MARK: - Panneau bas & Carrousel flottant
@@ -516,8 +532,15 @@ struct CarteColisView: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(label)
+    }
+
+    private var separateurCommandesCarte: some View {
+        Rectangle()
+            .fill(KargoPalette.bordureSubtile)
+            .frame(width: 26, height: 0.7)
+            .padding(.vertical, 2)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -539,13 +562,13 @@ struct CarteColisView: View {
                     Text(c.nom)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
                         .truncationMode(.tail)
                     Text("\(c.transporteur.nom) · \(c.dateDernierePosition.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).hour().minute()))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.72)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -570,31 +593,38 @@ struct CarteColisView: View {
             if !estPaysageCompact {
                 KargoMiniRail(progression: progressionAffichee(for: c, aLaDate: date), couleur: c.statutEffectif.couleur)
 
-                HStack(spacing: 8) {
-                    Text(c.lieuExactAffiche)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-
-                    if estActif, let coord = c.coordonneeActuelle,
-                       let dist = locationManager.distanceFormatee(vers: coord) {
-                        Label(dist, systemImage: "location.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(KargoPalette.accent)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: c.estEnPointRelais ? "mappin.and.ellipse" : "location.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                        Text(c.lieuExactAffiche)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let eta = c.compteAReboursETA {
-                        Text(eta)
-                            .font(.caption2.weight(.bold).monospacedDigit())
-                            .foregroundStyle(c.statutEffectif.couleur)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .layoutPriority(1)
+
+                    HStack(spacing: 8) {
+                        if estActif, let coord = c.coordonneeActuelle,
+                           let dist = locationManager.distanceFormatee(vers: coord) {
+                            Label(dist, systemImage: "location.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(KargoPalette.accent)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        Spacer(minLength: 4)
+                        if let eta = c.compteAReboursETA {
+                            Text(eta)
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(c.statutEffectif.couleur)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
                     }
                 }
-                .frame(height: 20, alignment: .center)
             }
 
             if !estPaysageCompact && !estIPad {
