@@ -1194,7 +1194,7 @@ struct ColisListView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(c.nom)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(colorScheme == .dark ? KargoPalette.encreAdoucie : .primary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(estGrandePolice ? nil : 1)
                     .fixedSize(horizontal: false, vertical: estGrandePolice)
@@ -1969,6 +1969,10 @@ private struct KargoHeroMapPage: View {
         KargoPalette.graphite
     }
 
+    private var couleurTitreHero: Color {
+        colorScheme == .dark ? KargoPalette.encreAdoucie : KargoPalette.encre
+    }
+
     private var couleurSecondaireHero: Color {
         colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre.opacity(0.82)
     }
@@ -2260,7 +2264,7 @@ private struct KargoHeroMapPage: View {
                                 Text(colis.nom)
                                     .font(.system(.title3, design: .default, weight: .bold))
                                     .tracking(-0.3)
-                                    .foregroundStyle(KargoPalette.encre)
+                                    .foregroundStyle(couleurTitreHero)
                                     .lineLimit(nil)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .multilineTextAlignment(.leading)
@@ -2302,7 +2306,7 @@ private struct KargoHeroMapPage: View {
                                 Text(colis.nom)
                                     .font(.system(.title3, design: .default, weight: .bold))
                                     .tracking(-0.3)
-                                    .foregroundStyle(KargoPalette.encre)
+                                    .foregroundStyle(couleurTitreHero)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.82)
                                     .frame(maxWidth: .infinity, alignment: .leading)

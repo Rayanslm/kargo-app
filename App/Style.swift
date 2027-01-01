@@ -20,6 +20,9 @@ enum KargoPalette {
             : UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 1)
     })
 
+    /// Blanc principal adouci pour les grands titres sur surface sombre, tout en gardant un contraste élevé.
+    static let encreAdoucie = Color(red: 0.87, green: 0.89, blue: 0.92)
+
     static let encreInverse = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
             ? UIColor(red: 0.075, green: 0.095, blue: 0.135, alpha: 1)
