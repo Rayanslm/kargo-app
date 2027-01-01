@@ -256,16 +256,65 @@ jobs:
           find ui-captures -type f -maxdepth 4 -print
           PNG_COUNT="$(find ui-captures -type f -iname '*.png' | wc -l | tr -d ' ')"
           echo "Nombre de captures PNG exportées : $PNG_COUNT"
-          if [ "$PNG_COUNT" -lt 6 ]; then
-            echo "::error::Moins de 6 captures PNG exportées ; preuves visuelles incomplètes."
+          if [ "$PNG_COUNT" -lt 8 ]; then
+            echo "::error::Moins de 8 captures PNG exportées ; preuves visuelles incomplètes."
             exit 1
           fi
-          for expected in '01-accueil-hero-clair' '08-accueil-hero-sombre' '13-entete-accueil-retour-haut-sombre' '14-reglages-interrupteurs-sombre' '15-dynamic-island-compact' '16-dynamic-island-developpee'; do
-            if ! grep -q "$expected" ui-captures/manifest.json; then
-              echo "::error::Capture obligatoire absente : $expected"
-              exit 1
-            fi
-          done
+          # xcresulttool ajoute _<index>_<UUID>.png au nom et exporte le PNG sous un UUID.
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          expected_captures = (
+              "01-accueil-hero-clair",
+              "05-carte-clair",
+              "08-accueil-hero-sombre",
+              "11-carte-sombre",
+              "13-entete-accueil-retour-haut-sombre",
+              "14-reglages-interrupteurs-sombre",
+              "15-dynamic-island-compact",
+              "16-dynamic-island-developpee",
+          )
+          manifest_path = "ui-captures/manifest.json"
+          with open(manifest_path, encoding="utf-8") as source:
+              manifest = json.load(source)
+
+          attachments = [
+              attachment
+              for group in manifest
+              if isinstance(group, dict)
+              for attachment in (group.get("attachments") or [])
+              if isinstance(attachment, dict)
+          ]
+          exported_png_pattern = re.compile(r"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\.png")
+
+          for expected in expected_captures:
+              suggested_pattern = re.compile(
+                  "^" + re.escape(expected) + r"_[0-9]+_[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\.png$"
+              )
+              matches = [
+                  attachment
+                  for attachment in attachments
+                  if isinstance(attachment.get("suggestedHumanReadableName"), str)
+                  and suggested_pattern.fullmatch(attachment["suggestedHumanReadableName"])
+              ]
+              if not matches:
+                  print(f"::error::Capture obligatoire absente ou nom non exact : {expected}")
+                  sys.exit(1)
+
+              exported_files = [
+                  attachment["exportedFileName"]
+                  for attachment in matches
+                  if isinstance(attachment.get("exportedFileName"), str)
+                  and exported_png_pattern.fullmatch(attachment["exportedFileName"])
+                  and os.path.isfile(os.path.join("ui-captures", attachment["exportedFileName"]))
+              ]
+              if not exported_files:
+                  print(f"::error::PNG exporté absent pour la capture : {expected}")
+                  sys.exit(1)
+          PY
 
       - name: Archiver les captures et journaux UI
         if: always()

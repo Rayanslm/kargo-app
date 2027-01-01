@@ -456,6 +456,9 @@ struct ColisListView: View {
                                 .padding(.horizontal, 2)
                                 .padding(.vertical, 4)
                             }
+                            // Garantir un viewport vertical suffisant en grande police, sans plafond
+                            // de hauteur ni troncature des cartes à leur taille intrinsèque.
+                            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 300 : nil, alignment: .top)
                             .accessibilityIdentifier("home-parcel-carousel")
                             .contentMargins(.leading, 32, for: .scrollContent)
                             .contentMargins(.trailing, 20, for: .scrollContent)

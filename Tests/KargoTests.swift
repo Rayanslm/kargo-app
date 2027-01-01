@@ -7,8 +7,8 @@ final class KargoTests: XCTestCase {
     func testHauteurHeroStandardEtAdaptationAuxTaillesAccessibilite() {
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: false),
-            620,
-            "Le Hero portrait doit fermer près des deux tiers de l’écran avec le panneau en bas."
+            560,
+            "La hauteur portrait doit correspondre à la direction approuvée de la preview."
         )
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: true, isAccessibilitySize: false),

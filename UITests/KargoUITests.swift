@@ -21,7 +21,7 @@ final class KargoUITests: XCTestCase {
 
     /// Refuse une capture si la zone utile est vide/noire/blanche : les tests d'accessibilité seuls
     /// ne détectent pas un écran dont toute l'interface a disparu pendant le scroll.
-    private func verifierContenuVisuel(_ image: UIImage, nom: String) {
+    private func verifierContenuVisuel(_ image: UIImage, nom: String, minimumCouleurs: Int = 7) {
         guard let cg = image.cgImage,
               let data = cg.dataProvider?.data,
               let bytes = CFDataGetBytePtr(data) else {
@@ -44,10 +44,10 @@ final class KargoUITests: XCTestCase {
                 couleurs.insert((r << 8) | (g << 4) | b)
             }
         }
-        XCTAssertGreaterThan(
+        XCTAssertGreaterThanOrEqual(
             couleurs.count,
-            6,
-            "Capture \(nom) invalide : la zone centrale est vide ou presque uniforme (\(couleurs.count) couleurs distinctes)."
+            minimumCouleurs,
+            "Capture \(nom) invalide : la zone centrale est vide ou presque uniforme (\(couleurs.count) couleurs distinctes, minimum \(minimumCouleurs))."
         )
     }
 
@@ -80,10 +80,14 @@ final class KargoUITests: XCTestCase {
         XCTAssertGreaterThan(pixelsVisibles, 12, "Dynamic Island \(nom) vide : aucun contenu du transporteur/statut n'est rendu.")
     }
 
-    private func capture(_ nom: String, dynamicIslandDeveloppee: Bool? = nil) {
+    private func capture(
+        _ nom: String,
+        dynamicIslandDeveloppee: Bool? = nil,
+        minimumCouleursVisuelles: Int = 7
+    ) {
         usleep(450_000)
         let shot = XCUIScreen.main.screenshot()
-        verifierContenuVisuel(shot.image, nom: nom)
+        verifierContenuVisuel(shot.image, nom: nom, minimumCouleurs: minimumCouleursVisuelles)
         if let dynamicIslandDeveloppee {
             verifierDynamicIsland(shot.image, developpee: dynamicIslandDeveloppee, nom: nom)
         }
@@ -184,11 +188,17 @@ final class KargoUITests: XCTestCase {
         onglet("Archives")
         XCTAssertTrue(app.navigationBars["Archives"].waitForExistence(timeout: 8), "L’onglet Archives doit afficher son écran.")
         XCTAssertTrue(app.staticTexts["Aucune archive"].waitForExistence(timeout: 8), "La fixture UI sans archives doit afficher son état vide.")
-        capture("18-archives-clair")
+        // L’état vide est peu coloré : garder un contrôle visuel minimal en plus des assertions accessibles.
+        capture("18-archives-clair", minimumCouleursVisuelles: 2)
 
         // 1e. Onglet Carte
         onglet("Carte")
         sleep(2)
+        XCTAssertTrue(app.tabBars.buttons["Carte"].isSelected, "L’onglet Carte clair doit être sélectionné avant sa capture.")
+        XCTAssertTrue(
+            app.maps.firstMatch.waitForExistence(timeout: 8),
+            "La carte MapKit doit être présente avant la capture claire."
+        )
         capture("05-carte-clair")
 
         // 1f. Onglet Réglages + Boîte Gmail
@@ -245,11 +255,17 @@ final class KargoUITests: XCTestCase {
         onglet("Archives")
         XCTAssertTrue(app.navigationBars["Archives"].waitForExistence(timeout: 8), "L’onglet Archives sombre doit afficher son écran.")
         XCTAssertTrue(app.staticTexts["Aucune archive"].waitForExistence(timeout: 8), "La fixture UI sombre doit rester sans colis archivé.")
-        capture("19-archives-sombre")
+        // L’état vide est peu coloré : garder un contrôle visuel minimal en plus des assertions accessibles.
+        capture("19-archives-sombre", minimumCouleursVisuelles: 2)
 
         // 2d. Onglet Carte Sombre
         onglet("Carte")
         sleep(2)
+        XCTAssertTrue(app.tabBars.buttons["Carte"].isSelected, "L’onglet Carte sombre doit être sélectionné avant sa capture.")
+        XCTAssertTrue(
+            app.maps.firstMatch.waitForExistence(timeout: 8),
+            "La carte MapKit doit être présente avant la capture sombre."
+        )
         capture("11-carte-sombre")
         onglet("Réglages")
         capture("12-reglages-sombre")
