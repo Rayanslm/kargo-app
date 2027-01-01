@@ -128,10 +128,10 @@ enum KargoPalette {
                 .init(color: .clear, location: 0.00),
                 .init(color: .clear, location: 0.48),
                 .init(color: scrim.opacity(0.10), location: 0.60),
-                .init(color: scrim.opacity(0.34), location: 0.72),
-                .init(color: scrim.opacity(0.68), location: 0.84),
-                .init(color: scrim.opacity(0.94), location: 0.95),
-                .init(color: scrim, location: 1.00)
+                .init(color: scrim.opacity(0.18), location: 0.72),
+                .init(color: scrim.opacity(0.24), location: 0.84),
+                .init(color: scrim.opacity(0.28), location: 0.95),
+                .init(color: scrim.opacity(0.30), location: 1.00)
             ],
             startPoint: .top,
             endPoint: .bottom

@@ -6,6 +6,12 @@ private enum KargoHomeSurface {
     static let claireNeutre = Color(red: 0.91, green: 0.92, blue: 0.935)
 }
 
+private enum KargoHeroRaccordBas {
+    static let recouvrement: CGFloat = 16
+    static let debord: CGFloat = 10
+    static let hauteur: CGFloat = recouvrement + debord
+}
+
 enum KargoHomeHeroMetrics {
     static let standardHeight: CGFloat = 620
     static let compactHeight: CGFloat = 344
@@ -185,6 +191,20 @@ struct ColisListView: View {
         let next = (heroIndexCourant + delta + total) % total
         withAnimation(KargoAnim.interaction(reduceMotion)) {
             heroSelectedId = colisHero[next].id
+        }
+    }
+
+    @ViewBuilder
+    private func heroSwipeTransition<Content: View>(_ content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.scrollTransition(.interactive, axis: .horizontal) { transitionContent, phase in
+                let intensite = min(abs(phase.value), 1)
+                transitionContent
+                    .opacity(Double(1 - intensite * 0.10))
+                    .scaleEffect(1 - intensite * 0.025)
+            }
         }
     }
 
@@ -378,11 +398,12 @@ struct ColisListView: View {
                             // Le panneau d’informations et l’estimation sont intégrés à chaque page Hero.
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
-                                .zIndex(0)
+                                // Les pages restent sous la barre compacte (z3) ; le swipe ne change que leur rendu.
+                                .zIndex(1)
                         } else if !rechercheActive {
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
-                                .zIndex(0)
+                                .zIndex(1)
                         }
 
                         bannieresPrioritaires(estSplit: estSplit)
@@ -632,7 +653,7 @@ struct ColisListView: View {
         // Le parent s'étend sous la safe area ; on la réintroduit uniquement
         // pour conserver le titre et les actions sous la Dynamic Island.
         .safeAreaPadding(.top)
-        .padding(.top, sizeClass == .compact ? 100 : 12)
+        .padding(.top, sizeClass == .compact ? 72 : 12)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .opacity(KargoScrollChrome.opacity(progression))
         .offset(y: KargoScrollChrome.offset(progression))
@@ -682,13 +703,15 @@ struct ColisListView: View {
                             LazyHStack(spacing: 0) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, c in
                                     let estPageActive = (heroSelectedId ?? items.first?.id) == c.id
-                                    KargoHeroMapPage(
-                                        colis: c,
-                                        index: idx,
-                                        total: total,
-                                        hauteur: hauteurHero,
-                                        estSelectionnee: estPageActive,
-                                        onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) }
+                                    heroSwipeTransition(
+                                        KargoHeroMapPage(
+                                            colis: c,
+                                            index: idx,
+                                            total: total,
+                                            hauteur: hauteurHero,
+                                            estSelectionnee: estPageActive,
+                                            onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) }
+                                        )
                                     )
                                     .frame(width: viewport.size.width, height: hauteurHero)
                                     .id(c.id)
@@ -702,7 +725,7 @@ struct ColisListView: View {
                         .scrollTargetBehavior(.paging)
                         .scrollPosition(id: $heroSelectedId)
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                        .frame(width: viewport.size.width, height: hauteurHero)
+                        .frame(width: viewport.size.width, height: hauteurHero + KargoHeroRaccordBas.debord)
                         .accessibilityIdentifier("hero-carousel")
 
                         if total > 1 {
@@ -718,18 +741,20 @@ struct ColisListView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
                             .background(.black.opacity(0.30), in: Capsule())
-                            .padding(.bottom, 12)
+                            .padding(.bottom, 12 + KargoHeroRaccordBas.debord)
                         }
                     }
-                    .frame(width: viewport.size.width, height: hauteurHero)
+                    .frame(width: viewport.size.width, height: hauteurHero + KargoHeroRaccordBas.debord)
                     .clipped()
                 }
-                // Le viewport du hero reste une fenêtre fixe : aucun CTA ni compteur
-                // ne peut dépasser latéralement ou se détacher du carrousel au scroll.
+                // La page conserve sa hauteur Hero; le viewport finit à H+10, exactement au début
+                // de la bannière suivante après le VStack spacing 10 : ni panneau ni bannière recouverts.
+                // Les CTA et la pagination restent dans la fenêtre horizontale fixe.
                 .frame(maxWidth: .infinity)
-                .frame(height: hauteurHero)
+                .frame(height: hauteurHero + KargoHeroRaccordBas.debord)
                 .clipped()
             }
+            .padding(.bottom, -KargoHeroRaccordBas.debord)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("PROCHAINE LIVRAISON")
@@ -2052,6 +2077,21 @@ private struct KargoHeroMapPage: View {
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
+            // 26 pt de raccord : 16 pt sur la carte, puis 10 pt jusqu'au bord des bannières.
+            // Cette couche précède le panneau compact, qui reste au premier plan.
+            let fondRaccord = colorScheme == .dark ? Color.black : KargoPalette.fond
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.00),
+                    .init(color: fondRaccord, location: KargoHeroRaccordBas.recouvrement / KargoHeroRaccordBas.hauteur),
+                    .init(color: fondRaccord, location: 1.00)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: KargoHeroRaccordBas.hauteur)
+            .offset(y: KargoHeroRaccordBas.debord)
+            .allowsHitTesting(false)
             // 4. Panneau colis ancré en bas du Hero, comme une fiche Apple TV.
             VStack(alignment: .leading, spacing: 6) {
                 // Résumé du Hero : statut, nom et une seule ligne de contexte.
@@ -2114,14 +2154,16 @@ private struct KargoHeroMapPage: View {
                     .fill(.ultraThinMaterial)
                     .overlay {
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .fill(colorScheme == .dark ? KargoPalette.fond.opacity(0.34) : KargoHomeSurface.claireNeutre.opacity(0.70))
+                            .fill(colorScheme == .dark ? KargoPalette.fond.opacity(0.34) : KargoHomeSurface.claireNeutre.opacity(0.58))
                     }
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8)
+                if colorScheme == .dark {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8)
+                }
             }
-            .shadow(color: KargoPalette.noir.opacity(0.14), radius: 16, y: 6)
+            .shadow(color: colorScheme == .dark ? KargoPalette.noir.opacity(0.14) : .clear, radius: 16, y: 6)
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)

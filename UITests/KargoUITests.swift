@@ -348,11 +348,13 @@ final class KargoUITests: XCTestCase {
         XCTAssertGreaterThan(premiereCarte.frame.height, 160, "La carte ne doit pas être réduite à une bande coupée.")
         XCTAssertGreaterThanOrEqual(premiereCarte.frame.minY, carrousel.frame.minY - 1)
         XCTAssertLessThanOrEqual(premiereCarte.frame.maxY, carrousel.frame.maxY + 1, "La carte doit rester entièrement dans le viewport vertical.")
+        // Joindre l'état exact sous grande police avant les assertions de bord horizontal.
+        capture("17-carrousel-grande-police")
         for index in [0, 1] {
             let carteVisible = app.buttons["home-parcel-card-\(index)"]
             if carteVisible.exists {
-                XCTAssertGreaterThanOrEqual(carteVisible.frame.minX, carrousel.frame.minX - 1, "Une carte ne doit pas dépasser le bord gauche du viewport horizontal.")
-                XCTAssertLessThanOrEqual(carteVisible.frame.maxX, carrousel.frame.maxX + 1, "Une carte ne doit pas dépasser le bord droit du viewport horizontal.")
+                XCTAssertGreaterThanOrEqual(carteVisible.frame.minX, carrousel.frame.minX - 1, "Une carte ne doit pas dépasser le bord gauche du viewport horizontal. Carte: \(carteVisible.frame), viewport: \(carrousel.frame).")
+                XCTAssertLessThanOrEqual(carteVisible.frame.maxX, carrousel.frame.maxX + 1, "Une carte ne doit pas dépasser le bord droit du viewport horizontal. Carte: \(carteVisible.frame), viewport: \(carrousel.frame).")
             }
         }
 
