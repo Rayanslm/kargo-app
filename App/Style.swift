@@ -132,16 +132,17 @@ enum KargoPalette {
 
     /// Fondu du Hero raccordé au fond sémantique en clair comme en sombre.
     static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
-        let scrim = fond
+        let scrim = scheme == .dark ? Color.black : fond
         return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
-                .init(color: scrim.opacity(0.06), location: 0.16),
-                .init(color: scrim.opacity(0.14), location: 0.36),
-                .init(color: scrim.opacity(0.24), location: 0.54),
-                .init(color: fond.opacity(0.48), location: 0.74),
-                .init(color: fond.opacity(0.82), location: 0.92),
-                .init(color: fond, location: 1.00)
+                .init(color: scrim.opacity(0.04), location: 0.12),
+                .init(color: scrim.opacity(0.14), location: 0.30),
+                .init(color: scrim.opacity(0.34), location: 0.48),
+                .init(color: scrim.opacity(0.62), location: 0.66),
+                .init(color: scrim.opacity(0.88), location: 0.82),
+                .init(color: scrim.opacity(0.98), location: 0.94),
+                .init(color: scrim, location: 1.00)
             ],
             startPoint: .top,
             endPoint: .bottom

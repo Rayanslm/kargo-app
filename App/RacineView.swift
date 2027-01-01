@@ -10,6 +10,10 @@ struct RacineView: View {
     @State private var captureFeuille: String?
     @State private var captureTransporteur = "auto"
 
+    init() {
+        UITabBar.appearance().tintColor = .systemBlue
+    }
+
     /// Une seule teinte adaptative pour les commandes, les marqueurs et les accents de contenu.
     private var teinteContenu: Color { KargoPalette.accent }
 
@@ -43,7 +47,6 @@ struct RacineView: View {
                     .tint(teinteContenu)
             }
         }
-        .tint(KargoPalette.accent)
         .toolbarBackground(Color(uiColor: .systemBackground), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .preferredColorScheme(KargoApparence(rawValue: apparenceRaw)?.colorScheme)

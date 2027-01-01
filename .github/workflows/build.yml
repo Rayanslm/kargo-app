@@ -256,11 +256,11 @@ jobs:
           find ui-captures -type f -maxdepth 4 -print
           PNG_COUNT="$(find ui-captures -type f -iname '*.png' | wc -l | tr -d ' ')"
           echo "Nombre de captures PNG exportées : $PNG_COUNT"
-          if [ "$PNG_COUNT" -lt 8 ]; then
-            echo "::error::Moins de 8 captures PNG exportées ; preuves visuelles incomplètes."
+          if [ "$PNG_COUNT" -lt 6 ]; then
+            echo "::error::Moins de 6 captures PNG exportées ; preuves visuelles incomplètes."
             exit 1
           fi
-          for expected in '15-dynamic-island-compact' '16-dynamic-island-developpee' '13-entete-accueil-retour-haut-sombre'; do
+          for expected in '01-accueil-hero-clair' '08-accueil-hero-sombre' '13-entete-accueil-retour-haut-sombre' '14-reglages-interrupteurs-sombre' '15-dynamic-island-compact' '16-dynamic-island-developpee'; do
             if ! grep -q "$expected" ui-captures/manifest.json; then
               echo "::error::Capture obligatoire absente : $expected"
               exit 1

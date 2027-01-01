@@ -107,9 +107,12 @@ final class KargoUITests: XCTestCase {
     private func verifierTitreHeroSansChevauchement() {
         let entete = app.descendants(matching: .any).matching(identifier: "home-header-title").firstMatch
         let titreColis = app.descendants(matching: .any).matching(identifier: "hero-parcel-name").firstMatch
+        let badgeHero = app.descendants(matching: .any).matching(identifier: "hero-status-pill").firstMatch
         XCTAssertTrue(entete.waitForExistence(timeout: 10), "Le titre de l’accueil doit être présent.")
         XCTAssertTrue(titreColis.waitForExistence(timeout: 10), "Le titre du colis Hero doit être présent.")
+        XCTAssertTrue(badgeHero.waitForExistence(timeout: 10), "Le badge de statut Hero doit être présent.")
         XCTAssertFalse(entete.frame.intersects(titreColis.frame), "Le titre de l’accueil ne doit pas chevaucher le texte du colis.")
+        XCTAssertGreaterThanOrEqual(badgeHero.frame.minY, entete.frame.maxY + 32, "Le panneau Hero inférieur doit rester nettement séparé du titre de l’accueil.")
     }
 
     /// 1. Parcours express Mode Clair : Hero Map + swipe 2/3 + liste unifiée + fiche colis + Carte + Réglages + Gmail.
@@ -304,9 +307,22 @@ final class KargoUITests: XCTestCase {
         let heroViewport = app.descendants(matching: .any).matching(identifier: "hero-carousel").firstMatch
         let panneauColis = app.buttons["hero-parcel-title"]
         let estimation = app.descendants(matching: .any).matching(identifier: "hero-prediction-inline").firstMatch
+        let titreListe = app.staticTexts["home-parcel-section-title"]
+        let banniereDemo = app.descendants(matching: .any).matching(identifier: "home-demo-banner").firstMatch
         XCTAssertTrue(heroViewport.waitForExistence(timeout: 10), "Le viewport du Hero doit apparaître.")
         XCTAssertTrue(panneauColis.waitForExistence(timeout: 10), "Le panneau du colis doit être visible dans le Hero.")
         XCTAssertTrue(estimation.waitForExistence(timeout: 10), "L’estimation doit être intégrée au Hero.")
+        XCTAssertTrue(titreListe.waitForExistence(timeout: 10), "Le titre de la liste unifiée doit être présent sous le Hero.")
+        XCTAssertTrue(banniereDemo.waitForExistence(timeout: 10), "Le cadre complet de la bannière fixture doit être pris en compte.")
+        let fenetre = app.windows.firstMatch.frame
+        let basHero = heroViewport.frame.maxY - fenetre.minY
+        XCTAssertGreaterThanOrEqual(basHero, fenetre.height * 0.60, "Le Hero doit rester immersif, proche des deux tiers de l’écran.")
+        XCTAssertLessThanOrEqual(basHero, fenetre.height * 0.70, "Le Hero ne doit pas repousser la liste au-delà de la zone de référence.")
+        XCTAssertGreaterThanOrEqual(banniereDemo.frame.minY, heroViewport.frame.maxY - 1, "La bannière fixture doit commencer sous la fin du Hero.")
+        XCTAssertLessThanOrEqual(banniereDemo.frame.minY, heroViewport.frame.maxY + 40, "La bannière fixture ne doit pas créer un grand espace sous le Hero.")
+        let margeApresBanniere = titreListe.frame.minY - banniereDemo.frame.maxY
+        XCTAssertGreaterThanOrEqual(margeApresBanniere, 2, "Le titre doit suivre le cadre complet de la bannière avec une petite marge positive.")
+        XCTAssertLessThanOrEqual(margeApresBanniere, 32, "Le titre ne doit pas se détacher visuellement de la bannière.")
         verifierTitreHeroSansChevauchement()
         XCTAssertGreaterThanOrEqual(estimation.frame.minY, panneauColis.frame.minY - 1, "L’estimation doit rester dans le panneau du colis.")
         XCTAssertLessThanOrEqual(estimation.frame.maxY, panneauColis.frame.maxY + 1, "L’estimation doit rester dans le panneau du colis.")

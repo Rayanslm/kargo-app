@@ -7,16 +7,15 @@ final class KargoTests: XCTestCase {
     func testHauteurHeroStandardEtAdaptationAuxTaillesAccessibilite() {
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: false),
-            376,
-            "La hauteur portrait standard du Hero doit rester dans la cible 360–380 pt."
+            620,
+            "Le Hero portrait doit fermer près des deux tiers de l’écran avec le panneau en bas."
         )
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: true, isAccessibilitySize: false),
             344
         )
         let grandePolice = KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: true)
-        XCTAssertGreaterThan(grandePolice, 376, "Le Hero doit réserver plus d’espace aux grandes tailles de texte.")
-        XCTAssertLessThan(grandePolice, 590, "La variante accessibilité doit rester plus compacte que l’ancienne hauteur.")
+        XCTAssertEqual(grandePolice, 640, "La variante accessibilité doit rester dans la plage verticale de référence.")
     }
 
     /// Un envoi Apple Watch antérieur, sans coordonnées de relais, doit rester lisible.
@@ -61,6 +60,9 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeInclinaison, ModeTransportCarte.voiture.amplitudeInclinaison)
         XCTAssertGreaterThan(ModeTransportCarte.bateau.amplitudeVerticale, ModeTransportCarte.camion.amplitudeVerticale)
         XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeHorizontale, ModeTransportCarte.voiture.amplitudeHorizontale)
+        XCTAssertGreaterThan(ModeTransportCarte.avion.amplitudeVerticale, 2.0, "L’avion doit avoir un mouvement de vol visible.")
+        XCTAssertGreaterThan(ModeTransportCarte.voiture.amplitudeHorizontale, 1.5, "La voiture doit avoir un roulement perceptible sur le trajet.")
+        XCTAssertLessThan(ModeTransportCarte.voiture.amplitudeVerticale, 1.0, "La voiture ne doit pas sautiller comme l’avion.")
         XCTAssertGreaterThan(ModeTransportCarte.bateau.amplitudeInclinaison, ModeTransportCarte.voiture.amplitudeInclinaison)
         XCTAssertNotEqual(ModeTransportCarte.avion.dureeAnimation, ModeTransportCarte.voiture.dureeAnimation)
     }

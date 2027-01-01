@@ -3,9 +3,9 @@ import MapKit
 import UIKit
 
 enum KargoHomeHeroMetrics {
-    static let standardHeight: CGFloat = 376
+    static let standardHeight: CGFloat = 620
     static let compactHeight: CGFloat = 344
-    static let accessibilityHeight: CGFloat = 520
+    static let accessibilityHeight: CGFloat = 640
 
     static func height(isCompactVertical: Bool, isAccessibilitySize: Bool) -> CGFloat {
         if isAccessibilitySize { return accessibilityHeight }
@@ -872,6 +872,7 @@ struct ColisListView: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(KargoPalette.encre)
                 .tracking(-0.2)
+                .accessibilityIdentifier(titre == "Tous vos colis" ? "home-parcel-section-title" : "parcel-section-title")
             Text("\(compteur)")
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -966,6 +967,8 @@ struct ColisListView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .kargoContentCard(cornerRadius: KargoRayon.secondaire)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-demo-banner")
     }
 
     // MARK: - Ligne & Carte de colis (monochrome architectural, haute lisibilité)
@@ -2039,8 +2042,8 @@ private struct KargoHeroMapPage: View {
             .allowsHitTesting(false)
 
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
-            // 4. Bandeau overlay centré façon Apple TV
-            VStack(spacing: 10) {
+            // 4. Panneau colis ancré en bas du Hero, comme une fiche Apple TV.
+            VStack(alignment: .leading, spacing: 8) {
                 // Scrim local : contraste constant des textes/CTA sans assombrir la Map entière.
                 // Eyebrow statut + lieu + compteur discret
                 HStack(spacing: 6) {
@@ -2050,39 +2053,45 @@ private struct KargoHeroMapPage: View {
                         .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(KargoPalette.surfaceCalme.opacity(0.94), in: Capsule())
+                .background(KargoPalette.surfaceCalme.opacity(0.78), in: Capsule())
                 .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.7))
+                .accessibilityIdentifier("hero-status-pill")
 
                 // Nom et informations sur une surface lisible, indépendante des routes de la carte.
                 Button(action: onOuvrir) {
-                    VStack(spacing: 5) {
-                        Text(colis.nom)
-                            .font(.system(.title2, design: .default, weight: .bold))
-                            .tracking(-0.3)
-                            .foregroundStyle(KargoPalette.encre)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("hero-parcel-name")
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(colis.nom)
+                                .font(.system(.title2, design: .default, weight: .bold))
+                                .tracking(-0.3)
+                                .foregroundStyle(KargoPalette.encre)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("hero-parcel-name")
 
-                        Text(ligneMetadonnees)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(KargoPalette.encre.opacity(0.82))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            Text(ligneMetadonnees)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(KargoPalette.encre.opacity(0.82))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
 
-                        PredictionAccueilBanner(colisSelectionne: colis)
+                            PredictionAccueilBanner(colisSelectionne: colis)
+                        }
+
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(KargoPalette.encre.opacity(0.78))
+                            .frame(width: 36, height: 36)
+                            .background(KargoPalette.surfaceSubtile, in: Circle())
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
-                    .shadow(color: KargoPalette.noir.opacity(0.10), radius: 12, y: 4)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("hero-parcel-title")
-                .padding(.horizontal, 20)
 
                 // Piste de progression hairline monochrome centrée
                 KargoMiniRail(progression: colis.progression, couleur: colis.statut.couleur)
@@ -2155,10 +2164,23 @@ private struct KargoHeroMapPage: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.top, total > 1 ? 24 : 12)
-            .padding(.bottom, total > 1 ? 12 : 6)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .fill(KargoPalette.fond.opacity(colorScheme == .dark ? 0.34 : 0.10))
+                    }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8)
+            }
+            .shadow(color: KargoPalette.noir.opacity(0.14), radius: 16, y: 6)
+            .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)
