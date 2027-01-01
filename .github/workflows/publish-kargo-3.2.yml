@@ -102,7 +102,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Valider le payload et publier sur SideStore
-        working-directory: release-files
+        working-directory: release-files/Kargo-ipa-${{ inputs.run_id }}-${{ inputs.run_attempt }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_SLUG: ${{ github.repository }}
@@ -118,10 +118,10 @@ jobs:
           unzip -tq Kargo.ipa
           export KARGO_VERSION="$(python3 -c 'import json; print(json.load(open("source.json", encoding="utf-8"))["apps"][0]["versions"][0]["version"])')"
           export KARGO_BUILD="$(python3 -c 'import json; print(json.load(open("source.json", encoding="utf-8"))["apps"][0]["versions"][0]["buildVersion"])')"
-          python3 ../scripts/validate-source.py source.json Kargo.ipa
+          python3 ../../scripts/validate-source.py source.json Kargo.ipa
           python3 - <<'PY'
           from pathlib import Path
-          source = Path("../scripts/publish-sidestore-release.py").read_text(encoding="utf-8")
+          source = Path("../../scripts/publish-sidestore-release.py").read_text(encoding="utf-8")
           guard = '''if version_tuple(VERSION) <= version_tuple(old["version"]):
               raise SystemExit(f"Version non supérieure à la version SideStore actuelle ({old['version']}).")
           if int(BUILD) <= int(old["buildVersion"]):
