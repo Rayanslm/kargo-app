@@ -168,8 +168,11 @@ final class KargoUITests: XCTestCase {
         if let dynamicIslandDeveloppee {
             for tentative in 0..<20 {
                 observation = observerDynamicIsland(shot.image)
+                let largeur = observation?.cadreNormalise.width ?? 0
                 let hauteur = observation?.cadreNormalise.height ?? 0
-                let tailleConforme = dynamicIslandDeveloppee ? hauteur >= 0.055 : (hauteur >= 0.02 && hauteur < 0.055)
+                let tailleConforme = dynamicIslandDeveloppee
+                    ? (largeur >= 0.40 && hauteur >= 0.055)
+                    : (largeur >= 0.15 && largeur <= 0.35 && hauteur >= 0.02 && hauteur < 0.055)
                 let texteReconnu = observation?.texte ?? ""
                 if tailleConforme && textesDynamicIslandAttendus.allSatisfy({ texteReconnu.localizedCaseInsensitiveContains($0) }) {
                     break
@@ -535,6 +538,7 @@ final class KargoUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         sleep(6)
+        // La capture 15 de référence est vide; elle doit échouer sans « OK » OCR dans l'île.
         let texteCompact = capture(
             "15-dynamic-island-compact",
             dynamicIslandDeveloppee: false,
@@ -547,30 +551,37 @@ final class KargoUITests: XCTestCase {
         )
         for _ in 0..<3 {
             let ecran = XCUIScreen.main.screenshot().image
+            let cadreIle = cadreDynamicIsland(ecran)
+            let largeurIle = ecran.cgImage.map { (cadreIle?.width ?? 0) / CGFloat($0.width) } ?? 0
             let hauteurIle = ecran.cgImage.map {
-                (cadreDynamicIsland(ecran)?.height ?? 0) / CGFloat($0.height)
+                (cadreIle?.height ?? 0) / CGFloat($0.height)
             } ?? 0
-            if hauteurIle >= 0.055 { break }
+            if largeurIle >= 0.40 && hauteurIle >= 0.055 { break }
             zoneDynamicIsland.press(forDuration: 1.8)
             sleep(2)
         }
         let texteDeveloppe = capture(
             "16-dynamic-island-developpee",
             dynamicIslandDeveloppee: true,
-            textesDynamicIslandAttendus: ["Commande de test", "transit"]
+            textesDynamicIslandAttendus: ["Commande de test", "En transit"]
         )
 
         app.activate()
         let texteCompactReconnu = texteCompact?.texte ?? ""
         let texteDeveloppeReconnu = texteDeveloppe?.texte ?? ""
+        let largeurCompacte = texteCompact?.cadreNormalise.width ?? 0
         let hauteurCompacte = texteCompact?.cadreNormalise.height ?? 0
-        let hauteurDeveloppee = texteDeveloppe?.cadreNormalise.height ?? 0
-        XCTAssertGreaterThanOrEqual(hauteurCompacte, 0.02, "La capsule compacte réelle n'a pas été détectée.")
-        XCTAssertLessThan(hauteurCompacte, 0.055, "La première capture ne montre pas l'état compact de la Dynamic Island.")
-        XCTAssertTrue(texteCompactReconnu.localizedCaseInsensitiveContains("OK"), "Le badge compact attendu « OK » est absent de la vraie zone Dynamic Island. OCR : \(texteCompactReconnu)")
-        XCTAssertGreaterThanOrEqual(hauteurDeveloppee, 0.055, "La seconde capture ne montre pas une Dynamic Island réellement développée.")
-        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("Commande de test"), "Le nom du colis de test est absent de la Dynamic Island développée. OCR : \(texteDeveloppeReconnu)")
-        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("transit"), "Le statut de transit est absent de la Dynamic Island développée. OCR : \(texteDeveloppeReconnu)")
+        let largeurDeveloppee = texteDeveloppee?.cadreNormalise.width ?? 0
+        let hauteurDeveloppee = texteDeveloppee?.cadreNormalise.height ?? 0
+        XCTAssertGreaterThanOrEqual(largeurCompacte, 0.15, "La capsule compacte réelle n'a pas été détectée.")
+        XCTAssertLessThanOrEqual(largeurCompacte, 0.35, "La première capture dépasse la borne de largeur compacte.")
+        XCTAssertGreaterThanOrEqual(hauteurCompacte, 0.02, "La capsule compacte n'a pas une hauteur plausible.")
+        XCTAssertLessThan(hauteurCompacte, 0.055, "La première capture n'est pas la capsule compacte attendue.")
+        XCTAssertTrue(texteCompactReconnu.localizedCaseInsensitiveContains("OK"), "Le libellé « OK » est absent de la capsule compacte. OCR : \(texteCompactReconnu)")
+        XCTAssertGreaterThanOrEqual(largeurDeveloppee, 0.40, "La capsule développée n'est pas assez large.")
+        XCTAssertGreaterThanOrEqual(hauteurDeveloppee, 0.055, "La capsule développée ne montre pas l'extension verticale de sa région basse.")
+        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("Commande de test"), "Le nom du colis de fixture manque dans la région développée. OCR : \(texteDeveloppeReconnu)")
+        XCTAssertTrue(texteDeveloppeReconnu.localizedCaseInsensitiveContains("En transit"), "Le statut de la fixture manque dans la région développée. OCR : \(texteDeveloppeReconnu)")
     }
 
     /// Vérifie que la navigation principale reste accessible après la refonte.
