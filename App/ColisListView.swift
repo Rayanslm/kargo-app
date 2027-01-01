@@ -455,7 +455,7 @@ struct ColisListView: View {
                                 .accessibilityIdentifier("home-parcel-carousel")
                             } else {
                                 ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(alignment: .top, spacing: 12) {
+                                    LazyHStack(alignment: .top, spacing: 18) {
                                         ForEach(Array(liste.enumerated()), id: \.element.id) { index, item in
                                             Button {
                                                 withAnimation(animKargo) {
@@ -479,7 +479,7 @@ struct ColisListView: View {
                                     .padding(.vertical, 4)
                                 }
                                 .accessibilityIdentifier("home-parcel-carousel")
-                                .contentMargins(.leading, 2, for: .scrollContent)
+                                .contentMargins(.leading, 8, for: .scrollContent)
                                 .contentMargins(.trailing, 8, for: .scrollContent)
                             }
 

@@ -266,7 +266,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(railStandard.waitForExistence(timeout: 8), "Le rail standard doit rester accessible.")
         XCTAssertTrue(carteStandard0.waitForExistence(timeout: 8), "La première carte standard doit être accessible.")
         XCTAssertTrue(carteStandard1.waitForExistence(timeout: 8), "La seconde carte standard doit rester dans le rail horizontal.")
-        XCTAssertLessThanOrEqual(abs(carteStandard0.frame.minX - titreListe.frame.minX), 6, "Le rail standard doit rester aligné à l’inset visuel du titre « Tous vos colis ».")
+        XCTAssertLessThanOrEqual(abs(carteStandard0.frame.minX - titreListe.frame.minX), 3, "Le rail standard doit commencer sur l’inset du titre « Tous vos colis ».")
         XCTAssertLessThanOrEqual(abs(carteStandard0.frame.minY - carteStandard1.frame.minY), 3, "Le carrousel standard doit conserver ses cartes sur la même rangée.")
         XCTAssertGreaterThanOrEqual(carteStandard1.frame.minX - carteStandard0.frame.maxX, 10, "Un espace visible doit séparer les cartes standard.")
 
