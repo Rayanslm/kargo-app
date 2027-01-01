@@ -433,8 +433,8 @@ struct ColisListView: View {
                             )
                             .padding(.top, 4)
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 8) {
+                            if dynamicTypeSize.isAccessibilitySize {
+                                LazyVStack(alignment: .leading, spacing: 14) {
                                     ForEach(Array(liste.enumerated()), id: \.element.id) { index, item in
                                         Button {
                                             withAnimation(animKargo) {
@@ -442,28 +442,46 @@ struct ColisListView: View {
                                             }
                                             ouvrirColis(item.id, estSplit: estSplit)
                                         } label: {
-                                            let carte = carteColis(item, estSelectionne: heroSelectedId == item.id)
-                                            if sizeClass == .compact {
-                                                carte.containerRelativeFrame(.horizontal) { longueur, _ in
-                                                    min((longueur - 39) / 2, 190)
-                                                }
-                                            } else {
-                                                carte.frame(width: 210)
-                                            }
+                                            carteColis(item, estSelectionne: heroSelectedId == item.id)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
                                         }
                                         .buttonStyle(CartePressionStyle())
                                         .accessibilityIdentifier("home-parcel-card-\(index)")
                                     }
                                 }
                                 .padding(.vertical, 4)
-                                .padding(.leading, 23)
+                                .padding(.horizontal, 2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("home-parcel-carousel")
+                            } else {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    LazyHStack(alignment: .top, spacing: 12) {
+                                        ForEach(Array(liste.enumerated()), id: \.element.id) { index, item in
+                                            Button {
+                                                withAnimation(animKargo) {
+                                                    heroSelectedId = item.id
+                                                }
+                                                ouvrirColis(item.id, estSplit: estSplit)
+                                            } label: {
+                                                let carte = carteColis(item, estSelectionne: heroSelectedId == item.id)
+                                                if sizeClass == .compact {
+                                                    carte.containerRelativeFrame(.horizontal) { longueur, _ in
+                                                        min((longueur - 39) / 2, 190)
+                                                    }
+                                                } else {
+                                                    carte.frame(width: 210)
+                                                }
+                                            }
+                                            .buttonStyle(CartePressionStyle())
+                                            .accessibilityIdentifier("home-parcel-card-\(index)")
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                                .accessibilityIdentifier("home-parcel-carousel")
+                                .contentMargins(.leading, 2, for: .scrollContent)
+                                .contentMargins(.trailing, 8, for: .scrollContent)
                             }
-                            // Les cartes peuvent dépasser 300 pt à Dynamic Type; réserver un viewport
-                            // de 340 pt sans imposer une hauteur fixe à leur contenu intrinsèque.
-                            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 340 : nil, alignment: .top)
-                            .accessibilityIdentifier("home-parcel-carousel")
-                            .contentMargins(.leading, 8, for: .scrollContent)
-                            .contentMargins(.trailing, 8, for: .scrollContent)
 
                         }
 
@@ -1108,8 +1126,10 @@ struct ColisListView: View {
     }
 
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
-        let hauteurContenu: CGFloat = dynamicTypeSize.isAccessibilitySize ? 212 : 132
-        let hauteurCarte: CGFloat = 118 + hauteurContenu
+        let estGrandePolice = dynamicTypeSize.isAccessibilitySize
+        let hauteurEnTete: CGFloat = estGrandePolice ? 156 : 118
+        let hauteurContenu: CGFloat? = estGrandePolice ? nil : 132
+        let hauteurCarte: CGFloat? = estGrandePolice ? nil : 250
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if let coordonnee = c.coordonneeActuelle {
@@ -1124,6 +1144,7 @@ struct ColisListView: View {
                             .tint(c.statutEffectif.couleur)
                     }
                     .mapStyle(.imagery(elevation: .flat))
+                    .saturation(colorScheme == .dark ? 0.88 : 1)
                 } else {
                     LinearGradient(
                         colors: [KargoPalette.surfaceCalme, KargoPalette.fond],
@@ -1132,7 +1153,7 @@ struct ColisListView: View {
                     )
                     Image(systemName: c.symboleVehiculeCarte)
                         .font(.system(size: 34, weight: .medium))
-                        .foregroundStyle(KargoPalette.encre.opacity(0.82))
+                        .foregroundStyle(colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre.opacity(0.82))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
@@ -1157,12 +1178,12 @@ struct ColisListView: View {
                     .background((colorScheme == .dark ? KargoPalette.noir : KargoHomeSurface.claireNeutre).opacity(0.52), in: Capsule())
                     Spacer(minLength: 4)
                     StatutBadge(statut: c.statutEffectif, compact: true)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .scaleEffect(0.88, anchor: .topTrailing)
+                        .fixedSize(horizontal: !estGrandePolice, vertical: estGrandePolice)
+                        .scaleEffect(estGrandePolice ? 1 : 0.88, anchor: .topTrailing)
                 }
                 .padding(9)
             }
-            .frame(height: 118)
+            .frame(height: hauteurEnTete)
             .clipped()
             .overlay(alignment: .bottom) {
                 Rectangle()
@@ -1175,7 +1196,8 @@ struct ColisListView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(estGrandePolice ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: estGrandePolice)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 HStack(spacing: 4) {
@@ -1185,27 +1207,48 @@ struct ColisListView: View {
                     Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                        .lineLimit(estGrandePolice ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
 
-                HStack(spacing: 4) {
-                    Text(c.transporteur.nom)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 3)
-                    if c.estDisponibleRetrait {
-                        Text("À retirer")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(c.statutEffectif.couleur)
+                if estGrandePolice {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Transporteur · \(c.transporteur.nom)")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if c.estDisponibleRetrait {
+                            Text("Statut · À retirer")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(c.statutEffectif.couleur)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if let eta = c.compteAReboursETA {
+                            Text("Livraison · \(eta)")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(c.statutEffectif == .exception ? KargoPalette.carmin : (colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 4) {
+                        Text(c.transporteur.nom)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
-                    } else if let eta = c.compteAReboursETA {
-                        Text(eta)
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(c.statutEffectif == .exception ? KargoPalette.carmin : KargoPalette.encre)
-                            .lineLimit(1)
+                        Spacer(minLength: 3)
+                        if c.estDisponibleRetrait {
+                            Text("À retirer")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(c.statutEffectif.couleur)
+                                .lineLimit(1)
+                        } else if let eta = c.compteAReboursETA {
+                            Text(eta)
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(c.statutEffectif == .exception ? KargoPalette.carmin : (colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre))
+                                .lineLimit(1)
+                        }
                     }
                 }
 
@@ -1217,14 +1260,15 @@ struct ColisListView: View {
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                } else {
+                } else if !estGrandePolice {
                     Color.clear
-                        .frame(height: dynamicTypeSize.isAccessibilitySize ? 18 : 14)
+                        .frame(height: 14)
                         .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: hauteurContenu, alignment: .topLeading)
         }
         .background(colorScheme == .dark ? KargoPalette.surfaceCalme : KargoHomeSurface.claireNeutre)
@@ -1234,6 +1278,7 @@ struct ColisListView: View {
                 .stroke(estSelectionne ? KargoPalette.cyan.opacity(0.82) : KargoPalette.bordureSubtile, lineWidth: estSelectionne ? 1.5 : 0.7)
         )
         .shadow(color: .black.opacity(estSelectionne ? 0.22 : 0.12), radius: estSelectionne ? 14 : 8, y: 4)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: hauteurCarte, alignment: .topLeading)
     }
 
@@ -1783,6 +1828,7 @@ private struct KargoHeroMapPage: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var debutCycle: Date = Date()
     @State private var geometrieCachee: GeometrieParcoursHero?
@@ -1902,7 +1948,7 @@ private struct KargoHeroMapPage: View {
         return statut
     }
 
-    private var ligneMetadonnees: String {
+    private var elementsMetadonnees: [String] {
         var parts: [String] = [colis.transporteur.nom]
         if !colis.marchand.isEmpty && colis.marchand.lowercased() != colis.transporteur.nom.lowercased() {
             parts.append(colis.marchand)
@@ -1912,11 +1958,23 @@ private struct KargoHeroMapPage: View {
         } else if let eta = colis.compteAReboursETA {
             parts.append(eta)
         }
-        return parts.joined(separator: " · ")
+        return parts
+    }
+
+    private var ligneMetadonnees: String {
+        elementsMetadonnees.joined(separator: " · ")
     }
 
     private var couleurTrajetHero: Color {
         KargoPalette.graphite
+    }
+
+    private var couleurSecondaireHero: Color {
+        colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre.opacity(0.82)
+    }
+
+    private var couleurStatutHero: Color {
+        colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre.opacity(0.94)
     }
 
     @ViewBuilder
@@ -1976,6 +2034,7 @@ private struct KargoHeroMapPage: View {
 
                 }
                 .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .saturation(colorScheme == .dark ? 0.88 : 1)
                 // La carte du Hero doit rester strictement dans son viewport.
                 // Ignorer la safe area la faisait déborder sous la Dynamic Island au repos.
                 .allowsHitTesting(false)
@@ -2180,9 +2239,12 @@ private struct KargoHeroMapPage: View {
                 // Résumé du Hero : statut, nom et une seule ligne de contexte.
                 HStack(spacing: 6) {
                     Image(systemName: colis.statut.symbole)
-                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(couleurStatutHero)
                     Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.55)
-                        .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1).minimumScaleFactor(0.72)
+                        .foregroundStyle(couleurStatutHero)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.72)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(KargoPalette.surfaceCalme.opacity(0.78), in: Capsule())
@@ -2191,41 +2253,84 @@ private struct KargoHeroMapPage: View {
                 .accessibilityLabel("Statut et situation : \(ligneEyebrow)")
                 .accessibilityIdentifier("hero-status-pill")
 
-                // Le résumé entier ouvre la fiche détaillée, où restent les autres informations et actions.
-                Button(action: onOuvrir) {
-                    HStack(alignment: .center, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(colis.nom)
-                                .font(.system(.title3, design: .default, weight: .bold))
-                                .tracking(-0.3)
-                                .foregroundStyle(KargoPalette.encre)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityIdentifier("hero-parcel-name")
+                if dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .top, spacing: 8) {
+                        Button(action: onOuvrir) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(colis.nom)
+                                    .font(.system(.title3, design: .default, weight: .bold))
+                                    .tracking(-0.3)
+                                    .foregroundStyle(KargoPalette.encre)
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityIdentifier("hero-parcel-name")
 
-                            Text(ligneMetadonnees)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(KargoPalette.encre.opacity(0.82))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(Array(elementsMetadonnees.enumerated()), id: \.offset) { metadata in
+                                        Text(metadata.element)
+                                            .font(.footnote.weight(.medium))
+                                            .foregroundStyle(couleurSecondaireHero)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
+                        .accessibilityHint("Ouvre la fiche détaillée du colis.")
+                        .accessibilityIdentifier("hero-parcel-title")
 
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(KargoPalette.encre.opacity(0.78))
-                            .frame(width: 32, height: 32)
-                            .background(KargoPalette.surfaceSubtile, in: Circle())
-                            .accessibilityHidden(true)
+                        Button(action: onOuvrir) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(couleurSecondaireHero)
+                                .frame(width: 44, height: 44)
+                                .background(KargoPalette.surfaceSubtile, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Ouvrir les détails de \(colis.nom)")
+                        .accessibilityHint("Affiche la fiche détaillée du colis.")
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Button(action: onOuvrir) {
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(colis.nom)
+                                    .font(.system(.title3, design: .default, weight: .bold))
+                                    .tracking(-0.3)
+                                    .foregroundStyle(KargoPalette.encre)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityIdentifier("hero-parcel-name")
+
+                                Text(ligneMetadonnees)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(couleurSecondaireHero)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.72)
+                            }
+
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(couleurSecondaireHero)
+                                .frame(width: 32, height: 32)
+                                .background(KargoPalette.surfaceSubtile, in: Circle())
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
+                    .accessibilityHint("Ouvre la fiche détaillée du colis.")
+                    .accessibilityIdentifier("hero-parcel-title")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
-                .accessibilityHint("Ouvre la fiche détaillée du colis.")
-                .accessibilityIdentifier("hero-parcel-title")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -2280,6 +2385,7 @@ private struct KargoHeroMapSnapshotView: View {
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
+                        .saturation(colorScheme == .dark ? 0.88 : 1)
                 }
             }
             .task(id: "\(colis.id.uuidString)-\(colorScheme == .dark ? "dark" : "light")-\(Int(geo.size.width))-\(positionLivreur?.latitude ?? 0)-\(positionLivreur?.longitude ?? 0)") {

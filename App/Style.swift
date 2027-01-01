@@ -28,7 +28,7 @@ enum KargoPalette {
 
     static let graphite = Color(uiColor: UIColor { t in
         t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.84, green: 0.85, blue: 0.88, alpha: 1)
+            ? UIColor(red: 0.78, green: 0.80, blue: 0.83, alpha: 1)
             : UIColor(red: 0.20, green: 0.21, blue: 0.25, alpha: 1)
     })
 
@@ -586,10 +586,19 @@ struct StatutBadge: View {
     let statut: StatutColis
     var compact: Bool = false
     var surCarte: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        let couleurTexte = surCarte ? KargoPalette.encre : Color.white.opacity(0.94)
-        let couleurFond = surCarte ? KargoPalette.surfaceSubtile : Color.white.opacity(0.10)
-        let couleurBordure = surCarte ? KargoPalette.bordureSubtile : Color.white.opacity(0.12)
+        let couleurTexte = surCarte
+            ? (colorScheme == .dark ? KargoPalette.graphite : KargoPalette.encre)
+            : (colorScheme == .dark ? KargoPalette.graphite : Color.white.opacity(0.94))
+        let couleurFond = surCarte
+            ? (colorScheme == .dark ? Color.white.opacity(0.055) : KargoPalette.surfaceSubtile)
+            : Color.white.opacity(colorScheme == .dark ? 0.055 : 0.10)
+        let couleurBordure = surCarte
+            ? (colorScheme == .dark ? Color.white.opacity(0.07) : KargoPalette.bordureSubtile)
+            : Color.white.opacity(colorScheme == .dark ? 0.07 : 0.12)
         HStack(alignment: .center, spacing: compact ? 5 : 6) {
             Image(systemName: statut.symbole)
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
@@ -597,11 +606,12 @@ struct StatutBadge: View {
                 .accessibilityHidden(true)
             Text(statut.libelle.uppercased())
                 .font((compact ? Font.caption2 : Font.caption).weight(.semibold))
-                .tracking(0.8)
-                .lineLimit(1)
+                .tracking(dynamicTypeSize.isAccessibilitySize ? 0.45 : 0.8)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
         }
         .foregroundStyle(couleurTexte)
-        .padding(.horizontal, compact ? 9 : 11)
+        .padding(.horizontal, compact ? (dynamicTypeSize.isAccessibilitySize ? 7 : 9) : 11)
         .padding(.vertical, compact ? 5 : 6)
         .background(couleurFond, in: Capsule())
         .overlay(Capsule().strokeBorder(couleurBordure, lineWidth: 0.7))

@@ -258,6 +258,18 @@ final class KargoUITests: XCTestCase {
         usleep(500_000)
         capture("03-accueil-liste-clair")
 
+        let titreListe = app.staticTexts["home-parcel-section-title"]
+        let railStandard = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
+        let carteStandard0 = app.buttons["home-parcel-card-0"]
+        let carteStandard1 = app.buttons["home-parcel-card-1"]
+        XCTAssertTrue(titreListe.waitForExistence(timeout: 8), "Le titre de section doit rester visible en taille standard.")
+        XCTAssertTrue(railStandard.waitForExistence(timeout: 8), "Le rail standard doit rester accessible.")
+        XCTAssertTrue(carteStandard0.waitForExistence(timeout: 8), "La première carte standard doit être accessible.")
+        XCTAssertTrue(carteStandard1.waitForExistence(timeout: 8), "La seconde carte standard doit rester dans le rail horizontal.")
+        XCTAssertLessThanOrEqual(abs(carteStandard0.frame.minX - titreListe.frame.minX), 3, "Le rail standard doit commencer sur l’inset du titre « Tous vos colis ».")
+        XCTAssertLessThanOrEqual(abs(carteStandard0.frame.minY - carteStandard1.frame.minY), 3, "Le carrousel standard doit conserver ses cartes sur la même rangée.")
+        XCTAssertGreaterThanOrEqual(carteStandard1.frame.minX - carteStandard0.frame.maxX, 10, "Un espace visible doit séparer les cartes standard.")
+
         // Remonter en haut et ouvrir la fiche via le résumé Hero identifié de façon stable.
         app.swipeDown()
         app.swipeDown()
@@ -445,13 +457,22 @@ final class KargoUITests: XCTestCase {
         let heroViewport = app.descendants(matching: .any).matching(identifier: "hero-carousel").firstMatch
         let carteHeroInitiale = heroViewport.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
         let panneauColis = carteHeroInitiale.buttons["hero-parcel-title"]
+        let heroStatut = carteHeroInitiale.descendants(matching: .any).matching(identifier: "hero-status-pill").firstMatch
         let panneauCompact = carteHeroInitiale.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
         let titreListe = app.staticTexts["home-parcel-section-title"]
         let banniereDemo = app.descendants(matching: .any).matching(identifier: "home-demo-banner").firstMatch
         XCTAssertTrue(heroViewport.waitForExistence(timeout: 10), "Le viewport du Hero doit apparaître.")
         XCTAssertTrue(panneauColis.waitForExistence(timeout: 10), "Le panneau du colis doit être visible dans le Hero.")
+        XCTAssertTrue(heroStatut.waitForExistence(timeout: 10), "Le bandeau de statut doit rester visible en M+.")
         XCTAssertTrue(panneauCompact.waitForExistence(timeout: 10), "Le panneau complet doit être exposé à l’accessibilité.")
-        XCTAssertTrue(panneauColis.label.contains(","), "Le nom et les métadonnées doivent rester accessibles dans l’étiquette du bouton.")
+        XCTAssertTrue(panneauColis.label.localizedCaseInsensitiveContains("Commande de test — Colissimo"), "Le nom Hero complet doit rester accessible.")
+        XCTAssertFalse(panneauColis.label.contains("…") || panneauColis.label.contains("..."), "Le nom Hero ne doit pas être tronqué.")
+        XCTAssertTrue(panneauColis.label.localizedCaseInsensitiveContains("Colissimo"), "Le transporteur doit rester accessible dans le résumé Hero.")
+        XCTAssertTrue(panneauColis.label.localizedCaseInsensitiveContains("Boutique Kargo"), "Le marchand doit rester accessible dans les métadonnées Hero.")
+        XCTAssertGreaterThanOrEqual(panneauColis.label.components(separatedBy: " · ").count, 3, "Les trois éléments de métadonnées du Hero doivent rester accessibles.")
+        XCTAssertFalse(panneauColis.label.contains("…") || panneauColis.label.contains("..."), "Le résumé Hero ne doit pas tronquer les métadonnées.")
+        XCTAssertTrue(heroStatut.label.localizedCaseInsensitiveContains("Centre de tri"), "Le bandeau doit conserver le lieu complet.")
+        XCTAssertFalse(heroStatut.label.contains("…") || heroStatut.label.contains("..."), "Le bandeau de statut ne doit pas être tronqué.")
         XCTAssertTrue(panneauColis.isHittable, "Le résumé compact doit rester utilisable avec la grande taille de texte.")
         XCTAssertTrue(titreListe.waitForExistence(timeout: 10), "Le titre de la liste unifiée doit être présent sous le Hero.")
         XCTAssertTrue(banniereDemo.waitForExistence(timeout: 10), "Le cadre complet de la bannière fixture doit être pris en compte.")
@@ -464,48 +485,39 @@ final class KargoUITests: XCTestCase {
         let margeApresBanniere = titreListe.frame.minY - banniereDemo.frame.maxY
         XCTAssertGreaterThanOrEqual(margeApresBanniere, 2, "Le titre doit suivre le cadre complet de la bannière avec une petite marge positive.")
         XCTAssertLessThanOrEqual(margeApresBanniere, 32, "Le titre ne doit pas se détacher visuellement de la bannière.")
-        verifierTitreHeroSansChevauchement(maxHauteurPanneau: 220)
+        verifierTitreHeroSansChevauchement(maxHauteurPanneau: 280)
         XCTAssertGreaterThan(panneauColis.frame.height, 0, "Le bouton nom/métadonnées doit avoir un cadre valide.")
-        XCTAssertLessThanOrEqual(panneauCompact.frame.height, 220, "Le panneau doit rester compact même en grande taille de texte.")
+        XCTAssertLessThanOrEqual(panneauCompact.frame.height, 280, "Le panneau doit rester compact même en grande taille de texte.")
         XCTAssertLessThanOrEqual(panneauCompact.frame.maxY, heroViewport.frame.maxY + 1, "Le panneau du colis ne doit pas sortir du viewport Hero.")
 
         let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
         let premiereCarte = app.buttons["home-parcel-card-0"]
-        for _ in 0..<5 where !carrousel.isHittable || !premiereCarte.isHittable {
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "La pile de cartes doit rester accessible sous le Hero.")
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 8), "La tab bar doit rester visible pendant le défilement.")
+        for _ in 0..<8 where !premiereCarte.isHittable || premiereCarte.frame.maxY > tabBar.frame.minY - 8 {
             app.swipeUp()
         }
-        XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "Le carrousel doit rester accessible sous le Hero.")
         XCTAssertTrue(premiereCarte.waitForExistence(timeout: 8), "La première carte doit être accessible.")
         XCTAssertGreaterThan(premiereCarte.frame.height, 160, "La carte ne doit pas être réduite à une bande coupée.")
-        XCTAssertGreaterThanOrEqual(premiereCarte.frame.minY, carrousel.frame.minY - 1)
-        XCTAssertLessThanOrEqual(premiereCarte.frame.maxY, carrousel.frame.maxY + 1, "La carte doit rester entièrement dans le viewport vertical.")
-        // Joindre l'état exact sous grande police avant les assertions de bord horizontal.
-        capture("17-carrousel-grande-police")
-        for index in [0, 1] {
-            let carteVisible = app.buttons["home-parcel-card-\(index)"]
-            if carteVisible.exists {
-                XCTAssertGreaterThanOrEqual(carteVisible.frame.minX, carrousel.frame.minX - 1, "Une carte ne doit pas dépasser le bord gauche du viewport horizontal. Carte: \(carteVisible.frame), viewport: \(carrousel.frame).")
-                XCTAssertLessThanOrEqual(carteVisible.frame.maxX, carrousel.frame.maxX + 1, "Une carte ne doit pas dépasser le bord droit du viewport horizontal. Carte: \(carteVisible.frame), viewport: \(carrousel.frame).")
-            }
-        }
+        XCTAssertGreaterThanOrEqual(premiereCarte.frame.width, carrousel.frame.width * 0.90, "Chaque carte M+ doit remplir presque toute la largeur disponible.")
+        XCTAssertLessThanOrEqual(abs(premiereCarte.frame.minX - titreListe.frame.minX), 3, "Le rail M+ doit partager l’inset gauche du titre.")
+        XCTAssertLessThanOrEqual(premiereCarte.frame.maxY, tabBar.frame.minY - 8, "La première carte doit rester entièrement au-dessus de la tab bar.")
 
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 8), "La tab bar doit rester visible pendant le défilement.")
-        for _ in 0..<3 {
-            let debutHorizontal = carrousel.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.50))
-            let finHorizontal = carrousel.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.50))
-            debutHorizontal.press(forDuration: 0.05, thenDragTo: finHorizontal)
-        }
+        let deuxiemeCarte = app.buttons["home-parcel-card-1"]
+        XCTAssertTrue(deuxiemeCarte.waitForExistence(timeout: 8), "La deuxième carte M+ doit être présente sous la première.")
+        XCTAssertGreaterThanOrEqual(deuxiemeCarte.frame.width, carrousel.frame.width * 0.90, "La deuxième carte M+ doit aussi être pleine largeur.")
+        XCTAssertGreaterThanOrEqual(deuxiemeCarte.frame.minY - premiereCarte.frame.maxY, 10, "Un espace vertical net doit séparer les cartes M+.")
+
+        capture("17-carrousel-grande-police")
         let derniereCarte = app.buttons["home-parcel-card-2"]
-        XCTAssertTrue(derniereCarte.waitForExistence(timeout: 8), "La dernière carte fixture doit rester accessible dans le carrousel.")
-        for _ in 0..<5 where derniereCarte.frame.maxY > tabBar.frame.minY - 8 {
-            let debutVertical = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.86))
-            let finVertical = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.38))
-            debutVertical.press(forDuration: 0.05, thenDragTo: finVertical)
+        for _ in 0..<8 where !derniereCarte.isHittable || derniereCarte.frame.maxY > tabBar.frame.minY - 8 {
+            app.swipeUp()
         }
-        XCTAssertTrue(derniereCarte.isHittable, "La dernière carte doit pouvoir être entièrement ramenée dans le viewport après défilement horizontal.")
-        XCTAssertGreaterThanOrEqual(derniereCarte.frame.minY, carrousel.frame.minY - 1, "La dernière carte ne doit pas être coupée en haut du carrousel.")
-        XCTAssertLessThanOrEqual(derniereCarte.frame.maxY, carrousel.frame.maxY + 1, "La dernière carte doit être entièrement dans le viewport du carrousel.")
+        XCTAssertTrue(derniereCarte.waitForExistence(timeout: 8), "La dernière carte fixture doit rester accessible dans la pile verticale.")
+        XCTAssertTrue(derniereCarte.isHittable, "La dernière carte doit pouvoir être entièrement ramenée dans le viewport après défilement vertical.")
+        XCTAssertGreaterThanOrEqual(derniereCarte.frame.width, carrousel.frame.width * 0.90, "La dernière carte M+ doit aussi être pleine largeur.")
+        XCTAssertLessThanOrEqual(abs(derniereCarte.frame.minX - titreListe.frame.minX), 3, "La dernière carte doit partager l’inset gauche du titre.")
         XCTAssertLessThanOrEqual(derniereCarte.frame.maxY, tabBar.frame.minY - 8, "La dernière carte doit finir au moins 8 pt au-dessus de la tab bar.")
         XCTAssertFalse(derniereCarte.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Le contenu utile de la dernière carte doit rester accessible par VoiceOver.")
         capture("21-accessibilityM-derniere-carte")
@@ -515,6 +527,33 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(autresInformations.waitForExistence(timeout: 8), "La fiche du dernier colis doit rester accessible depuis sa carte.")
         autresInformations.tap()
         XCTAssertTrue(app.staticTexts["NUMÉRO DE SUIVI"].waitForExistence(timeout: 8), "Les détails et actions complètes doivent rester accessibles dans la fiche développée.")
+    }
+
+    /// Vérifie et capture la pile M+ en apparence sombre.
+    func testCartesEtHeroEnGrandePoliceSombre() throws {
+        lancer(argumentsSupplementaires: [
+            "--force-appearance", "dark",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"
+        ])
+
+        let heroViewport = app.descendants(matching: .any).matching(identifier: "hero-carousel").firstMatch
+        XCTAssertTrue(heroViewport.waitForExistence(timeout: 10), "Le Hero doit apparaître en sombre et grande police.")
+        capture("22-accessibilityM-hero-sombre")
+
+        let titreListe = app.staticTexts["home-parcel-section-title"]
+        let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
+        let premiereCarte = app.buttons["home-parcel-card-0"]
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "La pile M+ doit apparaître en sombre.")
+        XCTAssertTrue(titreListe.waitForExistence(timeout: 8), "Le titre de liste doit apparaître en sombre.")
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 8), "La tab bar doit rester visible en sombre.")
+        for _ in 0..<8 where !premiereCarte.isHittable || premiereCarte.frame.maxY > tabBar.frame.minY - 8 {
+            app.swipeUp()
+        }
+        XCTAssertTrue(premiereCarte.isHittable, "La première carte M+ doit être accessible en sombre.")
+        XCTAssertGreaterThanOrEqual(premiereCarte.frame.width, carrousel.frame.width * 0.90, "La carte sombre M+ doit être pleine largeur.")
+        XCTAssertLessThanOrEqual(abs(premiereCarte.frame.minX - titreListe.frame.minX), 3, "La pile sombre M+ doit s’aligner au titre.")
+        capture("23-accessibilityM-cartes-sombre")
     }
 
     /// Capture la vraie Dynamic Island du SpringBoard avec une Live Activity ActivityKit active.
