@@ -103,6 +103,7 @@ jobs:
           CM_BRANCH: ${{ steps.source.outputs.head_branch }}
           CM_BUILD_ID: ${{ inputs.run_id }}-${{ steps.source.outputs.run_attempt }}
           ALLOW_SAME_BUILD_REPLACE: ${{ inputs.replace_same_build }}
+          SKIP_TAG_UPDATE: "true"
         run: |
           set -euo pipefail
           test -s Kargo.ipa

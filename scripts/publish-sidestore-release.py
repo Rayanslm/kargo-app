@@ -14,6 +14,7 @@ COMMIT = os.environ.get("CM_COMMIT", "")
 BRANCH = os.environ.get("CM_BRANCH", "")
 BUILD_ID = os.environ.get("CM_BUILD_ID", os.environ.get("BUILD_NUMBER", "codemagic"))
 ALLOW_SAME_BUILD_REPLACE = os.environ.get("ALLOW_SAME_BUILD_REPLACE", "false").strip().lower() == "true"
+SKIP_TAG_UPDATE = os.environ.get("SKIP_TAG_UPDATE", "false").strip().lower() == "true"
 if not TOKEN:
     raise SystemExit("GITHUB_TOKEN absent : vérifier le groupe Codemagic kargo_release.")
 ALLOWED_BRANCHES = {"feat/kargo-3.2", "feat/kargo-3.1-redesign"}
@@ -362,8 +363,11 @@ try:
         "make_latest": "true",
     })
     # Move the tag to the exact source commit used for this IPA.
-    tag_update_attempted = True
-    api(f"{base}/git/refs/tags/{TAG}", "PATCH", {"sha": COMMIT, "force": True})
+    if SKIP_TAG_UPDATE:
+        print(f"Mise à jour du tag {TAG} déléguée au jeton autorisé après publication des assets.")
+    else:
+        tag_update_attempted = True
+        api(f"{base}/git/refs/tags/{TAG}", "PATCH", {"sha": COMMIT, "force": True})
 except Exception as publish_error:
     rollback_errors = []
 
