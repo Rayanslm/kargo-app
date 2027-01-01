@@ -251,6 +251,18 @@ struct CarteColisView: View {
         )
     }
 
+    private func vueFlecheDirection(angle: Double) -> some View {
+        Image(systemName: "arrow.up")
+            .font(.system(size: 10, weight: .black))
+            .foregroundStyle(KargoPalette.encreInverse)
+            .rotationEffect(.radians(angle))
+            .padding(5)
+            .background(KargoPalette.bleuApple, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.92), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+            .accessibilityLabel("Sens du trajet connu")
+    }
+
     private var geolocalises: [Colis] {
         store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
@@ -383,15 +395,7 @@ struct CarteColisView: View {
                     let routeDirectionnelle = segments.restant.count >= 2 ? segments.restant : segments.parcouru
                     if isSelected, let direction = flecheDirection(routeDirectionnelle) {
                         Annotation("Sens du trajet", coordinate: direction.coord, anchor: .center) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 10, weight: .black))
-                                .foregroundStyle(KargoPalette.encreInverse)
-                                .rotationEffect(.radians(direction.angle))
-                                .padding(5)
-                                .background(KargoPalette.bleuApple, in: Circle())
-                                .overlay(Circle().strokeBorder(.white.opacity(0.92), lineWidth: 1.5))
-                                .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
-                                .accessibilityLabel("Sens du trajet connu")
+                            vueFlecheDirection(angle: direction.angle)
                         }
                     }
 
