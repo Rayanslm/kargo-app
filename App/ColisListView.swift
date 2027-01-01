@@ -11,7 +11,7 @@ private enum KargoHeroRaccordBas {
     static let hauteur: CGFloat = recouvrement + debord
 }
 enum KargoHomeHeroMetrics {
-    static let standardHeight: CGFloat = 560
+    static let standardHeight: CGFloat = 620
     static let compactHeight: CGFloat = 344
     static let accessibilityHeight: CGFloat = 640
 
@@ -434,7 +434,7 @@ struct ColisListView: View {
                             .padding(.top, 4)
 
                             ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 12) {
+                                LazyHStack(alignment: .top, spacing: 8) {
                                     ForEach(Array(liste.enumerated()), id: \.element.id) { index, item in
                                         Button {
                                             withAnimation(animKargo) {
@@ -444,7 +444,7 @@ struct ColisListView: View {
                                         } label: {
                                             let carte = carteColis(item, estSelectionne: heroSelectedId == item.id)
                                             if sizeClass == .compact {
-                                                carte.containerRelativeFrame(.horizontal, count: 2, spacing: 16)
+                                                carte.containerRelativeFrame(.horizontal, count: 2, spacing: 8)
                                             } else {
                                                 carte.frame(width: 210)
                                             }
@@ -453,15 +453,14 @@ struct ColisListView: View {
                                         .accessibilityIdentifier("home-parcel-card-\(index)")
                                     }
                                 }
-                                .padding(.horizontal, 2)
                                 .padding(.vertical, 4)
                             }
                             // Les cartes peuvent dépasser 300 pt à Dynamic Type; réserver un viewport
                             // de 340 pt sans imposer une hauteur fixe à leur contenu intrinsèque.
                             .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 340 : nil, alignment: .top)
                             .accessibilityIdentifier("home-parcel-carousel")
-                            .contentMargins(.leading, 32, for: .scrollContent)
-                            .contentMargins(.trailing, 20, for: .scrollContent)
+                            .contentMargins(.leading, 8, for: .scrollContent)
+                            .contentMargins(.trailing, 8, for: .scrollContent)
 
                         }
 
@@ -659,7 +658,7 @@ struct ColisListView: View {
         // Le parent s'étend sous la safe area ; on la réintroduit uniquement
         // pour conserver le titre et les actions sous la Dynamic Island.
         .safeAreaPadding(.top)
-        .padding(.top, sizeClass == .compact ? 72 : 12)
+        .padding(.top, sizeClass == .compact ? 44 : 12)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
         .opacity(KargoScrollChrome.opacity(progression))
         .offset(y: KargoScrollChrome.offset(progression))
@@ -1106,6 +1105,8 @@ struct ColisListView: View {
     }
 
     private func carteColis(_ c: Colis, estSelectionne: Bool) -> some View {
+        let hauteurContenu: CGFloat = dynamicTypeSize.isAccessibilitySize ? 212 : 132
+        let hauteurCarte: CGFloat = 118 + hauteurContenu
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if let coordonnee = c.coordonneeActuelle {
@@ -1171,7 +1172,7 @@ struct ColisListView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 HStack(spacing: 4) {
@@ -1212,10 +1213,16 @@ struct ColisListView: View {
                     }
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                } else {
+                    Color.clear
+                        .frame(height: dynamicTypeSize.isAccessibilitySize ? 18 : 14)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
+            .frame(height: hauteurContenu, alignment: .topLeading)
         }
         .background(colorScheme == .dark ? KargoPalette.surfaceCalme : KargoHomeSurface.claireNeutre)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -1224,7 +1231,7 @@ struct ColisListView: View {
                 .stroke(estSelectionne ? KargoPalette.cyan.opacity(0.82) : KargoPalette.bordureSubtile, lineWidth: estSelectionne ? 1.5 : 0.7)
         )
         .shadow(color: .black.opacity(estSelectionne ? 0.22 : 0.12), radius: estSelectionne ? 14 : 8, y: 4)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: hauteurCarte, alignment: .topLeading)
     }
 
     // MARK: - Gmail & Pastille état moteur / serveur
@@ -1489,11 +1496,36 @@ enum KargoHeroRouteGeometry {
         sceneActive: Bool,
         reduceMotion: Bool,
         estUITest: Bool,
-        aPositionReelle: Bool,
         nombrePoints: Int
     ) -> Bool {
         estSelectionnee && sceneActive && !reduceMotion && !estUITest
-            && (aPositionReelle || nombrePoints >= 1)
+            && nombrePoints >= 2
+    }
+
+    /// Masque le repère livreur si sa position recouvre déjà le colis ou le relais.
+    static func positionLivreurDistincte(
+        gps: CLLocationCoordinate2D?,
+        procheDe reperes: [CLLocationCoordinate2D?],
+        rayonMinMetres: CLLocationDistance = 60
+    ) -> CLLocationCoordinate2D? {
+        guard let gps, estCoordonneeValide(gps), rayonMinMetres.isFinite, rayonMinMetres >= 0 else { return nil }
+        let recouvreUnRepere = reperes.compactMap { $0 }
+            .filter { estCoordonneeValide($0) }
+            .contains { distance(gps, $0) <= rayonMinMetres }
+        return recouvreUnRepere ? nil : gps
+    }
+
+    /// Garde le pin GPS distinct pendant l'animation, sauf quand le marqueur mobile le recouvre.
+    static func positionLivreurVisibleSansDoublon(
+        gps: CLLocationCoordinate2D?,
+        positionAnimee: CLLocationCoordinate2D?,
+        opaciteAnimation: Double,
+        rayonMinMetres: CLLocationDistance = 60
+    ) -> CLLocationCoordinate2D? {
+        guard let gps, estCoordonneeValide(gps), rayonMinMetres.isFinite, rayonMinMetres >= 0 else { return nil }
+        guard opaciteAnimation.isFinite, opaciteAnimation > 0,
+              let positionAnimee, estCoordonneeValide(positionAnimee) else { return gps }
+        return distance(gps, positionAnimee) <= rayonMinMetres ? nil : gps
     }
 
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
@@ -1502,44 +1534,83 @@ enum KargoHeroRouteGeometry {
         return t * t * (3.0 - 2.0 * t)
     }
 
-    /// Segment local réellement visible dans le cadrage du Hero.
-    /// Évite d'animer le marqueur depuis un ancien hub à l'autre bout du monde
-    /// alors que la caméra reste centrée sur la dernière position connue.
+    /// Garde un segment continu de scans connus; le relais reste une annotation distincte.
+    /// Le GPS récent peut ancrer un suffixe de scans, jamais fabriquer un segment direct vers le relais.
     static func pointsParcours(pour colis: Colis) -> [CLLocationCoordinate2D] {
-        var points = colis.itineraire
+        let points = colis.etapes
+            .sorted { $0.date < $1.date }
+            .compactMap(\.coordonnee)
+            .filter { estCoordonneeValide($0) }
+
         let gpsRecent: CLLocationCoordinate2D? = {
-            guard let coord = colis.suiviLivreur?.coordonnee,
+            guard colis.afficheSuiviLivreur,
+                  let coord = colis.suiviLivreur?.coordonnee,
                   let date = colis.suiviLivreur?.dernierePositionDate else { return nil }
             let age = Date().timeIntervalSince(date)
-            return age >= 0 && age <= 20 * 60 ? coord : nil
+            return age >= 0 && age <= 20 * 60 && estCoordonneeValide(coord) ? coord : nil
         }()
-        let positionCourante = gpsRecent ?? colis.coordonneeActuelle
+        let positionCourante: CLLocationCoordinate2D? = {
+            guard let position = gpsRecent ?? colis.coordonneeActuelle,
+                  estCoordonneeValide(position) else { return nil }
+            if gpsRecent == nil,
+               let relais = colis.coordonneePointRelais,
+               estCoordonneeValide(relais),
+               distance(position, relais) <= 120 {
+                return nil
+            }
+            return position
+        }()
+        guard !points.isEmpty || positionCourante != nil else {
+            return []
+        }
+        guard let reference = positionCourante ?? points.last else { return [] }
 
-        if let positionCourante {
-            let centre = CLLocation(latitude: positionCourante.latitude, longitude: positionCourante.longitude)
-            let indicesLocaux = points.indices.filter { index in
-                let point = points[index]
-                return centre.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude)) <= 350_000
+        let rayonLocal: CLLocationDistance = 90_000
+        var segment: [CLLocationCoordinate2D]
+        if points.isEmpty {
+            segment = [reference]
+        } else if let plusProche = points.indices.min(by: {
+            distance(points[$0], reference) < distance(points[$1], reference)
+        }), distance(points[plusProche], reference) <= rayonLocal {
+            var debut = plusProche
+            while debut > 0,
+                  distance(points[debut - 1], reference) <= rayonLocal,
+                  distance(points[debut - 1], points[debut]) <= rayonLocal {
+                debut -= 1
             }
-            if let premierIndexLocal = indicesLocaux.first {
-                points = Array(points[premierIndexLocal...])
-            } else {
-                points = []
+            var fin = plusProche
+            while fin + 1 < points.count,
+                  distance(points[fin + 1], reference) <= rayonLocal,
+                  distance(points[fin], points[fin + 1]) <= rayonLocal {
+                fin += 1
             }
-
-            if let dernier = points.last {
-                let distance = CLLocation(latitude: dernier.latitude, longitude: dernier.longitude)
-                    .distance(from: centre)
-                if distance > 120 { points.append(positionCourante) }
-            } else {
-                points = [positionCourante]
-            }
+            segment = Array(points[debut...fin])
+        } else {
+            segment = [reference]
         }
 
-        return points
+        if let gpsRecent {
+            let presentation = RouteColisPresentation(
+                route: segment,
+                positionGPS: gpsRecent
+            )
+            if presentation.restant.count >= 2 { return presentation.restant }
+        }
+        return segment
     }
 
-    /// Génère une courbe douce (légèrement arquée sur les longs trajets) reliant toutes les étapes traversées.
+    private static func estCoordonneeValide(_ point: CLLocationCoordinate2D) -> Bool {
+        (-90.0...90.0).contains(point.latitude)
+            && (-180.0...180.0).contains(point.longitude)
+            && !(abs(point.latitude) < 0.0001 && abs(point.longitude) < 0.0001)
+    }
+
+    private static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
+        CLLocation(latitude: a.latitude, longitude: a.longitude)
+            .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+    }
+
+    /// Interpole uniquement entre des coordonnées connues; aucun arc de route n'est fabriqué.
     static func interpolerCourbe(
         points: [CLLocationCoordinate2D],
         echantillonsParSegment: Int = 24
@@ -1552,28 +1623,13 @@ enum KargoHeroRouteGeometry {
         for i in 0..<(points.count - 1) {
             let a = points[i]
             let b = points[i + 1]
-            let dLat = b.latitude - a.latitude
-            let dLon = b.longitude - a.longitude
-            let dist = hypot(dLat, dLon)
-
-            // Courbure aérienne subtile sur les trajets régionaux/internationaux (> 0,4°),
-            // quasiment linéaire sur les trajets urbains courts pour rester fidèle aux rues.
-            let facteurArc: Double = dist > 0.4 ? min(0.14, 0.05 + dist * 0.0012) : 0.0
-            let perpLat = dist > 0.0001 ? abs(dLon) / dist : 0.0
-            let midLat = (a.latitude + b.latitude) * 0.5 + dist * facteurArc * max(0.35, perpLat)
-            let midLon = (a.longitude + b.longitude) * 0.5
-            let ctrl = CLLocationCoordinate2D(
-                latitude: min(max(midLat, -82.0), 82.0),
-                longitude: midLon
-            )
-
             let startIdx = (i == 0) ? 0 : 1
             for s in startIdx...steps {
                 let t = Double(s) / Double(steps)
-                let inv = 1.0 - t
-                let lat = inv * inv * a.latitude + 2.0 * inv * t * ctrl.latitude + t * t * b.latitude
-                let lon = inv * inv * a.longitude + 2.0 * inv * t * ctrl.longitude + t * t * b.longitude
-                resultat.append(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+                resultat.append(CLLocationCoordinate2D(
+                    latitude: a.latitude + (b.latitude - a.latitude) * t,
+                    longitude: a.longitude + (b.longitude - a.longitude) * t
+                ))
             }
         }
         return resultat
@@ -1726,9 +1782,6 @@ private struct KargoHeroMapPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var debutCycle: Date = Date()
-    @State private var progressionDepartHero: Double = 0
-    @State private var progressionCibleHero: Double = 0
-    @State private var debutInterpolationProgressionHero: Date = Date()
     @State private var geometrieCachee: GeometrieParcoursHero?
     @State private var positionCarteHero: MapCameraPosition = .automatic
 
@@ -1740,7 +1793,10 @@ private struct KargoHeroMapPage: View {
     }
 
     private var signatureGeometrie: String {
-        "\(colis.id.uuidString)-\(colis.etapes.count)-\(colis.latitude ?? 0)-\(colis.longitude ?? 0)-\(colis.pickupLat ?? 0)-\(colis.pickupLon ?? 0)-\(colis.suiviLivreur?.latitude ?? 0)-\(colis.suiviLivreur?.longitude ?? 0)"
+        let signaturePoints = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+            .map { "\($0.latitude),\($0.longitude)" }
+            .joined(separator: ";")
+        return "\(colis.id.uuidString)-\(colis.statutEffectif.rawValue)-\(signaturePoints)"
     }
 
     private func construireGeometrie() -> GeometrieParcoursHero {
@@ -1762,19 +1818,41 @@ private struct KargoHeroMapPage: View {
     }
 
     private var animerParcours: Bool {
-        // Une seule position confirmée suffit : le colis pulse sur place tant qu'un trajet complet n'existe pas.
         KargoHeroRouteGeometry.animationAutorisee(
             estSelectionnee: estSelectionnee,
             sceneActive: scenePhase == .active,
             reduceMotion: reduceMotion,
             estUITest: KargoRuntime.estModeUITest,
-            aPositionReelle: aPositionReelle,
             nombrePoints: pointsParcours.count
         )
     }
 
     private var coordonneeAnimation: CLLocationCoordinate2D? {
-        colis.coordonneeActuelle ?? colis.suiviLivreur?.coordonnee ?? pointsParcours.last
+        if animerParcours { return pointsParcours.last ?? colis.coordonneeActuelle }
+        return colis.coordonneeActuelle ?? pointsParcours.last
+    }
+
+    private var coordonneeLivreurDistincte: CLLocationCoordinate2D? {
+        guard colis.afficheSuiviLivreur,
+              let gps = colis.suiviLivreur?.coordonnee,
+              let date = colis.suiviLivreur?.dernierePositionDate else { return nil }
+        let age = Date().timeIntervalSince(date)
+        guard age >= 0, age <= 20 * 60 else { return nil }
+        return KargoHeroRouteGeometry.positionLivreurDistincte(
+            gps: gps,
+            procheDe: [colis.coordonneeActuelle, coordonneeRelaisAffichee]
+        )
+    }
+
+    private var coordonneeRelaisAffichee: CLLocationCoordinate2D? {
+        guard colis.statutEffectif == .outForDelivery
+                || colis.statutEffectif == .readyForPickup
+                || colis.aUnCodeRetrait,
+              let relais = colis.coordonneePointRelais,
+              (-90.0...90.0).contains(relais.latitude),
+              (-180.0...180.0).contains(relais.longitude),
+              !(abs(relais.latitude) < 0.0001 && abs(relais.longitude) < 0.0001) else { return nil }
+        return relais
     }
 
     private var regionCarteHero: MKCoordinateRegion {
@@ -1787,49 +1865,25 @@ private struct KargoHeroMapPage: View {
             return coord
         }()
         let dernierScan = colis.etapes.sorted { $0.date > $1.date }.first(where: { $0.coordonnee != nil })?.coordonnee
-        let centre = gpsRecent ?? colis.coordonneeActuelle ?? dernierScan
+        let centre = gpsRecent ?? colis.coordonneeActuelle ?? dernierScan ?? coordonneeRelaisAffichee
         if let centre {
             let focus = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
-            let pointsProches = (pointsParcours + [centre]).filter { point in
-                CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: focus) <= 350_000
+            let pointsConnus = pointsParcours + [centre] + (coordonneeRelaisAffichee.map { [$0] } ?? [])
+            let pointsProches = pointsConnus.filter { point in
+                CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: focus) <= 90_000
             }
             if pointsProches.count >= 2 {
                 let lats = pointsProches.map(\.latitude)
                 let lons = pointsProches.map(\.longitude)
                 if let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() {
-                    let latDelta = min(max(max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35, 0.22), 4.5)
-                    let lonDelta = min(max(max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35, 0.22), 5.5)
+                    let latDelta = min(max(max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35, 0.22), 2.4)
+                    let lonDelta = min(max(max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35, 0.22), 3.2)
                     return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
                 }
             }
             return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: 1.15, longitudeDelta: 1.44))
         }
         return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4), span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0))
-    }
-
-    private var aPositionReelle: Bool {
-        colis.coordonneeActuelle != nil || colis.suiviLivreur?.coordonnee != nil
-    }
-
-    private func progressionHeroAffichee(aLaDate date: Date) -> Double {
-        let duree = reduceMotion ? 0.01 : 1.2
-        let t = min(max(date.timeIntervalSince(debutInterpolationProgressionHero) / duree, 0), 1)
-        let courbe = t * t * (3 - 2 * t)
-        return progressionDepartHero + (progressionCibleHero - progressionDepartHero) * courbe
-    }
-
-    private func initialiserProgressionHero() {
-        let valeur = colis.progressionNormalisee
-        progressionDepartHero = valeur
-        progressionCibleHero = valeur
-        debutInterpolationProgressionHero = Date()
-    }
-
-    private func actualiserProgressionHero(_ valeurBrute: Double) {
-        let maintenant = Date()
-        progressionDepartHero = progressionHeroAffichee(aLaDate: maintenant)
-        progressionCibleHero = valeurBrute.isFinite ? min(max(valeurBrute, 0), 1) : 0
-        debutInterpolationProgressionHero = maintenant
     }
 
     private var ligneEyebrow: String {
@@ -1864,7 +1918,6 @@ private struct KargoHeroMapPage: View {
 
     @ViewBuilder
     private func carteLiveHero(geom: GeometrieParcoursHero) -> some View {
-        let route = geom.points
         let courbe = geom.courbe
         let couleurTrace = couleurTrajetHero
 
@@ -1881,31 +1934,43 @@ private struct KargoHeroMapPage: View {
                             )
                     }
 
-                    if let coord = colis.coordonneeActuelle, !(animerParcours && courbe.count >= 2) {
-                        let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
-                        Annotation("", coordinate: coord, anchor: .center) {
-                            KargoParcelMapMarker(
-                                symbol: courbe.count < 2 ? colis.symboleVehiculeCarte : (estRelais ? "lock.open.fill" : colis.symboleVehiculeCarte),
-                                accent: .white,
-                                selected: true,
-                                size: 36,
-                                mode: estRelais ? nil : colis.modeTransportCarte
-                            )
+                    if let coord = coordonneeAnimation, !(animerParcours && courbe.count >= 2) {
+                        let estAuRelais = coordonneeRelaisAffichee.map {
+                            CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+                                .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) <= 30
+                        } ?? false
+                        let estAuLivreur = coordonneeLivreurDistincte.map {
+                            CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+                                .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) <= 60
+                        } ?? false
+                        if !estAuRelais && !estAuLivreur {
+                            Annotation("", coordinate: coord, anchor: .center) {
+                                KargoParcelMapMarker(
+                                    symbol: colis.symboleVehiculeCarte,
+                                    accent: .white,
+                                    selected: estSelectionnee,
+                                    size: 36,
+                                    mode: colis.modeTransportCarte,
+                                    animable: animerParcours
+                                )
+                            }
                         }
                     }
 
-                    if let drvCoord = colis.suiviLivreur?.coordonnee,
-                       !animerParcours {
-                        Annotation("", coordinate: drvCoord, anchor: .center) {
+                    if let relais = coordonneeRelaisAffichee {
+                        Annotation("Point relais", coordinate: relais, anchor: .bottom) {
                             KargoParcelMapMarker(
-                                symbol: "box.truck.fill",
-                                accent: KargoPalette.emeraude,
-                                selected: false,
+                                symbol: "mappin.and.ellipse",
+                                accent: KargoPalette.accent,
+                                selected: estSelectionnee,
                                 size: 34,
-                                mode: .camion
+                                mode: nil,
+                                animable: false
                             )
+                            .accessibilityLabel("Point relais")
                         }
                     }
+
                 }
                 .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
                 // La carte du Hero doit rester strictement dans son viewport.
@@ -1915,16 +1980,16 @@ private struct KargoHeroMapPage: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !animerParcours)) { context in
                     let elapsed = max(0, context.date.timeIntervalSince(debutCycle))
                     let etat = animerParcours
-                        ? KargoHeroRouteGeometry.etatAnimationFondue(temps: elapsed, dureeCycle: 8.4)
+                        ? KargoHeroRouteGeometry.etatAnimationFondue(
+                            temps: elapsed,
+                            dureeCycle: colis.modeTransportCarte?.dureeCycleHero ?? 8.4
+                        )
                         : KargoHeroAnimationState(progression: 1.0, opaciteGlobale: 1.0, pulseArrivee: 0.0, phaseHaloSeul: 0.0)
-                    // La tête du colis suit le cycle temporel animé ; la progression métier
-                    // reste réservée à la barre de progression de livraison.
-                    let t = animerParcours ? etat.progression : progressionHeroAffichee(aLaDate: context.date)
+                    // Le rendu statique expose la route confirmée complète; seul le mode animé la révèle progressivement.
+                    let t = animerParcours ? etat.progression : 1.0
                     let fondu = animerParcours ? etat.opaciteGlobale : 1.0
-                    let pulse = animerParcours
-                        ? (courbe.count >= 2 ? etat.pulseArrivee : 0.5 + 0.5 * sin(etat.phaseHaloSeul * 2.0 * .pi))
-                        : 0.0
-                    let progressionTrace = CGFloat(min(max(t, 0), 1))
+                    let pulse = animerParcours ? etat.pulseArrivee : 0.0
+                    let progressionTrace = CGFloat(animerParcours ? min(max(t, 0), 1) : 1.0)
                     let ptVoyageur: CLLocationCoordinate2D? = {
                         guard animerParcours else { return nil }
                         if courbe.count >= 2 {
@@ -1955,10 +2020,27 @@ private struct KargoHeroMapPage: View {
                             context.stroke(cheminProgressif, with: .color(couleurTrace.opacity(0.96 * fondu)),
                                 style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
 
-                            // Aucun chevron ni flèche décorative : seul le véhicule animé
-                            // matérialise le déplacement sur l'itinéraire réel.
+                            // Le véhicule animé suit uniquement cette portion locale connue.
                         }
                         .allowsHitTesting(false)
+
+                        if let livreur = KargoHeroRouteGeometry.positionLivreurVisibleSansDoublon(
+                            gps: coordonneeLivreurDistincte,
+                            positionAnimee: ptVoyageur,
+                            opaciteAnimation: animerParcours ? fondu : 0
+                        ), let pointLivreur = proxy.convert(livreur, to: .local) {
+                            KargoParcelMapMarker(
+                                symbol: "box.truck.fill",
+                                accent: KargoPalette.emeraude,
+                                selected: false,
+                                size: 34,
+                                mode: .camion,
+                                animable: false
+                            )
+                            .accessibilityLabel("Livreur, position GPS récente")
+                            .position(pointLivreur)
+                            .allowsHitTesting(false)
+                        }
 
                         if let ptVoyageur, let point = proxy.convert(ptVoyageur, to: .local) {
                             KargoParcelMapMarker(
@@ -1986,12 +2068,13 @@ private struct KargoHeroMapPage: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             // 1. Carte MapKit plein écran bord à bord (style muet ultra-sobre, swipe sans blocage)
-            if aPositionReelle || !pointsParcours.isEmpty {
+            if !pointsParcours.isEmpty || coordonneeRelaisAffichee != nil {
                 if KargoRuntime.estModeUITest {
                     KargoHeroMapSnapshotView(
                         colis: colis,
                         region: regionCarteHero,
-                        hauteur: hauteur
+                        hauteur: hauteur,
+                        positionLivreur: coordonneeLivreurDistincte
                     )
                     .allowsHitTesting(false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1999,7 +2082,6 @@ private struct KargoHeroMapPage: View {
                     let geom = geometrieActive
                     carteLiveHero(geom: geom)
                     .onAppear {
-                        initialiserProgressionHero()
                         if geometrieCachee?.signature != signatureGeometrie {
                             geometrieCachee = construireGeometrie()
                         }
@@ -2019,21 +2101,14 @@ private struct KargoHeroMapPage: View {
                     }
                     .onChange(of: estSelectionnee) { _, selectionnee in
                         if selectionnee {
-                            initialiserProgressionHero()
                             debutCycle = Date()
                             withAnimation(KargoAnim.camera(reduceMotion)) {
                                 positionCarteHero = .region(regionCarteHero)
                             }
                         }
                     }
-                    .onChange(of: colis.progression) { _, nouvelleProgression in
-                        actualiserProgressionHero(nouvelleProgression)
-                    }
                     .onChange(of: scenePhase) { _, phase in
-                        if phase == .active && estSelectionnee {
-                            debutCycle = Date()
-                            actualiserProgressionHero(colis.progression)
-                        }
+                        if phase == .active && estSelectionnee { debutCycle = Date() }
                     }
                 }
             } else {
@@ -2049,35 +2124,21 @@ private struct KargoHeroMapPage: View {
                         .fill(KargoPalette.encre.opacity(colorScheme == .dark ? 0.045 : 0.025))
                         .frame(width: 240, height: 240)
                         .offset(y: -70)
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || KargoRuntime.estModeUITest)) { context in
-                        Group {
-                            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.8) / 3.8
-                            let angle = phase * 2.0 * .pi
-                            ZStack {
-                            Circle()
-                                .stroke(couleurTrajetHero.opacity(0.20), style: StrokeStyle(lineWidth: 1.2, dash: [4, 7]))
-                                .frame(width: 154, height: 154)
-                            Circle()
-                                .fill(couleurTrajetHero.opacity(0.09))
-                                .frame(width: 94, height: 94)
-                                .scaleEffect(reduceMotion ? 1 : 0.94 + 0.06 * sin(angle))
-                            KargoCarrierMonogram(transporteur: colis.transporteur, couleurAccent: couleurTrajetHero, taille: 64, estLive: colis.statut == .outForDelivery)
-                            Image(systemName: "shippingbox.fill")
-                                .font(.system(size: 25, weight: .bold))
-                                .foregroundStyle(couleurTrajetHero)
-                                .padding(9)
-                                .background(KargoPalette.surfaceCalme, in: Circle())
-                                .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
-                                .shadow(color: couleurTrajetHero.opacity(0.24), radius: 9, y: 3)
-                                .rotationEffect(.degrees(reduceMotion ? 0 : sin(angle) * 12))
-                                .offset(
-                                    x: reduceMotion ? 76 : cos(angle) * 76,
-                                    y: reduceMotion ? 0 : sin(angle) * 34
-                                )
-                            }
-                            .frame(width: 190, height: 190)
-                        }
+                    VStack(spacing: 14) {
+                        KargoCarrierMonogram(
+                            transporteur: colis.transporteur,
+                            couleurAccent: couleurTrajetHero,
+                            taille: 64,
+                            estLive: false
+                        )
+                        Image(systemName: colis.symboleVehiculeCarte)
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundStyle(couleurTrajetHero)
+                            .padding(16)
+                            .background(KargoPalette.surfaceCalme, in: Circle())
+                            .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
                     }
+                    .frame(width: 190, height: 190)
                     .offset(y: -70)
                 }
                 .allowsHitTesting(false)
@@ -2116,11 +2177,11 @@ private struct KargoHeroMapPage: View {
                 // Résumé du Hero : statut, nom et une seule ligne de contexte.
                 HStack(spacing: 6) {
                     Image(systemName: colis.statut.symbole)
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
-                    Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.8)
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(KargoPalette.encre.opacity(0.92))
+                    Text(ligneEyebrow).font(.caption2.weight(.semibold)).tracking(0.55)
                         .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1).minimumScaleFactor(0.72)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
+                .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(KargoPalette.surfaceCalme.opacity(0.78), in: Capsule())
                 .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.7))
                 .accessibilityElement(children: .combine)
@@ -2166,7 +2227,7 @@ private struct KargoHeroMapPage: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             // Réserve une ligne distincte pour l’indicateur fixe du carrousel.
-            .padding(.bottom, 44)
+            .padding(.bottom, 36)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("hero-compact-panel")
             .frame(maxWidth: .infinity)
@@ -2201,6 +2262,7 @@ private struct KargoHeroMapSnapshotView: View {
     let colis: Colis
     let region: MKCoordinateRegion
     let hauteur: CGFloat
+    let positionLivreur: CLLocationCoordinate2D?
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var imageRendue: UIImage?
@@ -2217,7 +2279,7 @@ private struct KargoHeroMapSnapshotView: View {
                         .clipped()
                 }
             }
-            .task(id: "\(colis.id.uuidString)-\(colorScheme == .dark ? "dark" : "light")-\(Int(geo.size.width))") {
+            .task(id: "\(colis.id.uuidString)-\(colorScheme == .dark ? "dark" : "light")-\(Int(geo.size.width))-\(positionLivreur?.latitude ?? 0)-\(positionLivreur?.longitude ?? 0)") {
                 let largeur = max(geo.size.width, 390)
                 let haut = max(geo.size.height, hauteur)
                 let opts = MKMapSnapshotter.Options()
@@ -2247,7 +2309,7 @@ private struct KargoHeroMapSnapshotView: View {
         return renderer.image { ctx in
             snapshot.image.draw(at: .zero)
             let cg = ctx.cgContext
-            let route = colis.itineraire
+            let route = KargoHeroRouteGeometry.pointsParcours(pour: colis)
             if route.count >= 2 {
                 let points = route.map { snapshot.point(for: $0) }
                 cg.saveGState()
@@ -2263,25 +2325,81 @@ private struct KargoHeroMapSnapshotView: View {
 
             }
 
+            let relaisVisible: CLLocationCoordinate2D? = {
+                guard colis.statutEffectif == .outForDelivery
+                        || colis.statutEffectif == .readyForPickup
+                        || colis.aUnCodeRetrait,
+                      let relais = colis.coordonneePointRelais,
+                      (-90.0...90.0).contains(relais.latitude),
+                      (-180.0...180.0).contains(relais.longitude),
+                      !(abs(relais.latitude) < 0.0001 && abs(relais.longitude) < 0.0001) else { return nil }
+                return relais
+            }()
             if let coord = colis.coordonneeActuelle {
-                let pt = snapshot.point(for: coord)
-                let halo = CGRect(x: pt.x - 27, y: pt.y - 27, width: 54, height: 54)
-                cg.setFillColor(encre.withAlphaComponent(0.16).cgColor)
-                cg.fillEllipse(in: halo)
+                let estAuRelais = relaisVisible.map {
+                    CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+                        .distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) <= 30
+                } ?? false
+                if !estAuRelais {
+                    let pt = snapshot.point(for: coord)
+                    let halo = CGRect(x: pt.x - 27, y: pt.y - 27, width: 54, height: 54)
+                    cg.setFillColor(encre.withAlphaComponent(0.16).cgColor)
+                    cg.fillEllipse(in: halo)
 
-                let pin = CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
-                cg.setFillColor(encre.cgColor)
-                cg.fillEllipse(in: pin)
-                cg.setStrokeColor(inverse.cgColor)
+                    let pin = CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+                    cg.setFillColor(encre.cgColor)
+                    cg.fillEllipse(in: pin)
+                    cg.setStrokeColor(inverse.cgColor)
+                    cg.setLineWidth(2.4)
+                    cg.strokeEllipse(in: pin)
+
+                    let cfg = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
+                    if let sym = UIImage(systemName: colis.transporteur.symbole, withConfiguration: cfg)?.withTintColor(inverse, renderingMode: .alwaysOriginal) {
+                        let s = sym.size
+                        sym.draw(in: CGRect(x: pt.x - s.width / 2, y: pt.y - s.height / 2, width: s.width, height: s.height))
+                    }
+                }
+            }
+
+            if let livreur = positionLivreur {
+                let pt = snapshot.point(for: livreur)
+                let marqueur = CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+                cg.setFillColor(emeraude.cgColor)
+                cg.fillEllipse(in: marqueur)
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.96).cgColor)
                 cg.setLineWidth(2.4)
-                cg.strokeEllipse(in: pin)
+                cg.strokeEllipse(in: marqueur)
+                let config = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
+                if let symbole = UIImage(systemName: "box.truck.fill", withConfiguration: config)
+                    ?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                    let taille = symbole.size
+                    symbole.draw(in: CGRect(
+                        x: pt.x - taille.width / 2,
+                        y: pt.y - taille.height / 2,
+                        width: taille.width,
+                        height: taille.height
+                    ))
+                }
+            }
 
-                let estRelais = colis.coordonneePointRelais != nil && (colis.statut == .outForDelivery || colis.aUnCodeRetrait)
-                let symName = estRelais ? "lock.open.fill" : colis.transporteur.symbole
-                let cfg = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
-                if let sym = UIImage(systemName: symName, withConfiguration: cfg)?.withTintColor(inverse, renderingMode: .alwaysOriginal) {
-                    let s = sym.size
-                    sym.draw(in: CGRect(x: pt.x - s.width / 2, y: pt.y - s.height / 2, width: s.width, height: s.height))
+            if let relais = relaisVisible {
+                let pt = snapshot.point(for: relais)
+                let marqueur = CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+                cg.setFillColor(UIColor.systemBlue.cgColor)
+                cg.fillEllipse(in: marqueur)
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.96).cgColor)
+                cg.setLineWidth(2.4)
+                cg.strokeEllipse(in: marqueur)
+                let config = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+                if let symbole = UIImage(systemName: "mappin.and.ellipse", withConfiguration: config)
+                    ?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                    let taille = symbole.size
+                    symbole.draw(in: CGRect(
+                        x: pt.x - taille.width / 2,
+                        y: pt.y - taille.height / 2,
+                        width: taille.width,
+                        height: taille.height
+                    ))
                 }
             }
 

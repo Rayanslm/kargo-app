@@ -70,6 +70,18 @@ enum ModeTransportCarte: Equatable {
         }
     }
 
+    /// Cadence visuelle du déplacement sur le Hero, distincte du léger mouvement du pictogramme.
+    /// Une traversée longue et régulière pour avion/bateau; plus nerveuse pour vélo/voiture.
+    var dureeCycleHero: TimeInterval {
+        switch self {
+        case .avion: return 7.2
+        case .bateau: return 14.0
+        case .voiture: return 8.0
+        case .velo: return 6.8
+        case .camion: return 10.5
+        }
+    }
+
     static func detecter(dans texte: String) -> ModeTransportCarte? {
         let t = texte.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
         let contient: ([String]) -> Bool = { mots in mots.contains { t.contains($0) } }
@@ -112,13 +124,14 @@ extension Colis {
 /// Les coordonnées proviennent des événements transporteur et, si elle est récente,
 /// de la position GPS réelle du livreur.
 struct RouteColisPresentation {
+    static let distanceMaxProjectionGPS: CLLocationDistance = 12_000
+
     let parcouru: [CLLocationCoordinate2D]
     let restant: [CLLocationCoordinate2D]
 
     init(
         route: [CLLocationCoordinate2D],
-        positionGPS: CLLocationCoordinate2D?,
-        destinationRelais: CLLocationCoordinate2D?
+        positionGPS: CLLocationCoordinate2D?
     ) {
         guard route.count >= 2 else {
             parcouru = route
@@ -126,16 +139,18 @@ struct RouteColisPresentation {
             return
         }
 
-        if let positionGPS,
+        if let positionGPS, Self.estCoordonneeValide(positionGPS),
            let projection = Self.projection(positionGPS, sur: route),
-           projection.distanceMetres <= 35_000 {
+           projection.distanceMetres <= Self.distanceMaxProjectionGPS {
             var historique = Array(route.prefix(projection.segmentIndex + 1))
             if let last = historique.last, Self.distance(last, projection.coord) > 5 {
                 historique.append(projection.coord)
             }
+            // Le futur suit uniquement la géométrie confirmée : projection sur la route,
+            // puis suffixe de coordonnées reçues. Le GPS brut n'est jamais relié à un relais.
             var futur = [projection.coord]
             let suffixe = Array(route.dropFirst(projection.segmentIndex + 1))
-            if let first = suffixe.first, Self.distance(first, projection.coord) <= 5 {
+            if let last = futur.last, let first = suffixe.first, Self.distance(first, last) <= 5 {
                 futur.append(contentsOf: suffixe.dropFirst())
             } else {
                 futur.append(contentsOf: suffixe)
@@ -145,23 +160,17 @@ struct RouteColisPresentation {
             return
         }
 
-        // Sans GPS livreur récent, seule la destination relais peut être présentée comme
-        // prochaine étape. Les autres points sont des événements déjà confirmés.
-        if let destinationRelais, let last = route.last,
-           Self.distance(destinationRelais, last) <= 25 {
-            parcouru = Array(route.dropLast())
-            restant = [route[route.count - 2], last]
-        } else {
-            parcouru = route
-            restant = []
-        }
+        // Sans GPS récent, aucun point ne permet d'indiquer un déplacement courant fiable.
+        // Les scans restent visibles comme historique confirmé; aucun segment futur n'est fabriqué.
+        parcouru = route
+        restant = []
     }
 
     private static func projection(
         _ point: CLLocationCoordinate2D,
         sur route: [CLLocationCoordinate2D]
     ) -> (segmentIndex: Int, coord: CLLocationCoordinate2D, distanceMetres: CLLocationDistance)? {
-        guard route.count >= 2 else { return nil }
+        guard route.count >= 2, Self.estCoordonneeValide(point) else { return nil }
         let latitudeScale = cos(point.latitude * .pi / 180)
         var meilleure: (Int, CLLocationCoordinate2D, CLLocationDistance)?
         for index in 0..<(route.count - 1) {
@@ -191,6 +200,12 @@ struct RouteColisPresentation {
     private static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
         CLLocation(latitude: a.latitude, longitude: a.longitude)
             .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+    }
+
+    private static func estCoordonneeValide(_ point: CLLocationCoordinate2D) -> Bool {
+        (-90.0...90.0).contains(point.latitude)
+            && (-180.0...180.0).contains(point.longitude)
+            && !(abs(point.latitude) < 0.0001 && abs(point.longitude) < 0.0001)
     }
 
     private static func sansDoublons(_ points: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {

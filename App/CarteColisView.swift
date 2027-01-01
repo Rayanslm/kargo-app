@@ -1,6 +1,142 @@
 import SwiftUI
 import MapKit
 
+struct KargoCarteIdentifiantsSelection: Equatable {
+    let selectionId: UUID
+    let selectionCarteId: UUID
+}
+
+enum KargoCarteRelaisPresentation {
+    // Le modèle Colis n’expose pas d’identifiant d’établissement; la fusion reste bornée à 10⁻⁵° par axe.
+    private static let toleranceDestinationDegres = 0.00001
+
+    static func clustersParMembre(
+        items: [Colis],
+        positions: [UUID: CLLocationCoordinate2D],
+        seuilMetres: CLLocationDistance
+    ) -> [UUID: [Colis]] {
+        guard seuilMetres.isFinite, seuilMetres >= 0 else { return [:] }
+        let ordreCanonique = items.sorted { $0.id.uuidString < $1.id.uuidString }
+        var visites = Set<UUID>()
+        var groupes: [UUID: [Colis]] = [:]
+
+        for colis in ordreCanonique where !visites.contains(colis.id) {
+            guard let position = positions[colis.id] else { continue }
+            let origine = CLLocation(latitude: position.latitude, longitude: position.longitude)
+            let groupe = ordreCanonique.filter { autre in
+                guard !visites.contains(autre.id), let coord = positions[autre.id] else { return false }
+                return origine.distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude)) <= seuilMetres
+            }
+            guard !groupe.isEmpty else { continue }
+            visites.formUnion(groupe.map(\.id))
+            for membre in groupe {
+                groupes[membre.id] = groupe
+            }
+        }
+        return groupes
+    }
+
+    static func representantVisibleDuCluster(
+        membres: [Colis],
+        positions: [UUID: CLLocationCoordinate2D]
+    ) -> Colis? {
+        membres.first { membre in
+            guard let position = positions[membre.id] else { return false }
+            return !masqueMarqueurColis(position, pour: membre)
+        }
+    }
+
+    static func prochainColisDansCluster(_ membres: [Colis], selectionId: UUID?) -> Colis? {
+        guard !membres.isEmpty else { return nil }
+        let indexActuel = membres.firstIndex(where: { $0.id == selectionId }) ?? -1
+        return membres[(indexActuel + 1) % membres.count]
+    }
+
+    static func labelAccessibiliteCluster(
+        representant: Colis,
+        membres: [Colis],
+        selectionId: UUID?
+    ) -> String {
+        guard membres.count > 1 else { return "\(representant.nom), \(representant.lieuExactAffiche)" }
+        if let selectionId, let choisi = membres.first(where: { $0.id == selectionId }) {
+            return "Cluster de \(membres.count) colis. Colis sélectionné : \(choisi.nom), \(choisi.lieuExactAffiche). Touchez pour parcourir les colis."
+        }
+        return "Cluster de \(membres.count) colis. Position visible : \(representant.nom). Touchez pour parcourir les colis."
+    }
+
+    static func coordonneeAffichable(pour colis: Colis) -> CLLocationCoordinate2D? {
+        guard colis.statutEffectif == .outForDelivery
+                || colis.statutEffectif == .readyForPickup
+                || colis.aUnCodeRetrait,
+              let relais = colis.coordonneePointRelais,
+              (-90.0...90.0).contains(relais.latitude),
+              (-180.0...180.0).contains(relais.longitude),
+              !(abs(relais.latitude) < 0.0001 && abs(relais.longitude) < 0.0001) else { return nil }
+        return relais
+    }
+
+    static func masqueMarqueurColis(
+        _ coordonnee: CLLocationCoordinate2D,
+        pour colis: Colis,
+        rayonMetres: CLLocationDistance = 30
+    ) -> Bool {
+        guard let relais = coordonneeAffichable(pour: colis), rayonMetres.isFinite, rayonMetres >= 0 else {
+            return false
+        }
+        return distance(coordonnee, relais) <= rayonMetres
+    }
+
+    static func colisPourSelectionRelais(pour colis: Colis, parmi candidats: [Colis]) -> [Colis] {
+        guard let relais = coordonneeAffichable(pour: colis) else { return [] }
+        return candidats.filter { autre in
+            guard let autreRelais = coordonneeAffichable(pour: autre) else { return false }
+            return memeDestination(relais, autreRelais)
+        }.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    static func estPremierRelaisPourDestination(pour colis: Colis, parmi candidats: [Colis]) -> Bool {
+        guard let premier = colisPourSelectionRelais(pour: colis, parmi: candidats).first else { return false }
+        return premier.id == colis.id
+    }
+
+    static func identifiantsSelectionApresChoixRelais(
+        id: UUID,
+        parmi candidats: [Colis]
+    ) -> KargoCarteIdentifiantsSelection? {
+        guard candidats.contains(where: { $0.id == id }) else { return nil }
+        return identifiantsSelection(pour: id)
+    }
+
+    static func identifiantsSelection(pour id: UUID) -> KargoCarteIdentifiantsSelection {
+        KargoCarteIdentifiantsSelection(selectionId: id, selectionCarteId: id)
+    }
+
+    static func labelAccessibiliteRelais(
+        pour colis: Colis,
+        parmi candidats: [Colis],
+        selectionId: UUID?
+    ) -> String {
+        let associes = colisPourSelectionRelais(pour: colis, parmi: candidats)
+        guard associes.count > 1 else {
+            return "Point relais, \(colis.nom), \(colis.lieuExactAffiche)"
+        }
+        if let selectionId, let choisi = associes.first(where: { $0.id == selectionId }) {
+            return "Point relais partagé. \(associes.count) colis. Colis sélectionné : \(choisi.nom), \(choisi.lieuExactAffiche). Touchez pour choisir un autre colis."
+        }
+        return "Point relais partagé. \(associes.count) colis. Touchez pour en choisir un."
+    }
+
+    private static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
+        CLLocation(latitude: a.latitude, longitude: a.longitude)
+            .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+    }
+
+    private static func memeDestination(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Bool {
+        abs(a.latitude - b.latitude) <= toleranceDestinationDegres
+            && abs(a.longitude - b.longitude) <= toleranceDestinationDegres
+    }
+}
+
 struct CarteColisView: View {
     @Environment(KargoStore.self) private var store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -26,6 +162,8 @@ struct CarteColisView: View {
     @State private var spanCarte: CLLocationDegrees = 11
     @State private var selectionId: UUID?
     @State private var selectionCarteId: UUID?
+    @State private var afficherSelectionRelais = false
+    @State private var selectionRelaisIds: [UUID] = []
     @AppStorage("kargo_map_selected_parcel_id") private var mapSelectionKey = ""
     @State private var mapSelectionTask: Task<Void, Never>?
     @State private var ouvrirDetailId: UUID?
@@ -59,32 +197,76 @@ struct CarteColisView: View {
         return gpsRecent ?? colis.coordonneeActuelle ?? dernierScan ?? colis.coordonneePointRelais
     }
 
+    /// Garde une portion continue de scans autour de la position affichée, sans relier des villes éloignées.
+    private func routeLocale(pour colis: Colis, autour de centre: CLLocationCoordinate2D?) -> [CLLocationCoordinate2D] {
+        let route = colis.etapes
+            .sorted { $0.date < $1.date }
+            .compactMap(\.coordonnee)
+            .filter {
+                (-90.0...90.0).contains($0.latitude)
+                    && (-180.0...180.0).contains($0.longitude)
+                    && !(abs($0.latitude) < 0.0001 && abs($0.longitude) < 0.0001)
+            }
+
+        guard let centre else { return [] }
+        guard let proche = route.indices.min(by: { index1, index2 in
+            CLLocation(latitude: route[index1].latitude, longitude: route[index1].longitude)
+                .distance(from: CLLocation(latitude: centre.latitude, longitude: centre.longitude))
+                < CLLocation(latitude: route[index2].latitude, longitude: route[index2].longitude)
+                    .distance(from: CLLocation(latitude: centre.latitude, longitude: centre.longitude))
+        }) else { return [] }
+
+        let rayon: CLLocationDistance = 90_000
+        func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
+            CLLocation(latitude: a.latitude, longitude: a.longitude)
+                .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+        }
+        guard distance(route[proche], centre) <= rayon else { return [] }
+        var debut = proche
+        while debut > 0, distance(route[debut - 1], centre) <= rayon,
+              distance(route[debut - 1], route[debut]) <= rayon { debut -= 1 }
+        var fin = proche
+        while fin + 1 < route.count, distance(route[fin + 1], centre) <= rayon,
+              distance(route[fin], route[fin + 1]) <= rayon { fin += 1 }
+        return Array(route[debut...fin])
+    }
+
+    /// Flèche fixe au milieu du dernier segment connu; aucune flèche ne simule un trajet live.
+    private func flecheDirection(_ route: [CLLocationCoordinate2D]) -> (coord: CLLocationCoordinate2D, angle: Double)? {
+        guard route.count >= 2, let dernier = route.last else { return nil }
+        let avant = route[route.count - 2]
+        var deltaLongitude = dernier.longitude - avant.longitude
+        if deltaLongitude > 180 { deltaLongitude -= 360 }
+        if deltaLongitude < -180 { deltaLongitude += 360 }
+        let deltaLatitude = dernier.latitude - avant.latitude
+        let latMoyenne = (avant.latitude + dernier.latitude) * 0.5 * .pi / 180
+        let deltaEst = deltaLongitude * cos(latMoyenne)
+        guard abs(deltaEst) + abs(deltaLatitude) > 1e-8 else { return nil }
+        var longitudeMilieu = avant.longitude + deltaLongitude * 0.5
+        if longitudeMilieu > 180 { longitudeMilieu -= 360 }
+        if longitudeMilieu < -180 { longitudeMilieu += 360 }
+        return (
+            CLLocationCoordinate2D(latitude: (avant.latitude + dernier.latitude) * 0.5, longitude: longitudeMilieu),
+            atan2(deltaEst, deltaLatitude)
+        )
+    }
+
     private var geolocalises: [Colis] {
         store.colisActifs.filter { coordonneeCarte(for: $0) != nil }
     }
 
     /// Prépare les groupes une seule fois par rendu de la vue, plutôt que dans chaque annotation MapKit.
     /// Le seuil ne change qu'à la fin d'un geste de caméra : aucun recalcul quadratique pendant le zoom.
-    private var clustersParColis: [UUID: [Colis]] {
-        let items = geolocalises
+    private func clustersParColis(pour items: [Colis]) -> [UUID: [Colis]] {
         let positions = Dictionary(uniqueKeysWithValues: items.compactMap { colis in
             coordonneeCarte(for: colis).map { (colis.id, $0) }
         })
         let seuil = min(max(spanCarte * 5_000, 85), 50_000)
-        var visites = Set<UUID>()
-        var groupes: [UUID: [Colis]] = [:]
-
-        for colis in items where !visites.contains(colis.id) {
-            guard let position = positions[colis.id] else { continue }
-            let origine = CLLocation(latitude: position.latitude, longitude: position.longitude)
-            let groupe = items.filter { autre in
-                guard let coord = positions[autre.id] else { return false }
-                return origine.distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude)) <= seuil
-            }
-            groupes[colis.id] = groupe
-            visites.formUnion(groupe.map(\.id))
-        }
-        return groupes
+        return KargoCarteRelaisPresentation.clustersParMembre(
+            items: items,
+            positions: positions,
+            seuilMetres: seuil
+        )
     }
 
     /// Signature de la seule position suivie : un autre colis ne doit pas déplacer la caméra.
@@ -100,10 +282,21 @@ struct CarteColisView: View {
         return geolocalises.first { $0.id == id }
     }
 
-    /// Cadre tous les points connus du colis autour de sa position courante.
-    /// La caméra suit le GPS tout en gardant visibles l'origine, les scans et le relais.
+    private var colisPourSelectionRelais: [Colis] {
+        selectionRelaisIds.compactMap { id in geolocalises.first { $0.id == id } }
+    }
+
+    /// Cadre les scans et le relais comme repères distincts, autour de la position courante.
     private func regionSuivi(for colis: Colis, centre: CLLocationCoordinate2D) -> MKCoordinateRegion {
-        let points = colis.itineraire + [centre] + [colis.coordonneePointRelais].compactMap { $0 }
+        let pointsRelais: [CLLocationCoordinate2D] = {
+            guard let relais = KargoCarteRelaisPresentation.coordonneeAffichable(pour: colis),
+                  CLLocation(latitude: centre.latitude, longitude: centre.longitude)
+                    .distance(from: CLLocation(latitude: relais.latitude, longitude: relais.longitude)) <= 90_000 else {
+                return []
+            }
+            return [relais]
+        }()
+        let points = routeLocale(pour: colis, autour: centre) + [centre] + pointsRelais
         let latitudes = points.map(\.latitude)
         let longitudes = points.map(\.longitude)
         let base = min(max(spanCarte.isFinite ? spanCarte : 0.12, 0.12), 0.55)
@@ -147,12 +340,13 @@ struct CarteColisView: View {
     }
 
     var body: some View {
-        let clusters = clustersParColis
+        let items = geolocalises
+        let clusters = clustersParColis(pour: items)
         NavigationStack {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: scenePhase != .active || reduceMotion || estCaptureCarteCI)) { horloge in
             Map(position: $position, scope: carteScope) {
-                ForEach(geolocalises) { c in
-                    let route = c.itineraire
+                ForEach(items) { c in
+                    let route = routeLocale(pour: c, autour: coordonneeCarte(for: c))
                     let isSelected = selectionCarteId == nil || selectionCarteId == c.id
                     let coordonneeAffichee = coordonneeAffichee(for: c, aLaDate: horloge.date)
                     let gpsLivreurFiable: CLLocationCoordinate2D? = {
@@ -169,8 +363,7 @@ struct CarteColisView: View {
                     }()
                     let segments = RouteColisPresentation(
                         route: route,
-                        positionGPS: positionGPSAnimee,
-                        destinationRelais: c.coordonneePointRelais
+                        positionGPS: positionGPSAnimee
                     )
                     if segments.parcouru.count >= 2 {
                         MapPolyline(coordinates: segments.parcouru)
@@ -183,33 +376,106 @@ struct CarteColisView: View {
                         MapPolyline(coordinates: segments.restant)
                             .stroke(
                                 Color.secondary.opacity(isSelected ? 0.58 : 0.22),
-                                style: StrokeStyle(lineWidth: isSelected ? 3 : 2, lineCap: .round, lineJoin: .round, dash: [3, 7])
+                                style: StrokeStyle(lineWidth: isSelected ? 2.6 : 1.8, lineCap: .round, lineJoin: .round, dash: [3, 6])
                             )
                     }
 
+                    let routeDirectionnelle = segments.restant.count >= 2 ? segments.restant : segments.parcouru
+                    if isSelected, let direction = flecheDirection(routeDirectionnelle) {
+                        Annotation("Sens du trajet", coordinate: direction.coord, anchor: .center) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundStyle(KargoPalette.encreInverse)
+                                .rotationEffect(.radians(direction.angle))
+                                .padding(5)
+                                .background(KargoPalette.bleuApple, in: Circle())
+                                .overlay(Circle().strokeBorder(.white.opacity(0.92), lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+                                .accessibilityLabel("Sens du trajet connu")
+                        }
+                    }
+
                     let cluster = clusters[c.id] ?? [c]
-                    if let coord = coordonneeAffichee, cluster.first?.id == c.id {
-                        let estRelaisPin = c.coordonneePointRelais != nil && (c.statutEffectif == .outForDelivery || c.aUnCodeRetrait)
-                        Annotation("", coordinate: coord, anchor: .center) {
+                    let positionsCluster = Dictionary(uniqueKeysWithValues: cluster.compactMap { membre in
+                        coordonneeAffichee(for: membre, aLaDate: horloge.date).map { (membre.id, $0) }
+                    })
+                    if let representant = KargoCarteRelaisPresentation.representantVisibleDuCluster(
+                        membres: cluster,
+                        positions: positionsCluster
+                    ), representant.id == c.id,
+                       let coord = coordonneeAffichee(for: representant, aLaDate: horloge.date) {
+                        let labelCluster = KargoCarteRelaisPresentation.labelAccessibiliteCluster(
+                            representant: representant,
+                            membres: cluster,
+                            selectionId: selectedColisID
+                        )
+                        let clusterSelectionne = cluster.contains { $0.id == selectedColisID }
+                        let selectionCarteDansCluster = cluster.contains { $0.id == selectionCarteId }
+                        Annotation(labelCluster, coordinate: coord, anchor: .center) {
                             Button {
                                 KargoHaptics.selection()
-                                let indexActuel = cluster.firstIndex(where: { $0.id == selectionId }) ?? -1
-                                let prochain = cluster[(indexActuel + 1) % cluster.count]
-                                selectionId = prochain.id
-                                selectionCarteId = prochain.id
+                                guard let prochain = KargoCarteRelaisPresentation.prochainColisDansCluster(
+                                    cluster,
+                                    selectionId: selectionId
+                                ) else { return }
+                                let selection = KargoCarteRelaisPresentation.identifiantsSelection(pour: prochain.id)
+                                selectionId = selection.selectionId
+                                selectionCarteId = selection.selectionCarteId
                             } label: {
                                 KargoParcelMapMarker(
-                                    symbol: estRelaisPin ? "lock.open.fill" : c.symboleVehiculeCarte,
-                                    accent: c.statutEffectif == .exception ? KargoPalette.carmin : (estRelaisPin ? KargoPalette.accent : c.statutEffectif.couleur),
-                                    selected: selectedColisID == c.id,
+                                    symbol: representant.symboleVehiculeCarte,
+                                    accent: representant.statutEffectif == .exception ? KargoPalette.carmin : representant.statutEffectif.couleur,
+                                    selected: clusterSelectionne,
                                     size: 34,
-                                    mode: estRelaisPin ? nil : c.modeTransportCarte
+                                    mode: representant.modeTransportCarte,
+                                    animable: false
                                 )
-                                .scaleEffect(selectionCarteId == c.id ? 1.08 : 1.0)
+                                .scaleEffect(selectionCarteDansCluster ? 1.08 : 1.0)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
                                 .animation(KargoAnim.interaction(reduceMotion), value: selectionCarteId)
-                                .accessibilityLabel(Text("\(c.nom), \(c.lieuExactAffiche)"))
+                                .accessibilityLabel(Text(labelCluster))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if let relais = KargoCarteRelaisPresentation.coordonneeAffichable(pour: c),
+                       KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: c, parmi: items) {
+                        let colisAssocies = KargoCarteRelaisPresentation.colisPourSelectionRelais(
+                            pour: c,
+                            parmi: items
+                        )
+                        let labelRelais = KargoCarteRelaisPresentation.labelAccessibiliteRelais(
+                            pour: c,
+                            parmi: items,
+                            selectionId: selectedColisID
+                        )
+                        let relaisSelectionne = selectedColisID.map { id in
+                            colisAssocies.contains { $0.id == id }
+                        } ?? false
+                        Annotation(labelRelais, coordinate: relais, anchor: .bottom) {
+                            Button {
+                                KargoHaptics.selection()
+                                if colisAssocies.count > 1 {
+                                    selectionRelaisIds = colisAssocies.map(\.id)
+                                    afficherSelectionRelais = true
+                                } else {
+                                    selectionId = c.id
+                                    selectionCarteId = c.id
+                                }
+                            } label: {
+                                KargoParcelMapMarker(
+                                    symbol: "mappin.and.ellipse",
+                                    accent: KargoPalette.accent,
+                                    selected: relaisSelectionne,
+                                    size: 34,
+                                    mode: nil,
+                                    animable: false
+                                )
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.circle)
+                                .accessibilityLabel(Text(labelRelais))
                             }
                             .buttonStyle(.plain)
                         }
@@ -232,7 +498,8 @@ struct CarteColisView: View {
                                     accent: KargoPalette.accent,
                                     selected: selectedColisID == c.id,
                                     size: 34,
-                                    mode: .camion
+                                    mode: .camion,
+                                    animable: false
                                 )
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(.circle)
@@ -329,6 +596,29 @@ struct CarteColisView: View {
             }
             .sheet(isPresented: $afficherTournee) {
                 TourneeRelaisView()
+            }
+            .confirmationDialog(
+                "Choisir un colis",
+                isPresented: $afficherSelectionRelais,
+                titleVisibility: .visible
+            ) {
+                ForEach(colisPourSelectionRelais) { colis in
+                    Button("\(colis.nom) · \(colis.lieuExactAffiche)") {
+                        guard let selection = KargoCarteRelaisPresentation.identifiantsSelectionApresChoixRelais(
+                            id: colis.id,
+                            parmi: colisPourSelectionRelais
+                        ) else { return }
+                        selectionId = selection.selectionId
+                        selectionCarteId = selection.selectionCarteId
+                        selectionRelaisIds = []
+                    }
+                    .accessibilityLabel(Text("Choisir \(colis.nom), \(colis.lieuExactAffiche)"))
+                }
+                Button("Annuler", role: .cancel) {
+                    selectionRelaisIds = []
+                }
+            } message: {
+                Text("\(colisPourSelectionRelais.count) colis partagent ce point relais.")
             }
             .onDisappear {
                 mapSelectionTask?.cancel()

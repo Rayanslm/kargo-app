@@ -503,12 +503,13 @@ struct KargoParcelMapMarker: View {
     var size: CGFloat = 34
     var rotationRadians: Double = 0
     var mode: ModeTransportCarte? = nil
+    var animable: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ViewBuilder
     private var symboleAnime: some View {
-        if let mode, selected, !reduceMotion, !KargoAnim.estEnTestUI {
+        if animable, let mode, selected, !reduceMotion, !KargoAnim.estEnTestUI {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(accent)
@@ -531,7 +532,7 @@ struct KargoParcelMapMarker: View {
                 .symbolEffect(
                     .pulse,
                     options: .repeating,
-                    isActive: selected && mode == nil && !reduceMotion && !KargoAnim.estEnTestUI
+                    isActive: animable && selected && mode == nil && !reduceMotion && !KargoAnim.estEnTestUI
                 )
         }
     }

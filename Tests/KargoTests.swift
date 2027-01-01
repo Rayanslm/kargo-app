@@ -7,8 +7,8 @@ final class KargoTests: XCTestCase {
     func testHauteurHeroStandardEtAdaptationAuxTaillesAccessibilite() {
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: false),
-            560,
-            "La hauteur portrait doit correspondre à la direction approuvée de la preview."
+            620,
+            "La hauteur portrait doit correspondre à la cible validée du Hero."
         )
         XCTAssertEqual(
             KargoHomeHeroMetrics.height(isCompactVertical: true, isAccessibilitySize: false),
@@ -75,34 +75,74 @@ final class KargoTests: XCTestCase {
             CLLocationCoordinate2D(latitude: 49.0, longitude: 5.2),
             CLLocationCoordinate2D(latitude: 49.0, longitude: 5.4)
         ]
-        let gps = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.3)
+        let gps = CLLocationCoordinate2D(latitude: 49.0005, longitude: 5.3)
         let presentation = RouteColisPresentation(
             route: route,
-            positionGPS: gps,
-            destinationRelais: route.last
+            positionGPS: gps
         )
 
         XCTAssertEqual(presentation.parcouru.count, 3)
         XCTAssertEqual(presentation.restant.count, 2)
         XCTAssertEqual(presentation.parcouru.last?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
         XCTAssertEqual(presentation.restant.first?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+        XCTAssertEqual(presentation.restant.first?.latitude ?? 0, route.last?.latitude ?? 0, accuracy: 0.0001)
+        XCTAssertNotEqual(presentation.restant.first?.latitude ?? 0, gps.latitude, accuracy: 0.00001)
     }
 
-    func testRouteColisPresentationGardeRelaisCommeProchaineEtapeSansGPS() {
+    func testRouteColisPresentationNeProjettePasDeTrajetRestantSansGPSMemeAvecRelais() {
         let route = [
             CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
-            CLLocationCoordinate2D(latitude: 49.1, longitude: 5.1),
-            CLLocationCoordinate2D(latitude: 49.2, longitude: 5.2)
+            CLLocationCoordinate2D(latitude: 49.1, longitude: 5.1)
         ]
+        let relais = CLLocationCoordinate2D(latitude: 49.2, longitude: 5.2)
         let presentation = RouteColisPresentation(
             route: route,
-            positionGPS: nil,
-            destinationRelais: route.last
+            positionGPS: nil
         )
 
-        XCTAssertEqual(presentation.parcouru.count, 2)
-        XCTAssertEqual(presentation.restant.count, 2)
-        XCTAssertEqual(presentation.restant.last?.latitude ?? 0, 49.2, accuracy: 0.0001)
+        XCTAssertEqual(presentation.parcouru.count, route.count)
+        XCTAssertTrue(presentation.restant.isEmpty)
+        XCTAssertFalse(presentation.parcouru.contains { abs($0.latitude - relais.latitude) < 0.0001 })
+    }
+
+    func testRouteColisPresentationGardeLeFuturSurLaGeometrieConnueAvecGPSAligne() {
+        let route = [
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.2)
+        ]
+        let gps = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.15)
+        let relais = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.5)
+        let presentation = RouteColisPresentation(
+            route: route,
+            positionGPS: gps
+        )
+
+        XCTAssertGreaterThanOrEqual(presentation.restant.count, 2)
+        XCTAssertEqual(presentation.restant.first?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+        XCTAssertEqual(presentation.restant.last?.longitude ?? 0, route.last?.longitude ?? 0, accuracy: 0.0001)
+        XCTAssertFalse(presentation.restant.contains { abs($0.longitude - relais.longitude) < 0.0001 })
+        XCTAssertFalse(presentation.parcouru.contains { abs($0.longitude - relais.longitude) < 0.0001 })
+    }
+
+    func testRouteColisPresentationNeProjettePasVersRelaisAvecGPSNonAligneOuInvalide() {
+        let route = [
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.0),
+            CLLocationCoordinate2D(latitude: 49.0, longitude: 5.2)
+        ]
+        let relais = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.5)
+        let gpsEloigne = RouteColisPresentation(
+            route: route,
+            positionGPS: CLLocationCoordinate2D(latitude: 49.5, longitude: 5.1)
+        )
+        let gpsInvalide = RouteColisPresentation(
+            route: route,
+            positionGPS: CLLocationCoordinate2D(latitude: 95, longitude: 5.1)
+        )
+
+        XCTAssertTrue(gpsEloigne.restant.isEmpty)
+        XCTAssertTrue(gpsInvalide.restant.isEmpty)
+        XCTAssertEqual(gpsEloigne.parcouru.count, route.count)
+        XCTAssertFalse(gpsEloigne.parcouru.contains { abs($0.longitude - relais.longitude) < 0.0001 })
     }
 
     func testRouteColisPresentationNeFabriquePasDeTrajetRestantSansDestination() {
@@ -112,12 +152,518 @@ final class KargoTests: XCTestCase {
         ]
         let presentation = RouteColisPresentation(
             route: route,
-            positionGPS: nil,
-            destinationRelais: nil
+            positionGPS: nil
         )
 
         XCTAssertEqual(presentation.parcouru.count, route.count)
         XCTAssertTrue(presentation.restant.isEmpty)
+    }
+
+    func testRouteColisPresentationNeFabriquePasDeSegmentDirectSansGeometrieConnue() {
+        let gps = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.15)
+        let presentation = RouteColisPresentation(route: [], positionGPS: gps)
+        let routeUnPoint = CLLocationCoordinate2D(latitude: 49.0, longitude: 5.2)
+        let presentationUnPoint = RouteColisPresentation(route: [routeUnPoint], positionGPS: gps)
+
+        XCTAssertTrue(presentation.parcouru.isEmpty)
+        XCTAssertTrue(presentation.restant.isEmpty)
+        XCTAssertEqual(presentationUnPoint.parcouru.count, 1)
+        XCTAssertTrue(presentationUnPoint.restant.isEmpty)
+    }
+
+    func testPositionLivreurDistincteResteVisiblePendantAnimationSaufChevauchement() {
+        let gps = CLLocationCoordinate2D(latitude: 48.86, longitude: 2.36)
+        let positionLoin = CLLocationCoordinate2D(latitude: 48.87, longitude: 2.37)
+
+        let visiblePendantAnimation = KargoHeroRouteGeometry.positionLivreurVisibleSansDoublon(
+            gps: gps,
+            positionAnimee: positionLoin,
+            opaciteAnimation: 1
+        )
+        let masquePendantFonduFaible = KargoHeroRouteGeometry.positionLivreurVisibleSansDoublon(
+            gps: gps,
+            positionAnimee: gps,
+            opaciteAnimation: 0.05
+        )
+        let visibleSansAnimation = KargoHeroRouteGeometry.positionLivreurVisibleSansDoublon(
+            gps: gps,
+            positionAnimee: gps,
+            opaciteAnimation: 0
+        )
+
+        XCTAssertEqual(visiblePendantAnimation?.latitude ?? 0, gps.latitude, accuracy: 0.0001)
+        XCTAssertNil(masquePendantFonduFaible)
+        XCTAssertEqual(visibleSansAnimation?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+    }
+
+    func testHeroGardeGPSCommeMarqueurSepareAvecUnSeulScanSous12Km() {
+        let scan = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let gps = CLLocationCoordinate2D(latitude: 48.9, longitude: 2.3522)
+        let distanceScanGPS = CLLocation(latitude: scan.latitude, longitude: scan.longitude)
+            .distance(from: CLLocation(latitude: gps.latitude, longitude: gps.longitude))
+        let colis = Colis(
+            numeroSuivi: "GPS-UN-SCAN",
+            nom: "Colis scan unique",
+            marchand: "Test",
+            transporteurId: "laposte",
+            statut: .outForDelivery,
+            progression: 0.85,
+            lieuActuel: "En livraison",
+            etapes: [
+                EtapeColis(
+                    date: Date(timeIntervalSince1970: 1),
+                    titre: "Dernier scan",
+                    detail: "",
+                    lieu: "",
+                    statut: .outForDelivery,
+                    latitude: scan.latitude,
+                    longitude: scan.longitude
+                )
+            ],
+            suiviLivreur: SuiviLivreur(
+                latitude: gps.latitude,
+                longitude: gps.longitude,
+                arretsRestants: nil,
+                creneau: nil,
+                urlSuiviEnDirect: nil,
+                source: nil,
+                dernierePositionDate: Date()
+            )
+        )
+
+        let points = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+        let presentation = RouteColisPresentation(route: points, positionGPS: gps)
+
+        XCTAssertLessThan(distanceScanGPS, RouteColisPresentation.distanceMaxProjectionGPS)
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.latitude ?? 0, scan.latitude, accuracy: 0.0001)
+        XCTAssertNotEqual(points.first?.latitude ?? 0, gps.latitude, accuracy: 0.0001)
+        XCTAssertTrue(presentation.restant.isEmpty)
+    }
+
+    func testHeroNeRaccordePasGPSQuandScanEstEntre12Et90Km() {
+        let gps = CLLocationCoordinate2D(latitude: 49.1, longitude: 2.45)
+        let scanFinal = CLLocationCoordinate2D(latitude: 48.9, longitude: 2.4)
+        let distanceScanGPS = CLLocation(latitude: scanFinal.latitude, longitude: scanFinal.longitude)
+            .distance(from: CLLocation(latitude: gps.latitude, longitude: gps.longitude))
+        let colis = Colis(
+            numeroSuivi: "GPS-DISTANT-12-90",
+            nom: "Colis GPS distant",
+            marchand: "Test",
+            transporteurId: "laposte",
+            statut: .outForDelivery,
+            progression: 0.85,
+            lieuActuel: "En livraison",
+            etapes: [
+                EtapeColis(
+                    date: Date(timeIntervalSince1970: 1),
+                    titre: "Scan précédent",
+                    detail: "",
+                    lieu: "",
+                    statut: .inTransit,
+                    latitude: 48.85,
+                    longitude: 2.35
+                ),
+                EtapeColis(
+                    date: Date(timeIntervalSince1970: 2),
+                    titre: "Dernier scan",
+                    detail: "",
+                    lieu: "",
+                    statut: .outForDelivery,
+                    latitude: scanFinal.latitude,
+                    longitude: scanFinal.longitude
+                )
+            ],
+            suiviLivreur: SuiviLivreur(
+                latitude: gps.latitude,
+                longitude: gps.longitude,
+                arretsRestants: nil,
+                creneau: nil,
+                urlSuiviEnDirect: nil,
+                source: nil,
+                dernierePositionDate: Date()
+            )
+        )
+
+        let points = KargoHeroRouteGeometry.pointsParcours(pour: colis)
+
+        XCTAssertGreaterThan(distanceScanGPS, RouteColisPresentation.distanceMaxProjectionGPS)
+        XCTAssertLessThan(distanceScanGPS, 90_000)
+        XCTAssertEqual(points.count, 2)
+        XCTAssertEqual(points.last?.latitude ?? 0, scanFinal.latitude, accuracy: 0.0001)
+        XCTAssertNotEqual(points.last?.latitude ?? 0, gps.latitude, accuracy: 0.0001)
+    }
+
+    func testCarteMasqueColisUniquementQuandRelaisAffichableEtDedoublonneDestinations() {
+        let relais = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        func colis(id: UUID, statut: StatutColis, relais: CLLocationCoordinate2D) -> Colis {
+            Colis(
+                id: id,
+                numeroSuivi: "PIN-\(id.uuidString)",
+                nom: "Colis carte",
+                marchand: "Test",
+                transporteurId: "laposte",
+                statut: statut,
+                progression: 0.8,
+                lieuActuel: "Test",
+                etapes: [],
+                pickupLat: relais.latitude,
+                pickupLon: relais.longitude
+            )
+        }
+
+        let premier = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!, statut: .readyForPickup, relais: relais)
+        let doublon = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!, statut: .readyForPickup, relais: relais)
+        let transitSansRelaisAffichable = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000013")!, statut: .inTransit, relais: relais)
+        let autreRelais = CLLocationCoordinate2D(latitude: relais.latitude + 0.0001, longitude: relais.longitude)
+        let premierAutreRelais = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000014")!, statut: .readyForPickup, relais: autreRelais)
+        let representantRelaisPartage = [premier, doublon].min { $0.id.uuidString < $1.id.uuidString }!
+        let autreColisMemeRelais = representantRelaisPartage.id == premier.id ? doublon : premier
+        let coordonneeColis = CLLocationCoordinate2D(latitude: relais.latitude, longitude: relais.longitude)
+        let items = [transitSansRelaisAffichable, premier, doublon, premierAutreRelais]
+        let positionGroupe = CLLocationCoordinate2D(latitude: relais.latitude, longitude: relais.longitude)
+        let positions = Dictionary(uniqueKeysWithValues: items.map { ($0.id, positionGroupe) })
+        let clusters = KargoCarteRelaisPresentation.clustersParMembre(
+            items: items,
+            positions: positions,
+            seuilMetres: 85
+        )
+
+        XCTAssertNotNil(KargoCarteRelaisPresentation.coordonneeAffichable(pour: premier))
+        XCTAssertTrue(KargoCarteRelaisPresentation.masqueMarqueurColis(coordonneeColis, pour: premier))
+        XCTAssertEqual(clusters[transitSansRelaisAffichable.id]?.count, items.count)
+        XCTAssertEqual(clusters[premier.id]?.count, items.count)
+        XCTAssertEqual(clusters[doublon.id]?.count, items.count)
+        let relaisRendus = items.filter { item in
+            return KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: item, parmi: items)
+        }
+        XCTAssertEqual(Set(relaisRendus.map(\.id)), Set([representantRelaisPartage.id, premierAutreRelais.id]))
+        XCTAssertTrue(KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: representantRelaisPartage, parmi: items))
+        XCTAssertFalse(KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: autreColisMemeRelais, parmi: items))
+        XCTAssertTrue(KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: premierAutreRelais, parmi: items))
+        XCTAssertNil(KargoCarteRelaisPresentation.coordonneeAffichable(pour: transitSansRelaisAffichable))
+        XCTAssertFalse(KargoCarteRelaisPresentation.masqueMarqueurColis(coordonneeColis, pour: transitSansRelaisAffichable))
+    }
+
+    func testCarteDedoublonneDestinationPartageeEntreClustersDistincts() {
+        func colis(id: UUID, relais: CLLocationCoordinate2D) -> Colis {
+            Colis(
+                id: id,
+                numeroSuivi: "RELAIS-GLOBAL-\(id.uuidString)",
+                nom: "Colis relais global",
+                marchand: "Test",
+                transporteurId: "laposte",
+                statut: .readyForPickup,
+                progression: 0.95,
+                lieuActuel: "À retirer",
+                etapes: [],
+                pickupLat: relais.latitude,
+                pickupLon: relais.longitude
+            )
+        }
+
+        let relaisPartage = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let relaisDistinct = CLLocationCoordinate2D(latitude: 51.5074, longitude: -0.1278)
+        let premier = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000021")!, relais: relaisPartage)
+        let second = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000022")!, relais: relaisPartage)
+        let autreDestination = colis(id: UUID(uuidString: "00000000-0000-0000-0000-000000000023")!, relais: relaisDistinct)
+        let representantRelaisPartage = [premier, second].min { $0.id.uuidString < $1.id.uuidString }!
+        let items = [premier, second, autreDestination]
+        let positions: [UUID: CLLocationCoordinate2D] = [
+            premier.id: CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522),
+            second.id: CLLocationCoordinate2D(latitude: 51.5074, longitude: -0.1278),
+            autreDestination.id: CLLocationCoordinate2D(latitude: 40.7128, longitude: -74.0060)
+        ]
+        let clusters = KargoCarteRelaisPresentation.clustersParMembre(
+            items: items,
+            positions: positions,
+            seuilMetres: 1_000
+        )
+        let relaisRendus = items.filter {
+            KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: $0, parmi: items)
+        }
+
+        XCTAssertEqual(clusters[premier.id]?.count, 1)
+        XCTAssertEqual(clusters[second.id]?.count, 1)
+        XCTAssertEqual(clusters[autreDestination.id]?.count, 1)
+        XCTAssertEqual(Set(relaisRendus.map(\.id)), Set([representantRelaisPartage.id, autreDestination.id]))
+    }
+
+    func testPinRelaisPartageOuvreChoixEtSelectionneColisNonLeader() {
+        let relais = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let idLeader = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let idNonLeader = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let positionLeader = CLLocationCoordinate2D(latitude: relais.latitude + 0.00005, longitude: relais.longitude)
+        let positionNonLeader = CLLocationCoordinate2D(latitude: relais.latitude, longitude: relais.longitude - 0.00005)
+
+        func colis(id: UUID, nom: String, position: CLLocationCoordinate2D) -> Colis {
+            Colis(
+                id: id,
+                numeroSuivi: "PIN-PARTAGE-\(id.uuidString)",
+                nom: nom,
+                marchand: "Test",
+                transporteurId: "laposte",
+                statut: .outForDelivery,
+                progression: 0.9,
+                lieuActuel: "En livraison",
+                etapes: [],
+                pickupLat: relais.latitude,
+                pickupLon: relais.longitude,
+                suiviLivreur: SuiviLivreur(
+                    latitude: position.latitude,
+                    longitude: position.longitude,
+                    arretsRestants: nil,
+                    creneau: nil,
+                    urlSuiviEnDirect: nil,
+                    source: nil,
+                    dernierePositionDate: Date()
+                )
+            )
+        }
+
+        let leader = colis(id: idLeader, nom: "Colis principal", position: positionLeader)
+        let nonLeader = colis(id: idNonLeader, nom: "Colis secondaire", position: positionNonLeader)
+        let items = [nonLeader, leader]
+        let colisAssocies = KargoCarteRelaisPresentation.colisPourSelectionRelais(pour: leader, parmi: items)
+
+        XCTAssertTrue(KargoCarteRelaisPresentation.masqueMarqueurColis(positionLeader, pour: leader))
+        XCTAssertTrue(KargoCarteRelaisPresentation.masqueMarqueurColis(positionNonLeader, pour: nonLeader))
+        XCTAssertTrue(KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: leader, parmi: items))
+        XCTAssertFalse(KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: nonLeader, parmi: items))
+        XCTAssertEqual(colisAssocies.map(\.id), [idLeader, idNonLeader])
+        XCTAssertTrue(colisAssocies.count > 1)
+
+        guard let choixNonLeader = colisAssocies.first(where: { $0.id == idNonLeader }),
+              let selection = KargoCarteRelaisPresentation.identifiantsSelectionApresChoixRelais(
+                  id: choixNonLeader.id,
+                  parmi: colisAssocies
+              ) else {
+            XCTFail("Le pin partagé doit permettre de sélectionner le colis non leader.")
+            return
+        }
+        XCTAssertEqual(selection.selectionId, idNonLeader)
+        XCTAssertEqual(selection.selectionCarteId, idNonLeader)
+
+        let label = KargoCarteRelaisPresentation.labelAccessibiliteRelais(
+            pour: leader,
+            parmi: items,
+            selectionId: selection.selectionId
+        )
+        XCTAssertTrue(label.contains("Point relais partagé. 2 colis."))
+        XCTAssertTrue(label.contains("Colis sélectionné : Colis secondaire"))
+        XCTAssertFalse(label.contains("Colis sélectionné : Colis principal"))
+        XCTAssertTrue(label.contains("Touchez pour choisir un autre colis."))
+    }
+
+    func testCarteDedoublonneRelaisDansUneToleranceCoordonneeBornee() {
+        let destination = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        func colis(id: UUID, relais: CLLocationCoordinate2D) -> Colis {
+            Colis(
+                id: id,
+                numeroSuivi: "SEUIL-RELAIS-\(id.uuidString)",
+                nom: "Colis seuil relais",
+                marchand: "Test",
+                transporteurId: "laposte",
+                statut: .readyForPickup,
+                progression: 0.95,
+                lieuActuel: "À retirer",
+                etapes: [],
+                pickupLat: relais.latitude,
+                pickupLon: relais.longitude
+            )
+        }
+
+        let memeRelaisDansLeSeuil = CLLocationCoordinate2D(
+            latitude: destination.latitude + 0.000009,
+            longitude: destination.longitude + 0.000009
+        )
+        let autreRelaisHorsSeuil = CLLocationCoordinate2D(
+            latitude: destination.latitude + 0.000011,
+            longitude: destination.longitude
+        )
+        let premier = colis(id: UUID(), relais: destination)
+        let presqueIdentique = colis(id: UUID(), relais: memeRelaisDansLeSeuil)
+        let distinct = colis(id: UUID(), relais: autreRelaisHorsSeuil)
+        let items = [premier, presqueIdentique, distinct]
+        let associes = KargoCarteRelaisPresentation.colisPourSelectionRelais(pour: premier, parmi: items)
+
+        XCTAssertEqual(Set(associes.map(\.id)), Set([premier.id, presqueIdentique.id]))
+        XCTAssertFalse(associes.contains(where: { $0.id == distinct.id }))
+    }
+
+    func testClusterCarteMasqueLeaderGardeEntreeVisiblePourMembreSansRelais() {
+        let relais = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let idLeader = UUID(uuidString: "00000000-0000-0000-0000-000000000031")!
+        let idMembreVisible = UUID(uuidString: "00000000-0000-0000-0000-000000000032")!
+        let positionLeader = CLLocationCoordinate2D(latitude: relais.latitude + 0.00005, longitude: relais.longitude)
+        let positionMembre = CLLocationCoordinate2D(latitude: relais.latitude + 0.00006, longitude: relais.longitude)
+        func suivi(_ position: CLLocationCoordinate2D) -> SuiviLivreur {
+            SuiviLivreur(
+                latitude: position.latitude,
+                longitude: position.longitude,
+                arretsRestants: nil,
+                creneau: nil,
+                urlSuiviEnDirect: nil,
+                source: nil,
+                dernierePositionDate: Date()
+            )
+        }
+        let leader = Colis(
+            id: idLeader,
+            numeroSuivi: "CLUSTER-LEADER",
+            nom: "Colis au relais",
+            marchand: "Test",
+            transporteurId: "laposte",
+            statut: .outForDelivery,
+            progression: 0.9,
+            lieuActuel: "En livraison",
+            etapes: [],
+            pickupLat: relais.latitude,
+            pickupLon: relais.longitude,
+            suiviLivreur: suivi(positionLeader)
+        )
+        let membreVisible = Colis(
+            id: idMembreVisible,
+            numeroSuivi: "CLUSTER-MEMBRE",
+            nom: "Colis sans relais",
+            marchand: "Test",
+            transporteurId: "laposte",
+            statut: .inTransit,
+            progression: 0.7,
+            lieuActuel: "En transit",
+            etapes: [],
+            suiviLivreur: suivi(positionMembre)
+        )
+        let items = [membreVisible, leader]
+        let positions: [UUID: CLLocationCoordinate2D] = [
+            idLeader: positionLeader,
+            idMembreVisible: positionMembre
+        ]
+        let clusters = KargoCarteRelaisPresentation.clustersParMembre(
+            items: items,
+            positions: positions,
+            seuilMetres: 100
+        )
+        guard let cluster = clusters[idLeader],
+              let representant = KargoCarteRelaisPresentation.representantVisibleDuCluster(
+                  membres: cluster,
+                  positions: positions
+              ) else {
+            XCTFail("Le cluster doit conserver un représentant visible et tapable.")
+            return
+        }
+
+        XCTAssertTrue(KargoCarteRelaisPresentation.masqueMarqueurColis(positionLeader, pour: leader))
+        XCTAssertNil(KargoCarteRelaisPresentation.coordonneeAffichable(pour: membreVisible))
+        XCTAssertFalse(KargoCarteRelaisPresentation.masqueMarqueurColis(positionMembre, pour: membreVisible))
+        XCTAssertEqual(representant.id, idMembreVisible)
+
+        guard let prochain = KargoCarteRelaisPresentation.prochainColisDansCluster(
+            cluster,
+            selectionId: idLeader
+        ) else {
+            XCTFail("Le marqueur visible doit permettre de parcourir les membres du cluster.")
+            return
+        }
+        let selection = KargoCarteRelaisPresentation.identifiantsSelection(pour: prochain.id)
+        XCTAssertEqual(prochain.id, idMembreVisible)
+        XCTAssertEqual(selection.selectionId, idMembreVisible)
+        XCTAssertEqual(selection.selectionCarteId, idMembreVisible)
+
+        let label = KargoCarteRelaisPresentation.labelAccessibiliteCluster(
+            representant: representant,
+            membres: cluster,
+            selectionId: selection.selectionId
+        )
+        XCTAssertTrue(label.contains("Cluster de 2 colis."))
+        XCTAssertTrue(label.contains("Colis sélectionné : Colis sans relais"))
+        XCTAssertFalse(label.contains("Colis sélectionné : Colis au relais"))
+    }
+
+    func testClustersCarteAABCSontDeterministesEtSansChevauchement() {
+        func colis(_ id: UUID) -> Colis {
+            Colis(
+                id: id,
+                numeroSuivi: "CLUSTER-\(id.uuidString)",
+                nom: "Colis cluster",
+                marchand: "Test",
+                transporteurId: "laposte",
+                statut: .inTransit,
+                progression: 0.5,
+                lieuActuel: "En transit",
+                etapes: []
+            )
+        }
+
+        let a = colis(UUID())
+        let b = colis(UUID())
+        let c = colis(UUID())
+        let items = [a, b, c]
+        let permutations = [
+            [a, b, c], [a, c, b], [b, a, c],
+            [b, c, a], [c, a, b], [c, b, a]
+        ]
+        let positions: [UUID: CLLocationCoordinate2D] = [
+            a.id: CLLocationCoordinate2D(latitude: 48, longitude: 2.0),
+            b.id: CLLocationCoordinate2D(latitude: 48, longitude: 2.001),
+            c.id: CLLocationCoordinate2D(latitude: 48, longitude: 2.002)
+        ]
+        func partition(_ ordre: [Colis]) -> [String] {
+            let clusters = KargoCarteRelaisPresentation.clustersParMembre(
+                items: ordre,
+                positions: positions,
+                seuilMetres: 100
+            )
+            return Set(ordre.compactMap { clusters[$0.id] }.map { groupe in
+                groupe.map { $0.id.uuidString }.sorted().joined(separator: "|")
+            }).sorted()
+        }
+        let partitions = permutations.map(partition)
+        XCTAssertEqual(partitions.count, 6)
+        XCTAssertTrue(partitions.dropFirst().allSatisfy { $0 == partitions[0] })
+
+        let clusters = KargoCarteRelaisPresentation.clustersParMembre(
+            items: items,
+            positions: positions,
+            seuilMetres: 100
+        )
+        let groupes = Array(Set(clusters.values.map { Set($0.map(\.id)) }))
+        XCTAssertEqual(Set(clusters.keys), Set(items.map(\.id)))
+        for index in groupes.indices {
+            for autreIndex in groupes.indices where autreIndex > index {
+                XCTAssertTrue(groupes[index].isDisjoint(with: groupes[autreIndex]))
+            }
+        }
+    }
+
+    func testHeroExclutRelaisFallbackAvecPINEtGPSPerime() {
+        let relais = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let colis = Colis(
+            numeroSuivi: "PIN-TEST-1",
+            nom: "Colis au relais",
+            marchand: "Test",
+            transporteurId: "laposte",
+            statut: .outForDelivery,
+            progression: 0.85,
+            lieuActuel: "Point relais",
+            etapes: [],
+            codeRetrait: "123456",
+            pickupLat: relais.latitude,
+            pickupLon: relais.longitude,
+            suiviLivreur: SuiviLivreur(
+                latitude: 48.9,
+                longitude: relais.longitude,
+                arretsRestants: nil,
+                creneau: nil,
+                urlSuiviEnDirect: nil,
+                source: nil,
+                dernierePositionDate: Date().addingTimeInterval(-3_600)
+            )
+        )
+
+        XCTAssertTrue(colis.aUnCodeRetrait)
+        XCTAssertEqual(colis.coordonneeActuelle?.latitude ?? 0, relais.latitude, accuracy: 0.0001)
+        XCTAssertTrue(KargoHeroRouteGeometry.pointsParcours(pour: colis).isEmpty)
     }
 
     // MARK: - 1. Couverture locale des 73 transporteurs
@@ -851,22 +1397,40 @@ final class KargoTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(queue.count, 2)
         XCTAssertTrue(KargoHeroRouteGeometry.tranche(courbe: courbe, de: 0.5, a: 0.5).isEmpty)
 
-        XCTAssertTrue(KargoHeroRouteGeometry.animationAutorisee(
-            estSelectionnee: true, sceneActive: true, reduceMotion: false,
-            estUITest: false, aPositionReelle: true, nombrePoints: 1
-        ), "Un seul point GPS doit déclencher l'animation du colis sur place.")
-        XCTAssertTrue(KargoHeroRouteGeometry.animationAutorisee(
-            estSelectionnee: true, sceneActive: true, reduceMotion: false,
-            estUITest: false, aPositionReelle: false, nombrePoints: 1
-        ), "Un scan géolocalisé unique doit aussi animer son halo.")
         XCTAssertFalse(KargoHeroRouteGeometry.animationAutorisee(
             estSelectionnee: true, sceneActive: true, reduceMotion: false,
-            estUITest: false, aPositionReelle: false, nombrePoints: 0
+            estUITest: false, nombrePoints: 1
+        ), "Un seul point confirmé reste statique.")
+        XCTAssertTrue(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: false,
+            estUITest: false, nombrePoints: 2
+        ), "Deux coordonnées connues suffisent pour animer leur segment.")
+        XCTAssertFalse(KargoHeroRouteGeometry.animationAutorisee(
+            estSelectionnee: true, sceneActive: true, reduceMotion: false,
+            estUITest: false, nombrePoints: 0
         ))
         XCTAssertFalse(KargoHeroRouteGeometry.animationAutorisee(
             estSelectionnee: true, sceneActive: true, reduceMotion: true,
-            estUITest: false, aPositionReelle: true, nombrePoints: 1
+            estUITest: false, nombrePoints: 2
         ))
+
+        let gpsLivreur = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3522)
+        let colisProche = CLLocationCoordinate2D(latitude: 48.8568, longitude: 2.3522)
+        let relaisProche = CLLocationCoordinate2D(latitude: 48.8566, longitude: 2.3524)
+        XCTAssertNil(KargoHeroRouteGeometry.positionLivreurDistincte(
+            gps: gpsLivreur,
+            procheDe: [colisProche, nil]
+        ), "Le repère livreur ne doit pas doubler celui du colis.")
+        XCTAssertNil(KargoHeroRouteGeometry.positionLivreurDistincte(
+            gps: gpsLivreur,
+            procheDe: [nil, relaisProche]
+        ), "Le repère livreur ne doit pas se superposer au relais.")
+        let livreurDistinct = try XCTUnwrap(KargoHeroRouteGeometry.positionLivreurDistincte(
+            gps: gpsLivreur,
+            procheDe: [CLLocationCoordinate2D(latitude: 49.0, longitude: 2.35), relaisProche]
+        ))
+        XCTAssertEqual(livreurDistinct.latitude, gpsLivreur.latitude, accuracy: 0.0001)
+        XCTAssertEqual(livreurDistinct.longitude, gpsLivreur.longitude, accuracy: 0.0001)
 
         // Le Hero boucle en continu sur un cycle ralenti de 18 s.
         let dureeCycle: TimeInterval = 18.0
