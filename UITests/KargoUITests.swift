@@ -571,8 +571,8 @@ final class KargoUITests: XCTestCase {
         let texteDeveloppeReconnu = texteDeveloppe?.texte ?? ""
         let largeurCompacte = texteCompact?.cadreNormalise.width ?? 0
         let hauteurCompacte = texteCompact?.cadreNormalise.height ?? 0
-        let largeurDeveloppee = texteDeveloppee?.cadreNormalise.width ?? 0
-        let hauteurDeveloppee = texteDeveloppee?.cadreNormalise.height ?? 0
+        let largeurDeveloppee = texteDeveloppe?.cadreNormalise.width ?? 0
+        let hauteurDeveloppee = texteDeveloppe?.cadreNormalise.height ?? 0
         XCTAssertGreaterThanOrEqual(largeurCompacte, 0.15, "La capsule compacte réelle n'a pas été détectée.")
         XCTAssertLessThanOrEqual(largeurCompacte, 0.35, "La première capture dépasse la borne de largeur compacte.")
         XCTAssertGreaterThanOrEqual(hauteurCompacte, 0.02, "La capsule compacte n'a pas une hauteur plausible.")
