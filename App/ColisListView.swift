@@ -2,6 +2,18 @@ import SwiftUI
 import MapKit
 import UIKit
 
+enum KargoHomeHeroMetrics {
+    static let standardHeight: CGFloat = 376
+    static let compactHeight: CGFloat = 344
+    static let accessibilityHeight: CGFloat = 520
+
+    static func height(isCompactVertical: Bool, isAccessibilitySize: Bool) -> CGFloat {
+        if isAccessibilitySize { return accessibilityHeight }
+        if isCompactVertical { return compactHeight }
+        return standardHeight
+    }
+}
+
 private enum TriColis: String, CaseIterable, Identifiable {
     case intelligent = "Tri intelligent"
     case eta = "Livraison la plus proche"
@@ -72,9 +84,10 @@ struct ColisListView: View {
     }
 
     private var hauteurHero: CGFloat {
-        if verticalSizeClass == .compact { return 360 }
-        if dynamicTypeSize.isAccessibilitySize { return 590 }
-        return 410
+        KargoHomeHeroMetrics.height(
+            isCompactVertical: verticalSizeClass == .compact,
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+        )
     }
 
     private var incidentsActifs: [Colis] {
@@ -334,17 +347,10 @@ struct ColisListView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         if !rechercheActive && !store.colisActifs.isEmpty {
-                            // La carte est le premier élément visuel. L'estimation est intégrée
-                            // directement au-dessus de la carte, sans créer une seconde carte/bloc.
+                            // Le panneau d’informations et l’estimation sont intégrés à chaque page Hero.
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
                                 .zIndex(0)
-                            PredictionAccueilBanner(
-                                colisSelectionne: colisHero.first(where: { $0.id == heroSelectedId }) ?? colisHero.first
-                            )
-                            .padding(.horizontal, 16)
-                            .padding(.top, 10)
-                            .padding(.bottom, 4)
                         } else if !rechercheActive {
                             heroCarteAppleTV(estSplit: estSplit)
                                 .padding(.horizontal, -16)
@@ -386,9 +392,12 @@ struct ColisListView: View {
                                             }
                                             ouvrirColis(item.id, estSplit: estSplit)
                                         } label: {
-                                            carteColis(item, estSelectionne: heroSelectedId == item.id)
-                                                .frame(width: sizeClass == .compact ? 195 : 210)
-                                                .frame(maxHeight: .infinity, alignment: .top)
+                                            let carte = carteColis(item, estSelectionne: heroSelectedId == item.id)
+                                            if sizeClass == .compact {
+                                                carte.containerRelativeFrame(.horizontal, count: 2, spacing: 16)
+                                            } else {
+                                                carte.frame(width: 210)
+                                            }
                                         }
                                         .buttonStyle(CartePressionStyle())
                                         .accessibilityIdentifier("home-parcel-card-\(index)")
@@ -397,7 +406,6 @@ struct ColisListView: View {
                                 .padding(.horizontal, 2)
                                 .padding(.vertical, 4)
                             }
-                            .scrollClipDisabled()
                             .accessibilityIdentifier("home-parcel-carousel")
 
                         }
@@ -520,7 +528,7 @@ struct ColisListView: View {
                     Image(systemName: "chart.bar.fill")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(KargoPalette.encre)
-                        .frame(width: 42, height: 42)
+                        .frame(width: 44, height: 44)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -597,10 +605,6 @@ struct ColisListView: View {
         .safeAreaPadding(.top)
         .padding(.top, sizeClass == .compact ? 100 : 12)
         .padding(.bottom, sizeClass == .compact ? 6 : 8)
-        .background(alignment: .top) {
-            LinearGradient(colors: [KargoPalette.fond.opacity(0.94), KargoPalette.fond.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 116).allowsHitTesting(false)
-        }
         .opacity(KargoScrollChrome.opacity(progression))
         .offset(y: KargoScrollChrome.offset(progression))
         .allowsHitTesting(KargoScrollChrome.estInteractif(progression))
@@ -1109,7 +1113,8 @@ struct ColisListView: View {
                     Text(c.lieuExactAffiche.isEmpty ? c.marchand : c.lieuExactAffiche)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
 
@@ -1151,6 +1156,7 @@ struct ColisListView: View {
                 .stroke(estSelectionne ? KargoPalette.cyan.opacity(0.82) : KargoPalette.bordureSubtile, lineWidth: estSelectionne ? 1.5 : 0.7)
         )
         .shadow(color: .black.opacity(estSelectionne ? 0.22 : 0.12), radius: estSelectionne ? 14 : 8, y: 4)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Gmail & Pastille état moteur / serveur
@@ -1789,7 +1795,7 @@ private struct KargoHeroMapPage: View {
     }
 
     private var couleurTrajetHero: Color {
-        .white
+        KargoPalette.graphite
     }
 
     @ViewBuilder
@@ -2022,7 +2028,8 @@ private struct KargoHeroMapPage: View {
                 Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity).frame(height: hauteur * 0.48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Ouvrir la section Carte centrée sur \(colis.nom)")
+            .accessibilityLabel("Carte de \(colis.nom), \(ligneEyebrow), \(ligneMetadonnees)")
+            .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
             // 2. Voile supérieur subtil pour que l'heure 9:41 et « Kargo » restent ultra-lisibles
             VStack {
@@ -2043,8 +2050,8 @@ private struct KargoHeroMapPage: View {
                         .foregroundStyle(KargoPalette.encre.opacity(0.94)).lineLimit(1)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.white.opacity(0.10), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7))
+                .background(KargoPalette.surfaceCalme.opacity(0.94), in: Capsule())
+                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.7))
 
                 // Nom et informations sur une surface lisible, indépendante des routes de la carte.
                 Button(action: onOuvrir) {
@@ -2062,9 +2069,11 @@ private struct KargoHeroMapPage: View {
                             .foregroundStyle(KargoPalette.encre.opacity(0.82))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
+
+                        PredictionAccueilBanner(colisSelectionne: colis)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity)
                     .background(KargoPalette.surfaceCalme.opacity(0.94), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
@@ -2087,10 +2096,11 @@ private struct KargoHeroMapPage: View {
                             Text("Ouvrir")
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(Color(red: 0.05, green: 0.08, blue: 0.13))
+                        .foregroundStyle(KargoPalette.encre)
                         .padding(.horizontal, 26)
                         .frame(height: 44)
-                        .background(.white, in: .capsule)
+                        .background(KargoPalette.surfaceCalme, in: .capsule)
+                        .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
                     }
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
@@ -2145,11 +2155,6 @@ private struct KargoHeroMapPage: View {
             .padding(.bottom, total > 1 ? 36 : 18)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
-            .background(alignment: .bottom) {
-                KargoPalette.heroBottomFade(colorScheme)
-                    .frame(height: 300)
-                .allowsHitTesting(false)
-            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)

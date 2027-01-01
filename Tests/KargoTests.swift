@@ -4,6 +4,21 @@ import CoreLocation
 @testable import Kargo
 
 final class KargoTests: XCTestCase {
+    func testHauteurHeroStandardEtAdaptationAuxTaillesAccessibilite() {
+        XCTAssertEqual(
+            KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: false),
+            376,
+            "La hauteur portrait standard du Hero doit rester dans la cible 360–380 pt."
+        )
+        XCTAssertEqual(
+            KargoHomeHeroMetrics.height(isCompactVertical: true, isAccessibilitySize: false),
+            344
+        )
+        let grandePolice = KargoHomeHeroMetrics.height(isCompactVertical: false, isAccessibilitySize: true)
+        XCTAssertGreaterThan(grandePolice, 376, "Le Hero doit réserver plus d’espace aux grandes tailles de texte.")
+        XCTAssertLessThan(grandePolice, 590, "La variante accessibilité doit rester plus compacte que l’ancienne hauteur.")
+    }
+
     /// Un envoi Apple Watch antérieur, sans coordonnées de relais, doit rester lisible.
     func testPayloadWatchSansCoordonneesResteDecodable() throws {
         let ancien = #"{"id":"1","name":"Colis","carrier":"Colissimo","status":"in_transit","statusLabel":"En transit","progress":0.5,"location":"Reims","eta":""}"#

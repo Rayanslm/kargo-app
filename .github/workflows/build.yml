@@ -8,6 +8,12 @@ on:
       - 'verify/**'
       - 'release/**'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publier l’IPA validée sur SideStore"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -459,8 +465,8 @@ jobs:
   publish:
     name: Publier sur SideStore après validation complète
     needs: [build]
-    # Publication SideStore déclenchable manuellement depuis GitHub Actions après validation complète.
-    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/kargo-3.2')
+    # Aucun push ne publie; publication manuelle seulement après opt-in explicite.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && (github.ref == 'refs/heads/feat/kargo-3.1-redesign' || github.ref == 'refs/heads/feat/kargo-3.2')
     runs-on: bitrise-runner-Kargo
     timeout-minutes: 10
     steps:

@@ -284,6 +284,43 @@ final class KargoUITests: XCTestCase {
         capture("14-reglages-interrupteurs-sombre")
     }
 
+    /// Vérifie l’intégration du panneau Hero et le viewport des cartes avec une grande taille de texte.
+    func testHeroEstimationIntegreeEtCartesNonCoupeesEnGrandePolice() throws {
+        lancer(argumentsSupplementaires: [
+            "--force-appearance", "light",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"
+        ])
+
+        let hero = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let estimation = app.descendants(matching: .any).matching(identifier: "hero-prediction-inline").firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 10), "La première page Hero doit apparaître.")
+        XCTAssertTrue(estimation.waitForExistence(timeout: 10), "L’estimation doit être intégrée au Hero.")
+        XCTAssertLessThanOrEqual(estimation.frame.maxY, hero.frame.maxY + 1, "L’estimation ne doit pas sortir du viewport Hero.")
+
+        let boutonOuvrir = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ouvrir '")).firstMatch
+        if boutonOuvrir.exists {
+            XCTAssertFalse(estimation.frame.intersects(boutonOuvrir.frame), "L’estimation ne doit pas recouvrir l’action principale.")
+        }
+
+        let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
+        let premiereCarte = app.buttons["home-parcel-card-0"]
+        for _ in 0..<5 where !carrousel.isHittable || !premiereCarte.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "Le carrousel doit rester accessible sous le Hero.")
+        XCTAssertTrue(premiereCarte.waitForExistence(timeout: 8), "La première carte doit être accessible.")
+        XCTAssertGreaterThan(premiereCarte.frame.height, 160, "La carte ne doit pas être réduite à une bande coupée.")
+        XCTAssertGreaterThanOrEqual(premiereCarte.frame.minY, carrousel.frame.minY - 1)
+        XCTAssertLessThanOrEqual(premiereCarte.frame.maxY, carrousel.frame.maxY + 1, "La carte doit rester entièrement dans le viewport vertical.")
+        for index in [0, 1] {
+            let carteVisible = app.buttons["home-parcel-card-\(index)"]
+            if carteVisible.exists {
+                XCTAssertGreaterThanOrEqual(carteVisible.frame.minX, carrousel.frame.minX - 1, "Une carte ne doit pas dépasser le bord gauche du viewport horizontal.")
+                XCTAssertLessThanOrEqual(carteVisible.frame.maxX, carrousel.frame.maxX + 1, "Une carte ne doit pas dépasser le bord droit du viewport horizontal.")
+            }
+        }
+    }
+
     /// Capture la vraie Dynamic Island du SpringBoard avec une Live Activity ActivityKit active.
     func testDynamicIslandLiveActivity() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "dark", "--screenshot-live-activity"])

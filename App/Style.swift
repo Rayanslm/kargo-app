@@ -72,7 +72,7 @@ enum KargoPalette {
     static let noir = Color.black
 
     static func heroTopFade(_ scheme: ColorScheme) -> LinearGradient {
-        let scrim = scheme == .dark ? noir : Color.white
+        let scrim = fond
         return LinearGradient(stops: [
             .init(color: scrim.opacity(0.82), location: 0.0),
             .init(color: scrim.opacity(0.52), location: 0.42),
@@ -130,9 +130,9 @@ enum KargoPalette {
         heroBottomFade(scheme)
     }
 
-    /// Fondu du Hero adapté au thème : scrim noir en sombre, clair en mode clair.
+    /// Fondu du Hero raccordé au fond sémantique en clair comme en sombre.
     static func heroBottomFade(_ scheme: ColorScheme) -> LinearGradient {
-        let scrim = scheme == .dark ? KargoPalette.noir : Color.white
+        let scrim = fond
         return LinearGradient(
             stops: [
                 .init(color: .clear, location: 0.00),
