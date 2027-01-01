@@ -459,7 +459,8 @@ struct ColisListView: View {
                                 .padding(.vertical, 4)
                             }
                             .accessibilityIdentifier("home-parcel-carousel")
-                            .contentMargins(.horizontal, 20, for: .scrollContent)
+                            .contentMargins(.leading, 29, for: .scrollContent)
+                            .contentMargins(.trailing, 20, for: .scrollContent)
 
                         }
 
