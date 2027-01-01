@@ -104,12 +104,21 @@ final class KargoUITests: XCTestCase {
         }
     }
 
+    private func verifierTitreHeroSansChevauchement() {
+        let entete = app.descendants(matching: .any).matching(identifier: "home-header-title").firstMatch
+        let titreColis = app.descendants(matching: .any).matching(identifier: "hero-parcel-name").firstMatch
+        XCTAssertTrue(entete.waitForExistence(timeout: 10), "Le titre de l’accueil doit être présent.")
+        XCTAssertTrue(titreColis.waitForExistence(timeout: 10), "Le titre du colis Hero doit être présent.")
+        XCTAssertFalse(entete.frame.intersects(titreColis.frame), "Le titre de l’accueil ne doit pas chevaucher le texte du colis.")
+    }
+
     /// 1. Parcours express Mode Clair : Hero Map + swipe 2/3 + liste unifiée + fiche colis + Carte + Réglages + Gmail.
     func testExpressClair() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "light"])
 
         // 1a. Accueil Hero Carte MapKit + fondu dégradé + bandeau (1/3)
         capture("01-accueil-hero-clair")
+        verifierTitreHeroSansChevauchement()
 
         // 1b. Le ScrollView SwiftUI n'est pas toujours exposé comme XCUIElementTypeScrollView.
         // On vérifie d'abord le compteur du Hero, puis on effectue le même geste horizontal
@@ -182,6 +191,7 @@ final class KargoUITests: XCTestCase {
 
         // 2a. Accueil Hero Carte Sombre (1/3)
         capture("08-accueil-hero-sombre")
+        verifierTitreHeroSansChevauchement()
 
         // 2b. Le même contrat de pagination est vérifié en mode sombre.
         let compteur = app.descendants(matching: .any).matching(identifier: "hero-counter").firstMatch
@@ -291,16 +301,25 @@ final class KargoUITests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"
         ])
 
-        let hero = app.descendants(matching: .any).matching(identifier: "hero-card-0").firstMatch
+        let heroViewport = app.descendants(matching: .any).matching(identifier: "hero-carousel").firstMatch
+        let panneauColis = app.buttons["hero-parcel-title"]
         let estimation = app.descendants(matching: .any).matching(identifier: "hero-prediction-inline").firstMatch
-        XCTAssertTrue(hero.waitForExistence(timeout: 10), "La première page Hero doit apparaître.")
+        XCTAssertTrue(heroViewport.waitForExistence(timeout: 10), "Le viewport du Hero doit apparaître.")
+        XCTAssertTrue(panneauColis.waitForExistence(timeout: 10), "Le panneau du colis doit être visible dans le Hero.")
         XCTAssertTrue(estimation.waitForExistence(timeout: 10), "L’estimation doit être intégrée au Hero.")
-        XCTAssertLessThanOrEqual(estimation.frame.maxY, hero.frame.maxY + 1, "L’estimation ne doit pas sortir du viewport Hero.")
+        verifierTitreHeroSansChevauchement()
+        XCTAssertGreaterThanOrEqual(estimation.frame.minY, panneauColis.frame.minY - 1, "L’estimation doit rester dans le panneau du colis.")
+        XCTAssertLessThanOrEqual(estimation.frame.maxY, panneauColis.frame.maxY + 1, "L’estimation doit rester dans le panneau du colis.")
+        XCTAssertLessThanOrEqual(panneauColis.frame.maxY, heroViewport.frame.maxY + 1, "Le panneau du colis ne doit pas sortir du viewport Hero.")
 
-        let boutonOuvrir = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ouvrir '")).firstMatch
-        if boutonOuvrir.exists {
-            XCTAssertFalse(estimation.frame.intersects(boutonOuvrir.frame), "L’estimation ne doit pas recouvrir l’action principale.")
-        }
+        let boutonOuvrir = app.buttons["hero-open-parcel"]
+        XCTAssertTrue(boutonOuvrir.waitForExistence(timeout: 10), "Le CTA Ouvrir doit apparaître dans le Hero.")
+        XCTAssertTrue(boutonOuvrir.isHittable, "Le CTA Ouvrir doit rester utilisable avec la grande taille de texte.")
+        XCTAssertFalse(estimation.frame.intersects(boutonOuvrir.frame), "L’estimation ne doit pas recouvrir l’action principale.")
+        XCTAssertGreaterThanOrEqual(boutonOuvrir.frame.minX, heroViewport.frame.minX - 1, "Le CTA ne doit pas dépasser le bord gauche du Hero.")
+        XCTAssertLessThanOrEqual(boutonOuvrir.frame.maxX, heroViewport.frame.maxX + 1, "Le CTA ne doit pas dépasser le bord droit du Hero.")
+        XCTAssertGreaterThanOrEqual(boutonOuvrir.frame.minY, heroViewport.frame.minY - 1, "Le CTA ne doit pas dépasser le haut du Hero.")
+        XCTAssertLessThanOrEqual(boutonOuvrir.frame.maxY, heroViewport.frame.maxY + 1, "Le CTA doit rester entièrement dans le Hero.")
 
         let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
         let premiereCarte = app.buttons["home-parcel-card-0"]

@@ -2063,6 +2063,7 @@ private struct KargoHeroMapPage: View {
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("hero-parcel-name")
 
                         Text(ligneMetadonnees)
                             .font(.footnote.weight(.medium))
@@ -2080,6 +2081,7 @@ private struct KargoHeroMapPage: View {
                     .shadow(color: KargoPalette.noir.opacity(0.10), radius: 12, y: 4)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("hero-parcel-title")
                 .padding(.horizontal, 20)
 
                 // Piste de progression hairline monochrome centrée
@@ -2104,6 +2106,7 @@ private struct KargoHeroMapPage: View {
                     }
                     .buttonStyle(CartePressionStyle())
                     .accessibilityLabel("Ouvrir \(colis.nom)")
+                    .accessibilityIdentifier("hero-open-parcel")
 
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
@@ -2152,7 +2155,8 @@ private struct KargoHeroMapPage: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.bottom, total > 1 ? 36 : 18)
+            .padding(.top, total > 1 ? 24 : 12)
+            .padding(.bottom, total > 1 ? 12 : 6)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
         }
