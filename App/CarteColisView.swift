@@ -347,7 +347,7 @@ struct CarteColisView: View {
             Map(position: $position, scope: carteScope) {
                 ForEach(items) { c in
                     let route = routeLocale(pour: c, autour: coordonneeCarte(for: c))
-                    let isSelected = selectionCarteId == nil || selectionCarteId == c.id
+                    let isSelected: Bool = selectionCarteId.map { $0 == c.id } ?? true
                     let coordonneeAffichee = coordonneeAffichee(for: c, aLaDate: horloge.date)
                     let gpsLivreurFiable: CLLocationCoordinate2D? = {
                         guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
