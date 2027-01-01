@@ -200,10 +200,9 @@ struct ColisListView: View {
             content
         } else {
             content.scrollTransition(.interactive, axis: .horizontal) { transitionContent, phase in
-                let intensite = min(abs(phase.value), 1)
                 transitionContent
-                    .opacity(Double(1 - intensite * 0.10))
-                    .scaleEffect(1 - intensite * 0.025)
+                    .opacity(Double(1 - min(abs(phase.value), 1) * 0.10))
+                    .scaleEffect(1 - min(abs(phase.value), 1) * 0.025)
             }
         }
     }
