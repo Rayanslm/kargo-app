@@ -373,6 +373,174 @@ struct CarteColisView: View {
         }
     }
 
+    private func coordonneeLivreurFiable(pour colis: Colis) -> CLLocationCoordinate2D? {
+        guard colis.afficheSuiviLivreur, let suivi = colis.suiviLivreur,
+              let coord = suivi.coordonnee,
+              let date = suivi.dernierePositionDate,
+              Date().timeIntervalSince(date) >= 0,
+              Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
+        return coord
+    }
+
+    @MapContentBuilder
+    private func contenuItineraireCarte(
+        pour colis: Colis,
+        route: [CLLocationCoordinate2D],
+        coordonneeAffichee: CLLocationCoordinate2D?,
+        selectionnee: Bool,
+        gpsLivreurFiable: CLLocationCoordinate2D?
+    ) -> some MapContent {
+        let positionGPSAnimee: CLLocationCoordinate2D? = {
+            guard colis.id == selectedColisID, gpsLivreurFiable != nil else { return gpsLivreurFiable }
+            return coordonneeAffichee
+        }()
+        let segments = RouteColisPresentation(
+            route: route,
+            positionGPS: positionGPSAnimee
+        )
+        contenuRoutesCarte(
+            parcouru: segments.parcouru,
+            restant: segments.restant,
+            selectionnee: selectionnee
+        )
+
+        let routeDirectionnelle = segments.restant.count >= 2 ? segments.restant : segments.parcouru
+        if selectionnee, let direction = flecheDirection(routeDirectionnelle) {
+            Annotation("Sens du trajet", coordinate: direction.coord, anchor: .center) {
+                vueFlecheDirection(angle: direction.angle)
+            }
+        }
+    }
+
+    @MapContentBuilder
+    private func contenuClusterCarte(
+        pour colis: Colis,
+        clusters: [UUID: [Colis]],
+        aLaDate date: Date
+    ) -> some MapContent {
+        let cluster = clusters[colis.id] ?? [colis]
+        let positionsCluster = Dictionary(uniqueKeysWithValues: cluster.compactMap { membre in
+            coordonneeAffichee(for: membre, aLaDate: date).map { (membre.id, $0) }
+        })
+        if let representant = KargoCarteRelaisPresentation.representantVisibleDuCluster(
+            membres: cluster,
+            positions: positionsCluster
+        ), representant.id == colis.id,
+           let coord = coordonneeAffichee(for: representant, aLaDate: date) {
+            let labelCluster = KargoCarteRelaisPresentation.labelAccessibiliteCluster(
+                representant: representant,
+                membres: cluster,
+                selectionId: selectedColisID
+            )
+            let clusterSelectionne = cluster.contains { $0.id == selectedColisID }
+            let selectionCarteDansCluster = cluster.contains { $0.id == selectionCarteId }
+            Annotation(labelCluster, coordinate: coord, anchor: .center) {
+                Button {
+                    KargoHaptics.selection()
+                    guard let prochain = KargoCarteRelaisPresentation.prochainColisDansCluster(
+                        cluster,
+                        selectionId: selectionId
+                    ) else { return }
+                    let selection = KargoCarteRelaisPresentation.identifiantsSelection(pour: prochain.id)
+                    selectionId = selection.selectionId
+                    selectionCarteId = selection.selectionCarteId
+                } label: {
+                    KargoParcelMapMarker(
+                        symbol: representant.symboleVehiculeCarte,
+                        accent: representant.statutEffectif == .exception ? KargoPalette.carmin : representant.statutEffectif.couleur,
+                        selected: clusterSelectionne,
+                        size: 34,
+                        mode: representant.modeTransportCarte,
+                        animable: false
+                    )
+                    .scaleEffect(selectionCarteDansCluster ? 1.08 : 1.0)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.circle)
+                    .animation(KargoAnim.interaction(reduceMotion), value: selectionCarteId)
+                    .accessibilityLabel(Text(labelCluster))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @MapContentBuilder
+    private func contenuRelaisCarte(pour colis: Colis, parmi items: [Colis]) -> some MapContent {
+        if let relais = KargoCarteRelaisPresentation.coordonneeAffichable(pour: colis),
+           KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: colis, parmi: items) {
+            let colisAssocies = KargoCarteRelaisPresentation.colisPourSelectionRelais(
+                pour: colis,
+                parmi: items
+            )
+            let labelRelais = KargoCarteRelaisPresentation.labelAccessibiliteRelais(
+                pour: colis,
+                parmi: items,
+                selectionId: selectedColisID
+            )
+            let relaisSelectionne = selectedColisID.map { id in
+                colisAssocies.contains { $0.id == id }
+            } ?? false
+            Annotation(labelRelais, coordinate: relais, anchor: .bottom) {
+                Button {
+                    KargoHaptics.selection()
+                    if colisAssocies.count > 1 {
+                        selectionRelaisIds = colisAssocies.map(\.id)
+                        afficherSelectionRelais = true
+                    } else {
+                        selectionId = colis.id
+                        selectionCarteId = colis.id
+                    }
+                } label: {
+                    KargoParcelMapMarker(
+                        symbol: "mappin.and.ellipse",
+                        accent: KargoPalette.accent,
+                        selected: relaisSelectionne,
+                        size: 34,
+                        mode: nil,
+                        animable: false
+                    )
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.circle)
+                    .accessibilityLabel(Text(labelRelais))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @MapContentBuilder
+    private func contenuLivreurCarte(
+        pour colis: Colis,
+        coordonnee: CLLocationCoordinate2D?
+    ) -> some MapContent {
+        if let drvCoord = coordonnee {
+            Annotation("Livreur · \(colis.nom)", coordinate: drvCoord, anchor: .center) {
+                Button {
+                    KargoHaptics.selection()
+                    selectionId = colis.id
+                    withAnimation(KargoAnim.camera(reduceMotion)) {
+                        position = .region(MKCoordinateRegion(
+                            center: drvCoord,
+                            span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                        ))
+                    }
+                } label: {
+                    KargoParcelMapMarker(
+                        symbol: "box.truck.fill",
+                        accent: KargoPalette.accent,
+                        selected: selectedColisID == colis.id,
+                        size: 34,
+                        mode: .camion,
+                        animable: false
+                    )
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     var body: some View {
         let items = geolocalises
         let clusters = clustersParColis(pour: items)
@@ -383,147 +551,17 @@ struct CarteColisView: View {
                     let route = routeLocale(pour: c, autour: coordonneeCarte(for: c))
                     let isSelected: Bool = selectionCarteId.map { $0 == c.id } ?? true
                     let coordonneeAffichee = coordonneeAffichee(for: c, aLaDate: horloge.date)
-                    let gpsLivreurFiable: CLLocationCoordinate2D? = {
-                        guard c.afficheSuiviLivreur, let suivi = c.suiviLivreur,
-                              let coord = suivi.coordonnee,
-                              let date = suivi.dernierePositionDate,
-                              Date().timeIntervalSince(date) >= 0,
-                              Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
-                        return coord
-                    }()
-                    let positionGPSAnimee: CLLocationCoordinate2D? = {
-                        guard c.id == selectedColisID, gpsLivreurFiable != nil else { return gpsLivreurFiable }
-                        return coordonneeAffichee
-                    }()
-                    let segments = RouteColisPresentation(
+                    let gpsLivreurFiable = coordonneeLivreurFiable(pour: c)
+                    contenuItineraireCarte(
+                        pour: c,
                         route: route,
-                        positionGPS: positionGPSAnimee
+                        coordonneeAffichee: coordonneeAffichee,
+                        selectionnee: isSelected,
+                        gpsLivreurFiable: gpsLivreurFiable
                     )
-                    contenuRoutesCarte(
-                        parcouru: segments.parcouru,
-                        restant: segments.restant,
-                        selectionnee: isSelected
-                    )
-
-                    let routeDirectionnelle = segments.restant.count >= 2 ? segments.restant : segments.parcouru
-                    if isSelected, let direction = flecheDirection(routeDirectionnelle) {
-                        Annotation("Sens du trajet", coordinate: direction.coord, anchor: .center) {
-                            vueFlecheDirection(angle: direction.angle)
-                        }
-                    }
-
-                    let cluster = clusters[c.id] ?? [c]
-                    let positionsCluster = Dictionary(uniqueKeysWithValues: cluster.compactMap { membre in
-                        coordonneeAffichee(for: membre, aLaDate: horloge.date).map { (membre.id, $0) }
-                    })
-                    if let representant = KargoCarteRelaisPresentation.representantVisibleDuCluster(
-                        membres: cluster,
-                        positions: positionsCluster
-                    ), representant.id == c.id,
-                       let coord = coordonneeAffichee(for: representant, aLaDate: horloge.date) {
-                        let labelCluster = KargoCarteRelaisPresentation.labelAccessibiliteCluster(
-                            representant: representant,
-                            membres: cluster,
-                            selectionId: selectedColisID
-                        )
-                        let clusterSelectionne = cluster.contains { $0.id == selectedColisID }
-                        let selectionCarteDansCluster = cluster.contains { $0.id == selectionCarteId }
-                        Annotation(labelCluster, coordinate: coord, anchor: .center) {
-                            Button {
-                                KargoHaptics.selection()
-                                guard let prochain = KargoCarteRelaisPresentation.prochainColisDansCluster(
-                                    cluster,
-                                    selectionId: selectionId
-                                ) else { return }
-                                let selection = KargoCarteRelaisPresentation.identifiantsSelection(pour: prochain.id)
-                                selectionId = selection.selectionId
-                                selectionCarteId = selection.selectionCarteId
-                            } label: {
-                                KargoParcelMapMarker(
-                                    symbol: representant.symboleVehiculeCarte,
-                                    accent: representant.statutEffectif == .exception ? KargoPalette.carmin : representant.statutEffectif.couleur,
-                                    selected: clusterSelectionne,
-                                    size: 34,
-                                    mode: representant.modeTransportCarte,
-                                    animable: false
-                                )
-                                .scaleEffect(selectionCarteDansCluster ? 1.08 : 1.0)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(.circle)
-                                .animation(KargoAnim.interaction(reduceMotion), value: selectionCarteId)
-                                .accessibilityLabel(Text(labelCluster))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if let relais = KargoCarteRelaisPresentation.coordonneeAffichable(pour: c),
-                       KargoCarteRelaisPresentation.estPremierRelaisPourDestination(pour: c, parmi: items) {
-                        let colisAssocies = KargoCarteRelaisPresentation.colisPourSelectionRelais(
-                            pour: c,
-                            parmi: items
-                        )
-                        let labelRelais = KargoCarteRelaisPresentation.labelAccessibiliteRelais(
-                            pour: c,
-                            parmi: items,
-                            selectionId: selectedColisID
-                        )
-                        let relaisSelectionne = selectedColisID.map { id in
-                            colisAssocies.contains { $0.id == id }
-                        } ?? false
-                        Annotation(labelRelais, coordinate: relais, anchor: .bottom) {
-                            Button {
-                                KargoHaptics.selection()
-                                if colisAssocies.count > 1 {
-                                    selectionRelaisIds = colisAssocies.map(\.id)
-                                    afficherSelectionRelais = true
-                                } else {
-                                    selectionId = c.id
-                                    selectionCarteId = c.id
-                                }
-                            } label: {
-                                KargoParcelMapMarker(
-                                    symbol: "mappin.and.ellipse",
-                                    accent: KargoPalette.accent,
-                                    selected: relaisSelectionne,
-                                    size: 34,
-                                    mode: nil,
-                                    animable: false
-                                )
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(.circle)
-                                .accessibilityLabel(Text(labelRelais))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if let drvCoord = gpsLivreurFiable {
-                        Annotation("Livreur · \(c.nom)", coordinate: drvCoord, anchor: .center) {
-                            Button {
-                                KargoHaptics.selection()
-                                selectionId = c.id
-                                withAnimation(KargoAnim.camera(reduceMotion)) {
-                                    position = .region(MKCoordinateRegion(
-                                        center: drvCoord,
-                                        span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
-                                    ))
-                                }
-                            } label: {
-                                KargoParcelMapMarker(
-                                    symbol: "box.truck.fill",
-                                    accent: KargoPalette.accent,
-                                    selected: selectedColisID == c.id,
-                                    size: 34,
-                                    mode: .camion,
-                                    animable: false
-                                )
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(.circle)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    contenuClusterCarte(pour: c, clusters: clusters, aLaDate: horloge.date)
+                    contenuRelaisCarte(pour: c, parmi: items)
+                    contenuLivreurCarte(pour: c, coordonnee: gpsLivreurFiable)
                 }
             }
             .onMapCameraChange(frequency: .onEnd) { contexte in
