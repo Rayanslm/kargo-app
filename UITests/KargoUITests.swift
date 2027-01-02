@@ -305,6 +305,11 @@ final class KargoUITests: XCTestCase {
             app.maps.firstMatch.waitForExistence(timeout: 8),
             "La carte MapKit doit être présente avant la capture claire."
         )
+        let panneauCarte = app.descendants(matching: .any).matching(identifier: "map-bottom-panel").firstMatch
+        let tabBarCarte = app.tabBars.firstMatch
+        XCTAssertTrue(panneauCarte.waitForExistence(timeout: 8), "Le panneau inférieur de la carte doit être présent.")
+        XCTAssertTrue(tabBarCarte.waitForExistence(timeout: 8), "La barre d’onglets doit être présente sur Carte.")
+        XCTAssertLessThanOrEqual(panneauCarte.frame.maxY, tabBarCarte.frame.minY - 8, "Le panneau de la carte ne doit pas recouvrir la barre d’onglets au repos.")
         capture("05-carte-clair")
 
         // 1f. Onglet Réglages + Boîte Gmail
@@ -372,6 +377,10 @@ final class KargoUITests: XCTestCase {
             app.maps.firstMatch.waitForExistence(timeout: 8),
             "La carte MapKit doit être présente avant la capture sombre."
         )
+        let panneauCarteSombre = app.descendants(matching: .any).matching(identifier: "map-bottom-panel").firstMatch
+        let tabBarCarteSombre = app.tabBars.firstMatch
+        XCTAssertTrue(panneauCarteSombre.waitForExistence(timeout: 8), "Le panneau inférieur doit rester présent en sombre.")
+        XCTAssertLessThanOrEqual(panneauCarteSombre.frame.maxY, tabBarCarteSombre.frame.minY - 8, "Le panneau sombre ne doit pas recouvrir la barre d’onglets.")
         capture("11-carte-sombre")
         onglet("Réglages")
         capture("12-reglages-sombre")
@@ -593,6 +602,7 @@ final class KargoUITests: XCTestCase {
 
         onglet("Colis")
         XCTAssertFalse(panneau.exists, "Seule la bulle d’aperçu doit être masquée.")
+        XCTAssertTrue(attribution.waitForExistence(timeout: 8), "Le lien Plans doit rester visible même lorsque la bulle d’aperçu est désactivée.")
         XCTAssertTrue(compteur.exists, "La pagination du Hero doit rester visible sans la bulle.")
         XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "La liste des colis doit rester affichée.")
         XCTAssertTrue(premiereCarte.exists, "Les cartes colis ne doivent pas être supprimées par le réglage.")

@@ -22,6 +22,11 @@ permissions:
   contents: write
   actions: read
 
+# Même verrou que le job publish de build.yml : aucune écriture concurrente de la release latest.
+concurrency:
+  group: kargo-sidestore-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     if: ${{ inputs.publish == true && github.ref == 'refs/heads/feat/kargo-3.2' }}

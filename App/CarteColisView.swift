@@ -601,6 +601,9 @@ struct CarteColisView: View {
             .ignoresSafeArea(edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panneauBas(date: horloge.date)
+                    // La barre d’onglets iOS 27 flotte au-dessus du bord de safe area.
+                    // Cette réserve maintient la fiche du colis entièrement au-dessus au repos.
+                    .padding(.bottom, estPaysageCompact ? 38 : (estIPad ? 58 : 50))
             }
             .overlay(alignment: .topLeading) {
                 hudSuperieurGauche
@@ -816,6 +819,7 @@ struct CarteColisView: View {
                 }
             }
         }
+        .accessibilityIdentifier("map-bottom-panel")
     }
 
     private func centrerPrecisement(_ c: Colis) {

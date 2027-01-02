@@ -532,6 +532,14 @@ struct ColisListView: View {
                 distanceTirageHero = tirage
             }
             .contentMargins(.bottom, margeScrollBasTabBar, for: .scrollContent)
+            // La Tab Bar Liquid Glass flotte au-dessus de la safe area UIKit.
+            // Réduire aussi le viewport au repos pour que les cartes ne passent pas sous ses boutons.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear
+                    .frame(height: max(0, margeScrollBasTabBar - 49))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .accessibilityIdentifier("home-main-scroll")
             .refreshable {
@@ -2354,7 +2362,7 @@ private struct KargoHeroMapPage: View {
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
 
-            if afficherApercu && (!pointsParcours.isEmpty || coordonneeRelaisAffichee != nil) {
+            if !pointsParcours.isEmpty || coordonneeRelaisAffichee != nil {
                 Link(destination: URL(string: "https://www.apple.com/legal/internet-services/maps/terms-fr.html")!) {
                     HStack(spacing: 4) {
                         Image(systemName: "apple.logo")
