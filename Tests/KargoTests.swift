@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import CoreLocation
+import MapKit
 @testable import Kargo
 
 final class KargoTests: XCTestCase {
@@ -194,6 +195,45 @@ final class KargoTests: XCTestCase {
         XCTAssertEqual(visiblePendantAnimation?.latitude ?? 0, gps.latitude, accuracy: 0.0001)
         XCTAssertNil(masquePendantFonduFaible)
         XCTAssertEqual(visibleSansAnimation?.longitude ?? 0, gps.longitude, accuracy: 0.0001)
+    }
+
+    func testCameraHeroIgnoreGPSRecentQuandSuiviLivreurMasque() {
+        let maintenant = Date(timeIntervalSince1970: 1_800_000_000)
+        let positionColis = CLLocationCoordinate2D(latitude: 48.84, longitude: 2.30)
+        let positionGPS = CLLocationCoordinate2D(latitude: 48.86, longitude: 2.32)
+
+        let gpsMasque = KargoHeroRouteGeometry.positionLivreurRecenteVisible(
+            suiviVisible: false,
+            gps: positionGPS,
+            dernierePosition: maintenant,
+            maintenant: maintenant
+        )
+        XCTAssertNil(gpsMasque, "Un GPS récent ne doit pas piloter la caméra si le statut masque le suivi livreur.")
+        let regionMasquee = KargoHeroCameraRegion.calculer(
+            pointsParcours: [positionColis],
+            coordonneeColis: positionColis,
+            dernierScan: nil,
+            relais: nil,
+            livreurVisible: gpsMasque
+        )
+        XCTAssertEqual(regionMasquee.center.latitude, positionColis.latitude, accuracy: 0.0001)
+        XCTAssertEqual(regionMasquee.center.longitude, positionColis.longitude, accuracy: 0.0001)
+
+        let gpsVisible = KargoHeroRouteGeometry.positionLivreurRecenteVisible(
+            suiviVisible: true,
+            gps: positionGPS,
+            dernierePosition: maintenant,
+            maintenant: maintenant
+        )
+        let regionVisible = KargoHeroCameraRegion.calculer(
+            pointsParcours: [positionColis, positionGPS],
+            coordonneeColis: positionColis,
+            dernierScan: nil,
+            relais: nil,
+            livreurVisible: gpsVisible
+        )
+        XCTAssertEqual(regionVisible.center.latitude, positionGPS.latitude, accuracy: 0.0001)
+        XCTAssertEqual(regionVisible.center.longitude, positionGPS.longitude, accuracy: 0.0001)
     }
 
     func testHeroGardeGPSCommeMarqueurSepareAvecUnSeulScanSous12Km() {

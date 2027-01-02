@@ -59,6 +59,7 @@ struct ColisListView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
+    @AppStorage(KargoReglagesPartages.heroApercuColisActifsKey) private var heroApercuColisActifs = true
 
     @State private var tri: TriColis = .intelligent
     @State private var recherche = ""
@@ -779,6 +780,7 @@ struct ColisListView: View {
                                             hauteur: hauteurHero,
                                             estSelectionnee: estPageActive,
                                             rafraichissementEnCours: actualisationEnCours,
+                                            afficherApercu: heroApercuColisActifs,
                                             onOuvrir: { ouvrirColis(c.id, estSplit: estSplit) }
                                         )
                                     )
@@ -1612,6 +1614,21 @@ enum KargoHeroRouteGeometry {
         return recouvreUnRepere ? nil : gps
     }
 
+    /// Rend un GPS admissible uniquement si le statut affiche effectivement le repère livreur.
+    static func positionLivreurRecenteVisible(
+        suiviVisible: Bool,
+        gps: CLLocationCoordinate2D?,
+        dernierePosition: Date?,
+        maintenant: Date = Date()
+    ) -> CLLocationCoordinate2D? {
+        guard suiviVisible,
+              let gps,
+              estCoordonneeValide(gps),
+              let dernierePosition else { return nil }
+        let age = maintenant.timeIntervalSince(dernierePosition)
+        return age >= 0 && age <= 20 * 60 ? gps : nil
+    }
+
     /// Garde le pin GPS distinct pendant l'animation, sauf quand le marqueur mobile le recouvre.
     static func positionLivreurVisibleSansDoublon(
         gps: CLLocationCoordinate2D?,
@@ -1639,13 +1656,11 @@ enum KargoHeroRouteGeometry {
             .compactMap(\.coordonnee)
             .filter { estCoordonneeValide($0) }
 
-        let gpsRecent: CLLocationCoordinate2D? = {
-            guard colis.afficheSuiviLivreur,
-                  let coord = colis.suiviLivreur?.coordonnee,
-                  let date = colis.suiviLivreur?.dernierePositionDate else { return nil }
-            let age = Date().timeIntervalSince(date)
-            return age >= 0 && age <= 20 * 60 && estCoordonneeValide(coord) ? coord : nil
-        }()
+        let gpsRecent = positionLivreurRecenteVisible(
+            suiviVisible: colis.afficheSuiviLivreur,
+            gps: colis.suiviLivreur?.coordonnee,
+            dernierePosition: colis.suiviLivreur?.dernierePositionDate
+        )
         let positionCourante: CLLocationCoordinate2D? = {
             guard let position = gpsRecent ?? colis.coordonneeActuelle,
                   estCoordonneeValide(position) else { return nil }
@@ -1867,6 +1882,46 @@ enum KargoHeroRouteGeometry {
     }
 }
 
+enum KargoHeroCameraRegion {
+    static func calculer(
+        pointsParcours: [CLLocationCoordinate2D],
+        coordonneeColis: CLLocationCoordinate2D?,
+        dernierScan: CLLocationCoordinate2D?,
+        relais: CLLocationCoordinate2D?,
+        livreurVisible: CLLocationCoordinate2D?
+    ) -> MKCoordinateRegion {
+        let centre = livreurVisible ?? coordonneeColis ?? dernierScan ?? relais
+        guard let centre else {
+            return MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4),
+                span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0)
+            )
+        }
+
+        let focus = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
+        let pointsConnus = pointsParcours + [centre] + (relais.map { [$0] } ?? [])
+        let pointsProches = pointsConnus.filter { point in
+            CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: focus) <= 90_000
+        }
+        if pointsProches.count >= 2 {
+            let lats = pointsProches.map(\.latitude)
+            let lons = pointsProches.map(\.longitude)
+            if let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() {
+                let latDelta = min(max(max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35, 0.22), 2.4)
+                let lonDelta = min(max(max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35, 0.22), 3.2)
+                return MKCoordinateRegion(
+                    center: centre,
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+                )
+            }
+        }
+        return MKCoordinateRegion(
+            center: centre,
+            span: MKCoordinateSpan(latitudeDelta: 1.15, longitudeDelta: 1.44)
+        )
+    }
+}
+
 private struct KargoHeroMapPage: View {
     let colis: Colis
     let index: Int
@@ -1874,6 +1929,7 @@ private struct KargoHeroMapPage: View {
     let hauteur: CGFloat
     let estSelectionnee: Bool
     let rafraichissementEnCours: Bool
+    let afficherApercu: Bool
     let onOuvrir: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -1932,13 +1988,13 @@ private struct KargoHeroMapPage: View {
     }
 
     private var coordonneeLivreurDistincte: CLLocationCoordinate2D? {
-        guard colis.afficheSuiviLivreur,
-              let gps = colis.suiviLivreur?.coordonnee,
-              let date = colis.suiviLivreur?.dernierePositionDate else { return nil }
-        let age = Date().timeIntervalSince(date)
-        guard age >= 0, age <= 20 * 60 else { return nil }
+        let gpsRecent = KargoHeroRouteGeometry.positionLivreurRecenteVisible(
+            suiviVisible: colis.afficheSuiviLivreur,
+            gps: colis.suiviLivreur?.coordonnee,
+            dernierePosition: colis.suiviLivreur?.dernierePositionDate
+        )
         return KargoHeroRouteGeometry.positionLivreurDistincte(
-            gps: gps,
+            gps: gpsRecent,
             procheDe: [colis.coordonneeActuelle, coordonneeRelaisAffichee]
         )
     }
@@ -1956,33 +2012,14 @@ private struct KargoHeroMapPage: View {
 
     private var regionCarteHero: MKCoordinateRegion {
         // Cadrer la zone récente autour du colis, plutôt que l’itinéraire international complet.
-        let gpsRecent: CLLocationCoordinate2D? = {
-            guard let coord = colis.suiviLivreur?.coordonnee,
-                  let date = colis.suiviLivreur?.dernierePositionDate,
-                  Date().timeIntervalSince(date) >= 0,
-                  Date().timeIntervalSince(date) <= 20 * 60 else { return nil }
-            return coord
-        }()
         let dernierScan = colis.etapes.sorted { $0.date > $1.date }.first(where: { $0.coordonnee != nil })?.coordonnee
-        let centre = gpsRecent ?? colis.coordonneeActuelle ?? dernierScan ?? coordonneeRelaisAffichee
-        if let centre {
-            let focus = CLLocation(latitude: centre.latitude, longitude: centre.longitude)
-            let pointsConnus = pointsParcours + [centre] + (coordonneeRelaisAffichee.map { [$0] } ?? [])
-            let pointsProches = pointsConnus.filter { point in
-                CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: focus) <= 90_000
-            }
-            if pointsProches.count >= 2 {
-                let lats = pointsProches.map(\.latitude)
-                let lons = pointsProches.map(\.longitude)
-                if let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() {
-                    let latDelta = min(max(max(abs(maxLat - centre.latitude), abs(centre.latitude - minLat)) * 2.35, 0.22), 2.4)
-                    let lonDelta = min(max(max(abs(maxLon - centre.longitude), abs(centre.longitude - minLon)) * 2.35, 0.22), 3.2)
-                    return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
-                }
-            }
-            return MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: 1.15, longitudeDelta: 1.44))
-        }
-        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.2, longitude: 2.4), span: MKCoordinateSpan(latitudeDelta: 9.0, longitudeDelta: 9.0))
+        return KargoHeroCameraRegion.calculer(
+            pointsParcours: pointsParcours,
+            coordonneeColis: colis.coordonneeActuelle,
+            dernierScan: dernierScan,
+            relais: coordonneeRelaisAffichee,
+            livreurVisible: coordonneeLivreurDistincte
+        )
     }
 
     private var ligneEyebrow: String {
@@ -2316,6 +2353,29 @@ private struct KargoHeroMapPage: View {
             .accessibilityLabel(libelleAccessibleCarteHero)
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
+
+            if afficherApercu && (!pointsParcours.isEmpty || coordonneeRelaisAffichee != nil) {
+                Link(destination: URL(string: "https://www.apple.com/legal/internet-services/maps/terms-fr.html")!) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "apple.logo")
+                        Text("Plans")
+                        Text("Mentions légales").underline()
+                    }
+                    .font(.system(size: 9, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .accessibilityLabel("Apple Plans — mentions légales")
+                .accessibilityIdentifier("hero-map-attribution")
+                .padding(.leading, 16)
+                .padding(.top, dynamicTypeSize.isAccessibilitySize ? 132 : 88)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
             // 52 pt de raccord : 42 pt de fondu sur la carte, puis 10 pt sous son bord.
             // Cette couche précède le panneau compact, qui reste au premier plan.
@@ -2455,6 +2515,9 @@ private struct KargoHeroMapPage: View {
             }
             .shadow(color: colorScheme == .dark ? KargoPalette.noir.opacity(0.10) : .clear, radius: 12, y: 4)
             .padding(.horizontal, 16)
+            .opacity(afficherApercu ? 1 : 0)
+            .allowsHitTesting(afficherApercu)
+            .accessibilityHidden(!afficherApercu)
         }
         .frame(maxWidth: .infinity)
         .frame(height: hauteur)

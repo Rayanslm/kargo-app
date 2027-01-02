@@ -559,6 +559,56 @@ final class KargoUITests: XCTestCase {
         capture("23-accessibilityM-cartes-sombre")
     }
 
+    /// Le réglage masque uniquement le panneau Hero; carte, pagination et liste restent disponibles.
+    func testBulleApercuColisActifsMasquable() throws {
+        lancer(argumentsSupplementaires: ["--force-appearance", "light"])
+        defer {
+            onglet("Réglages")
+            let restauration = app.switches.matching(identifier: "setting-hero-parcel-preview").firstMatch
+            if restauration.exists && restauration.value as? String != "1" {
+                restauration.tap()
+            }
+        }
+
+        onglet("Réglages")
+        let toggle = app.switches.matching(identifier: "setting-hero-parcel-preview").firstMatch
+        for _ in 0..<5 where !toggle.exists || !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8), "Le réglage d’aperçu doit être présent dans Apparence.")
+        if toggle.value as? String != "1" { toggle.tap() }
+
+        onglet("Colis")
+        let panneau = app.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
+        let attribution = app.descendants(matching: .any).matching(identifier: "hero-map-attribution").firstMatch
+        let compteur = app.descendants(matching: .any).matching(identifier: "hero-counter").firstMatch
+        let carrousel = app.descendants(matching: .any).matching(identifier: "home-parcel-carousel").firstMatch
+        let premiereCarte = app.buttons["home-parcel-card-0"]
+        XCTAssertTrue(panneau.waitForExistence(timeout: 8), "Le panneau doit être visible lorsque l’option est activée.")
+        XCTAssertTrue(attribution.waitForExistence(timeout: 8), "Le Hero doit garder un lien visible vers les mentions légales Apple Plans.")
+        XCTAssertTrue(compteur.waitForExistence(timeout: 8), "Le carrousel Hero doit rester disponible.")
+
+        onglet("Réglages")
+        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0", "Le réglage doit passer à l’état masqué.")
+
+        onglet("Colis")
+        XCTAssertFalse(panneau.exists, "Seule la bulle d’aperçu doit être masquée.")
+        XCTAssertTrue(compteur.exists, "La pagination du Hero doit rester visible sans la bulle.")
+        XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "La liste des colis doit rester affichée.")
+        XCTAssertTrue(premiereCarte.exists, "Les cartes colis ne doivent pas être supprimées par le réglage.")
+        capture("24-bulle-apercu-masquee")
+
+        onglet("Réglages")
+        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "Le réglage doit pouvoir être réactivé.")
+
+        onglet("Colis")
+        XCTAssertTrue(panneau.waitForExistence(timeout: 8), "Le panneau doit revenir après réactivation.")
+        XCTAssertTrue(attribution.waitForExistence(timeout: 8), "L’attribution Apple Plans doit rester visible avec le panneau.")
+        capture("25-bulle-apercu-active")
+    }
+
     /// Capture la vraie Dynamic Island du SpringBoard avec une Live Activity ActivityKit active.
     func testDynamicIslandLiveActivity() throws {
         lancer(argumentsSupplementaires: ["--force-appearance", "dark", "--screenshot-live-activity"])

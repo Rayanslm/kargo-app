@@ -9,6 +9,7 @@ struct ReglagesView: View {
     @AppStorage(KargoReglagesPartages.masquerPinVerrouilleKey) private var masquerPinVerrouille = true
     @AppStorage(KargoReglagesPartages.liveActivityAutoJourKey) private var liveActivityAutoJour = true
     @AppStorage(KargoReglagesPartages.syncGmailAutoKey) private var syncGmailAuto = true
+    @AppStorage(KargoReglagesPartages.heroApercuColisActifsKey) private var heroApercuColisActifs = true
     @AppStorage(KargoApparence.key) private var apparenceRaw = KargoApparence.systeme.rawValue
     @AppStorage("kargo_app_lock_face_id_v1") private var verrouillageFaceID = false
     @AppStorage("kargo_rappels_proximite_v1") private var rappelsProximite = false
@@ -69,6 +70,17 @@ struct ReglagesView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+
+                    Toggle(isOn: $heroApercuColisActifs) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bulle d’aperçu des colis actifs")
+                            Text("Affiche le statut et le résumé du colis sur la carte d’accueil.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("setting-hero-parcel-preview")
+                    .accessibilityLabel("Bulle d’aperçu des colis actifs")
 
                     HStack(spacing: 10) {
                         Circle()

@@ -99,6 +99,7 @@ enum KargoReglagesPartages {
     static let apparenceKey = "kargo_apparence"
     static let liveActivityAutoJourKey = "kargo_live_activity_auto_jour_v1"
     static let syncGmailAutoKey = "kargo_sync_gmail_auto_v1"
+    static let heroApercuColisActifsKey = "kargo_hero_apercu_colis_actifs_v1"
 
     static func defaultsAppGroup() -> UserDefaults? {
         guard let gid = WidgetSnapshot.appGroupActif() else { return nil }
