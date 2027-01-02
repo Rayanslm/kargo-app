@@ -1184,7 +1184,7 @@ struct ColisListView: View {
                         ))),
                         interactionModes: []
                     ) {
-                        Annotation(c.nom, coordinate: coordonnee, anchor: .center) {
+                        Annotation("", coordinate: coordonnee, anchor: .center) {
                             KargoParcelMapMarker(
                                 symbol: c.symboleVehiculeCarte,
                                 accent: c.statutEffectif.couleur,
