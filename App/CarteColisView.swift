@@ -434,7 +434,7 @@ struct CarteColisView: View {
             )
             let clusterSelectionne = cluster.contains { $0.id == selectedColisID }
             let selectionCarteDansCluster = cluster.contains { $0.id == selectionCarteId }
-            Annotation(labelCluster, coordinate: coord, anchor: .center) {
+            Annotation(cluster.count == 1 ? "1 colis" : "\(cluster.count) colis", coordinate: coord, anchor: .center) {
                 Button {
                     KargoHaptics.selection()
                     guard let prochain = KargoCarteRelaisPresentation.prochainColisDansCluster(
@@ -636,8 +636,9 @@ struct CarteColisView: View {
                             .glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75)
+                                    .strokeBorder(Color.primary.opacity(0.24), lineWidth: 1)
                             }
+                            .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
                         }
                     }
                     MapCompass(scope: carteScope)
@@ -878,10 +879,11 @@ struct CarteColisView: View {
             Image(systemName: symbole)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
+                .frame(width: 46, height: 46)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
+        .kargoGlassCapsule(interactive: true)
         .accessibilityLabel(label)
     }
 
@@ -986,8 +988,8 @@ struct CarteColisView: View {
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(.plain)
+                    .kargoGlassCapsule(interactive: true)
                     .controlSize(.small)
                     .fixedSize(horizontal: true, vertical: false)
 
@@ -1007,8 +1009,8 @@ struct CarteColisView: View {
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(.plain)
+                    .kargoGlassCapsule(interactive: true)
                     .controlSize(.small)
                     .fixedSize(horizontal: true, vertical: false)
 
@@ -1021,10 +1023,11 @@ struct CarteColisView: View {
                             .lineLimit(1)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 5)
-                            .foregroundStyle(KargoPalette.encreInverse)
-                            .background(KargoPalette.encre, in: .capsule)
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 10)
                     }
                     .buttonStyle(.plain)
+                    .kargoGlassCapsule(interactive: true)
                 }
             }
         }

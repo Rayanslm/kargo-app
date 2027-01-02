@@ -630,13 +630,7 @@ struct ColisListView: View {
                         .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .background {
-                        Circle().fill(KargoPalette.surfaceCalme.opacity(0.94)).frame(width: 38, height: 38)
-                    }
-                    .overlay {
-                        Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75).frame(width: 38, height: 38)
-                    }
-                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
+                    .kargoGlassCapsule(interactive: true)
                     .disabled(store.enSyncGmail)
                     .accessibilityLabel("Synchroniser Gmail")
                 }
@@ -651,13 +645,7 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .background {
-                    Circle().fill(KargoPalette.surfaceCalme.opacity(0.94)).frame(width: 38, height: 38)
-                }
-                .overlay {
-                    Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75).frame(width: 38, height: 38)
-                }
-                .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
+                .kargoGlassCapsule(interactive: true)
                 .accessibilityLabel("Statistiques")
 
                 Button {
@@ -681,13 +669,7 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .background {
-                    Circle().fill(KargoPalette.surfaceCalme.opacity(0.94)).frame(width: 38, height: 38)
-                }
-                .overlay {
-                    Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75).frame(width: 38, height: 38)
-                }
-                .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
+                .kargoGlassCapsule(interactive: true)
                 .accessibilityLabel(afficherRecherche ? "Fermer la recherche" : "Rechercher")
 
                 Button {
@@ -702,9 +684,7 @@ struct ColisListView: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                    .background(KargoPalette.surfaceCalme.opacity(0.94), in: Circle())
-                    .overlay(Circle().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.75))
-                    .shadow(color: KargoPalette.noir.opacity(0.045), radius: 5, y: 2)
+                    .kargoGlassCapsule(interactive: true)
                     .accessibilityLabel("Ajouter un colis")
                     .contextMenu {
                         Button {

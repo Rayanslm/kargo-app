@@ -289,9 +289,24 @@ private struct KargoSurfaceModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if interactive && !reduceTransparency {
             content
-                .background(KargoPalette.surfaceCalme.opacity(colorScheme == .dark ? 0.92 : 0.96), in: shape)
-                .overlay(shape.strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.8))
-                .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.055), radius: 8, y: 3)
+                // Le verre interactif reste translucide : le contraste vient d'un liseré
+                // adaptatif et d'un reflet supérieur, pas d'un fond opaque.
+                .background {
+                    shape.fill(colorScheme == .dark ? Color.black.opacity(0.16) : Color.white.opacity(0.18))
+                }
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    shape.strokeBorder(
+                        colorScheme == .dark ? Color.white.opacity(0.30) : Color.black.opacity(0.19),
+                        lineWidth: 1
+                    )
+                }
+                .overlay(alignment: .top) {
+                    shape.trim(from: 0.02, to: 0.48)
+                        .stroke(Color.white.opacity(colorScheme == .dark ? 0.22 : 0.42), lineWidth: 0.7)
+                        .allowsHitTesting(false)
+                }
+                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.20 : 0.10), radius: 9, y: 3)
         } else if reduceTransparency {
             content
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
@@ -361,8 +376,16 @@ private struct KargoGlassCapsuleModifier: ViewModifier {
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8))
         } else if interactive {
             content
+                .background(Color(uiColor: .systemBackground).opacity(0.10), in: .capsule)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .overlay(Capsule().strokeBorder(KargoPalette.bordureSubtile, lineWidth: 0.65))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.9))
+                .overlay(alignment: .top) {
+                    Capsule().trim(from: 0.08, to: 0.46)
+                        .stroke(Color.white.opacity(0.34), lineWidth: 0.65)
+                        .padding(.horizontal, 1)
+                        .allowsHitTesting(false)
+                }
+                .shadow(color: Color.black.opacity(0.12), radius: 6, y: 2)
         } else {
             content
                 .background(KargoPalette.surfaceCalme.opacity(0.96), in: .capsule)
