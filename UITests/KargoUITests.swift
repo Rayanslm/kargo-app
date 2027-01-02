@@ -604,7 +604,7 @@ final class KargoUITests: XCTestCase {
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant désactivation.")
-        toggle.tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let inactive = NSPredicate(format: "value == %@", "0")
         expectation(for: inactive, evaluatedWith: toggle)
         waitForExpectations(timeout: 5)
@@ -620,7 +620,7 @@ final class KargoUITests: XCTestCase {
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant réactivation.")
-        toggle.tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let restored = NSPredicate(format: "value == %@", "1")
         expectation(for: restored, evaluatedWith: toggle)
         waitForExpectations(timeout: 5)
