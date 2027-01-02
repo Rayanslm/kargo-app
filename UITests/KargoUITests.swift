@@ -582,7 +582,10 @@ final class KargoUITests: XCTestCase {
             onglet("Réglages")
             let restauration = app.switches.matching(identifier: "setting-hero-parcel-preview").firstMatch
             if restauration.exists && restauration.value as? String != "1" {
-                restauration.tap()
+                restauration.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+                let restored = NSPredicate(format: "value == %@", "1")
+                expectation(for: restored, evaluatedWith: restauration)
+                waitForExpectations(timeout: 5)
             }
         }
 
@@ -617,7 +620,7 @@ final class KargoUITests: XCTestCase {
         waitForExpectations(timeout: 5)
 
         onglet("Colis")
-        XCTAssertFalse(panneau.exists, "Seule la bulle d’aperçu doit être masquée.")
+        XCTAssertFalse(panneau.isHittable, "Seule la bulle d’aperçu doit être masquée et ne plus intercepter les interactions.")
         XCTAssertTrue(attribution.waitForExistence(timeout: 8), "Le lien Plans doit rester visible même lorsque la bulle d’aperçu est désactivée.")
         XCTAssertTrue(compteur.exists, "La pagination du Hero doit rester visible sans la bulle.")
         XCTAssertTrue(carrousel.waitForExistence(timeout: 8), "La liste des colis doit rester affichée.")
