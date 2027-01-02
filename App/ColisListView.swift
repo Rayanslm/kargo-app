@@ -11,7 +11,7 @@ private enum KargoHeroRaccordBas {
     static let hauteur: CGFloat = recouvrement + debord
 }
 enum KargoHomeHeroMetrics {
-    static let standardHeight: CGFloat = 620
+    static let standardHeight: CGFloat = 540
     static let compactHeight: CGFloat = 344
     static let accessibilityHeight: CGFloat = 640
 

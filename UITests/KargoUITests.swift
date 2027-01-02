@@ -583,7 +583,13 @@ final class KargoUITests: XCTestCase {
         let toggle = app.switches.matching(identifier: "setting-hero-parcel-preview").firstMatch
         for _ in 0..<5 where !toggle.exists || !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.waitForExistence(timeout: 8), "Le réglage d’aperçu doit être présent dans Apparence.")
-        if toggle.value as? String != "1" { toggle.tap() }
+        if toggle.value as? String != "1" {
+            XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant activation.")
+            toggle.tap()
+            let active = NSPredicate(format: "value == %@", "1")
+            expectation(for: active, evaluatedWith: toggle)
+            waitForExpectations(timeout: 5)
+        }
 
         onglet("Colis")
         let panneau = app.descendants(matching: .any).matching(identifier: "hero-compact-panel").firstMatch
@@ -597,8 +603,11 @@ final class KargoUITests: XCTestCase {
 
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant désactivation.")
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "0", "Le réglage doit passer à l’état masqué.")
+        let inactive = NSPredicate(format: "value == %@", "0")
+        expectation(for: inactive, evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
 
         onglet("Colis")
         XCTAssertFalse(panneau.exists, "Seule la bulle d’aperçu doit être masquée.")
@@ -610,8 +619,11 @@ final class KargoUITests: XCTestCase {
 
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant réactivation.")
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "1", "Le réglage doit pouvoir être réactivé.")
+        let restored = NSPredicate(format: "value == %@", "1")
+        expectation(for: restored, evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
 
         onglet("Colis")
         XCTAssertTrue(panneau.waitForExistence(timeout: 8), "Le panneau doit revenir après réactivation.")
