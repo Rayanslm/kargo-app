@@ -22,7 +22,7 @@ final class KargoUITests: XCTestCase {
 
     /// Refuse une capture si la zone utile est vide/noire/blanche : les tests d'accessibilité seuls
     /// ne détectent pas un écran dont toute l'interface a disparu pendant le scroll.
-    private func verifierContenuVisuel(_ image: UIImage, nom: String, minimumCouleurs: Int = 7) {
+    private func verifierContenuVisuel(_ image: UIImage, nom: String, minimumCouleurs: Int = 7, zone: CGRect? = nil) {
         guard let cg = image.cgImage,
               let data = cg.dataProvider?.data,
               let bytes = CFDataGetBytePtr(data) else {
@@ -32,11 +32,17 @@ final class KargoUITests: XCTestCase {
         let largeur = cg.width
         let hauteur = cg.height
         let octetsPixel = max(1, cg.bitsPerPixel / 8)
-        let pasX = max(1, largeur / 24)
-        let pasY = max(1, hauteur / 24)
+        let echelle = image.scale
+        let rectZone = zone.map { CGRect(x: $0.minX * echelle, y: $0.minY * echelle, width: $0.width * echelle, height: $0.height * echelle).integral.intersection(CGRect(x: 0, y: 0, width: largeur, height: hauteur)) }
+        let xMin = max(0, Int(rectZone?.minX ?? CGFloat(largeur) / 10))
+        let xMax = min(largeur, Int(rectZone?.maxX ?? CGFloat(largeur) * 9 / 10))
+        let yMin = max(0, Int(rectZone?.minY ?? CGFloat(hauteur) / 6))
+        let yMax = min(hauteur, Int(rectZone?.maxY ?? CGFloat(hauteur) * 5 / 6))
+        let pasX = max(1, (xMax - xMin) / 24)
+        let pasY = max(1, (yMax - yMin) / 24)
         var couleurs = Set<Int>()
-        for y in stride(from: hauteur / 6, to: hauteur * 5 / 6, by: pasY) {
-            for x in stride(from: largeur / 10, to: largeur * 9 / 10, by: pasX) {
+        for y in stride(from: yMin, to: yMax, by: pasY) {
+            for x in stride(from: xMin, to: xMax, by: pasX) {
                 let offset = y * cg.bytesPerRow + x * octetsPixel
                 guard offset + 2 < CFDataGetLength(data) else { continue }
                 let r = Int(bytes[offset] >> 4)
@@ -160,7 +166,8 @@ final class KargoUITests: XCTestCase {
         _ nom: String,
         dynamicIslandDeveloppee: Bool? = nil,
         textesDynamicIslandAttendus: [String] = [],
-        minimumCouleursVisuelles: Int = 7
+        minimumCouleursVisuelles: Int = 7,
+        zoneVisuelle: CGRect? = nil
     ) -> ObservationDynamicIsland? {
         usleep(450_000)
         var shot = XCUIScreen.main.screenshot()
@@ -183,7 +190,7 @@ final class KargoUITests: XCTestCase {
                 }
             }
         }
-        verifierContenuVisuel(shot.image, nom: nom, minimumCouleurs: minimumCouleursVisuelles)
+        verifierContenuVisuel(shot.image, nom: nom, minimumCouleurs: minimumCouleursVisuelles, zone: zoneVisuelle)
         let url = URL(fileURLWithPath: dossier).appendingPathComponent("kargo-\(nom).png")
         try? FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: url)
@@ -532,7 +539,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(derniereCarte.frame.minX - titreListe.frame.minX), 3, "La dernière carte doit partager l’inset gauche du titre.")
         XCTAssertLessThanOrEqual(derniereCarte.frame.maxY, tabBar.frame.minY - 8, "La dernière carte doit finir au moins 8 pt au-dessus de la tab bar.")
         XCTAssertFalse(derniereCarte.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Le contenu utile de la dernière carte doit rester accessible par VoiceOver.")
-        capture("21-accessibilityM-derniere-carte")
+        capture("21-accessibilityM-derniere-carte", zoneVisuelle: derniereCarte.frame)
 
         derniereCarte.tap()
         let autresInformations = app.buttons["Autres informations"]
@@ -585,7 +592,7 @@ final class KargoUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 8), "Le réglage d’aperçu doit être présent dans Apparence.")
         if toggle.value as? String != "1" {
             XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant activation.")
-            toggle.tap()
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
             let active = NSPredicate(format: "value == %@", "1")
             expectation(for: active, evaluatedWith: toggle)
             waitForExpectations(timeout: 5)
@@ -604,7 +611,7 @@ final class KargoUITests: XCTestCase {
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant désactivation.")
-        toggle.tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
         let inactive = NSPredicate(format: "value == %@", "0")
         expectation(for: inactive, evaluatedWith: toggle)
         waitForExpectations(timeout: 5)
@@ -620,7 +627,7 @@ final class KargoUITests: XCTestCase {
         onglet("Réglages")
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.isHittable, "Le réglage doit être visible avant réactivation.")
-        toggle.tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
         let restored = NSPredicate(format: "value == %@", "1")
         expectation(for: restored, evaluatedWith: toggle)
         waitForExpectations(timeout: 5)
