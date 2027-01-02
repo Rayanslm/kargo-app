@@ -1184,8 +1184,15 @@ struct ColisListView: View {
                         ))),
                         interactionModes: []
                     ) {
-                        Marker(c.nom, coordinate: coordonnee)
-                            .tint(c.statutEffectif.couleur)
+                        Annotation(c.nom, coordinate: coordonnee, anchor: .center) {
+                            KargoParcelMapMarker(
+                                symbol: c.symboleVehiculeCarte,
+                                accent: c.statutEffectif.couleur,
+                                size: 34,
+                                mode: nil,
+                                animable: false
+                            )
+                        }
                     }
                     .mapStyle(.imagery(elevation: .flat))
                     .saturation(colorScheme == .dark ? 0.88 : 1)
@@ -1992,8 +1999,14 @@ private struct KargoHeroMapPage: View {
     }
 
     private var elementsMetadonnees: [String] {
-        var parts: [String] = [colis.transporteur.nom]
-        if !colis.marchand.isEmpty && colis.marchand.lowercased() != colis.transporteur.nom.lowercased() {
+        let transporteur = colis.transporteur.nom
+        var parts: [String] = []
+        if !contientLibelle(transporteur, dans: colis.nom) {
+            parts.append(transporteur)
+        }
+        if !colis.marchand.isEmpty
+            && !contientLibelle(colis.marchand, dans: transporteur)
+            && !contientLibelle(colis.marchand, dans: colis.nom) {
             parts.append(colis.marchand)
         }
         if let creneau = colis.suiviLivreur?.creneau, !creneau.isEmpty {
@@ -2004,8 +2017,40 @@ private struct KargoHeroMapPage: View {
         return parts
     }
 
+    private func contientLibelle(_ libelle: String, dans texte: String) -> Bool {
+        let locale = Locale.current
+        let jetons: (String) -> [String] = { valeur in
+            valeur
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+                .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale) }
+        }
+        let motsTexte = jetons(texte)
+        let motsLibelle = jetons(libelle)
+        guard !motsLibelle.isEmpty, motsTexte.count >= motsLibelle.count else { return false }
+
+        for debut in 0...(motsTexte.count - motsLibelle.count) {
+            if motsTexte[debut..<(debut + motsLibelle.count)].elementsEqual(motsLibelle) {
+                return true
+            }
+        }
+        return false
+    }
+
     private var ligneMetadonnees: String {
         elementsMetadonnees.joined(separator: " · ")
+    }
+
+    private var libelleAccessibleCarteHero: String {
+        ["Carte de \(colis.nom)", ligneEyebrow, ligneMetadonnees]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    private var libelleAccessibleColisHero: String {
+        [colis.nom, ligneMetadonnees]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
     private var couleurTrajetHero: Color {
@@ -2268,7 +2313,7 @@ private struct KargoHeroMapPage: View {
                 Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity).frame(height: hauteur * 0.48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Carte de \(colis.nom), \(ligneEyebrow), \(ligneMetadonnees)")
+            .accessibilityLabel(libelleAccessibleCarteHero)
             .accessibilityHint("Ouvre la section Carte centrée sur ce colis.")
             .frame(maxHeight: .infinity, alignment: .top)
             KargoPalette.heroBlend(for: colorScheme).allowsHitTesting(false)
@@ -2333,7 +2378,7 @@ private struct KargoHeroMapPage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
+                        .accessibilityLabel(libelleAccessibleColisHero)
                         .accessibilityHint("Ouvre la fiche détaillée du colis.")
                         .accessibilityIdentifier("hero-parcel-title")
 
@@ -2361,11 +2406,13 @@ private struct KargoHeroMapPage: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .accessibilityIdentifier("hero-parcel-name")
 
-                                Text(ligneMetadonnees)
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(couleurSecondaireHero)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
+                                if !ligneMetadonnees.isEmpty {
+                                    Text(ligneMetadonnees)
+                                        .font(.footnote.weight(.medium))
+                                        .foregroundStyle(couleurSecondaireHero)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.72)
+                                }
                             }
 
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -2380,7 +2427,7 @@ private struct KargoHeroMapPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(colis.nom), \(ligneMetadonnees)")
+                    .accessibilityLabel(libelleAccessibleColisHero)
                     .accessibilityHint("Ouvre la fiche détaillée du colis.")
                     .accessibilityIdentifier("hero-parcel-title")
                 }
